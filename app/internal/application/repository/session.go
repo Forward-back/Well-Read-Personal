@@ -185,6 +185,9 @@ func (r *sessionRepository) QueryPaged(
 		} else {
 			db = db.Where("(s.surface IS NULL OR s.surface <> ?)", types.AgentWorkspaceSurface)
 		}
+		if workspaceID := strings.TrimSpace(q.WorkspaceID); workspaceID != "" {
+			db = db.Where("s.workspace_id = ?", workspaceID)
+		}
 		return db
 	}
 

@@ -1,0 +1,83 @@
+package handler
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"gaze/internal/errors"
+	"gaze/internal/types"
+	secutils "gaze/internal/utils"
+)
+
+// GetKnowledgeDraft returns the owner's live draft for one document.
+// @Summary      获取文档草稿
+// @Tags         知识文档
+// @Produce      json
+// @Security     Bearer
+// @Router       /knowledge/{id}/draft [get]
+func (h *KnowledgeHandler) GetKnowledgeDraft(c *gin.Context) {
+	knowledgeID := secutils.SanitizeForLog(c.Param("id"))
+	draft, err := h.draftService.Get(c.Request.Context(), knowledgeID)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": draft})
+}
+
+// SaveKnowledgeDraft upserts the owner's live draft.
+// @Summary      保存文档草稿
+// @Tags         知识文档
+// @Accept       json
+// @Produce      json
+// @Security     Bearer
+// @Router       /knowledge/{id}/draft [put]
+func (h *KnowledgeHandler) SaveKnowledgeDraft(c *gin.Context) {
+	var req types.SaveDocDraftRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
+	draft, err := h.draftService.Save(c.Request.Context(), secutils.SanitizeForLog(c.Param("id")), &req)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": draft})
+}
+
+// DeleteKnowledgeDraft discards the owner's live draft.
+// @Summary      删除文档草稿
+// @Tags         知识文档
+// @Produce      json
+// @Security     Bearer
+// @Router       /knowledge/{id}/draft [delete]
+func (h *KnowledgeHandler) DeleteKnowledgeDraft(c *gin.Context) {
+	if err := h.draftService.Delete(c.Request.Context(), secutils.SanitizeForLog(c.Param("id"))); err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+// CommitKnowledgeDraft creates a user_edit version from the draft.
+// @Summary      提交文档草稿
+// @Tags         知识文档
+// @Accept       json
+// @Produce      json
+// @Security     Bearer
+// @Router       /knowledge/{id}/draft/commit [post]
+func (h *KnowledgeHandler) CommitKnowledgeDraft(c *gin.Context) {
+	var req types.CommitDocDraftRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
+	result, err := h.draftService.Commit(c.Request.Context(), secutils.SanitizeForLog(c.Param("id")), &req)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+}

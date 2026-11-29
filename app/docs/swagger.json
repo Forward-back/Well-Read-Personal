@@ -79,6 +79,303 @@
                 }
             }
         },
+        "/agent-workspace/pending/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "待确认任务详情",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/pending/{id}/confirm": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "确认并执行待确认任务",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/pending/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "驳回待确认任务",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/sessions": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "智能体会话列表",
+                "responses": {}
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "创建智能体会话",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/sessions/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "智能体会话详情",
+                "responses": {}
+            },
+            "put": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "更新智能体会话",
+                "responses": {}
+            },
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "删除智能体会话",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/sessions/{id}/messages": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "智能体会话消息",
+                "responses": {}
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "智能体对话（SSE）",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/workspaces": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "工作区列表",
+                "responses": {}
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "创建工作区",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/workspaces/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "工作区详情",
+                "responses": {}
+            },
+            "put": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "更新工作区",
+                "responses": {}
+            },
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "删除工作区",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/workspaces/{id}/sessions": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "工作区会话列表",
+                "responses": {}
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "在工作区创建会话",
+                "responses": {}
+            }
+        },
         "/agents": {
             "get": {
                 "security": [
@@ -4833,6 +5130,63 @@
                 }
             }
         },
+        "/knowledge/trash": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "回收站列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "kb_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "标题关键字",
+                        "name": "keyword",
+                        "in": "query"
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/knowledge/trash/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "彻底删除回收站文档",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
         "/knowledge/{id}": {
             "get": {
                 "security": [
@@ -5044,6 +5398,38 @@
                 }
             }
         },
+        "/knowledge/{id}/content": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "获取文档正文（可指定版本）",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "版本 ID",
+                        "name": "version_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {}
+            }
+        },
         "/knowledge/{id}/download": {
             "get": {
                 "security": [
@@ -5088,6 +5474,76 @@
                         }
                     }
                 }
+            }
+        },
+        "/knowledge/{id}/draft": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识文档"
+                ],
+                "summary": "获取文档草稿",
+                "responses": {}
+            },
+            "put": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识文档"
+                ],
+                "summary": "保存文档草稿",
+                "responses": {}
+            },
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识文档"
+                ],
+                "summary": "删除文档草稿",
+                "responses": {}
+            }
+        },
+        "/knowledge/{id}/draft/commit": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识文档"
+                ],
+                "summary": "提交文档草稿",
+                "responses": {}
             }
         },
         "/knowledge/{id}/preview": {
@@ -5198,6 +5654,167 @@
                         }
                     }
                 }
+            }
+        },
+        "/knowledge/{id}/restore": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "恢复回收站文档",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/knowledge/{id}/versions": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "文档版本列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/knowledge/{id}/versions/compare": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "文档版本对比",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "起始版本 ID",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "目标版本 ID",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/knowledge/{id}/versions/{version_id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "文档版本详情",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "版本 ID",
+                        "name": "version_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/knowledge/{id}/versions/{version_id}/rollback": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "回滚文档版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "版本 ID",
+                        "name": "version_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
             }
         },
         "/knowledgebase/{kb_id}/gaze/folders": {
@@ -7433,6 +8050,36 @@
                     "精读"
                 ],
                 "summary": "推进精读步骤",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/reading/runs/{id}/step/stream": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "通过 SSE 推送阶段、检索与模型思考过程；最终帧返回完整运行",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "精读"
+                ],
+                "summary": "流式推进精读步骤",
                 "parameters": [
                     {
                         "type": "string",
@@ -13604,6 +14251,14 @@
                     "description": "SandboxConfigID pins which sandbox config this session's CURRENT live\nsandbox was created on. Empty means no live sandbox;\nSandboxConfigIDGlobalDefault means the deployment-wide default config.\n\nThis is an ephemeral pin that dies with the sandbox, not a permanent\nowner: sessions outlive sandboxes by months, so treating it as\npermanent would make \"no session references this config\" never true.",
                     "type": "string"
                 },
+                "summary_model_id": {
+                    "description": "SummaryModelID is the chat model chosen for this session.",
+                    "type": "string"
+                },
+                "surface": {
+                    "description": "Surface marks non-chat workspaces. AgentWorkspaceSurface sessions belong\nto the Agent workspace and are hidden from chat/reading session lists.",
+                    "type": "string"
+                },
                 "tenant_id": {
                     "description": "Workspace ID",
                     "type": "integer"
@@ -13617,6 +14272,10 @@
                 },
                 "user_id": {
                     "description": "UserID is the owner scope for this session. Gaze user UUIDs, API\nexternal-user principals, and embed visitor principals all use this column.",
+                    "type": "string"
+                },
+                "workspace_id": {
+                    "description": "WorkspaceID groups Agent workspace sessions under their workspace. Only\nsurface=\"agent\" rows use it; chat/reading sessions keep it empty.",
                     "type": "string"
                 }
             }

@@ -82,6 +82,13 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 		k.POST("/folder", handler.MoveKnowledgeToFolder)
 		k.POST("/move", handler.MoveKnowledge)
 	}
+
+	// Manual editing drafts are human-only: registered without the API-key
+	// guard so machine keys default-deny while JWT owners keep access.
+	kgrp.GET("/:id/draft", handler.GetKnowledgeDraft)
+	kgrp.PUT("/:id/draft", handler.SaveKnowledgeDraft)
+	kgrp.DELETE("/:id/draft", handler.DeleteKnowledgeDraft)
+	kgrp.POST("/:id/draft/commit", handler.CommitKnowledgeDraft)
 }
 
 // RegisterKnowledgeBaseRoutes 注册知识库相关的路由

@@ -22,11 +22,16 @@ type AgentDocumentService interface {
 	PurgeTrashExpired(ctx context.Context, keepDays int) (int, error)
 }
 
-// AgentWorkspaceService owns Agent-workspace sessions (surface="agent") and
-// drives one workspace turn on the shared agent runtime.
+// AgentWorkspaceService owns Agent workspaces and their sessions
+// (surface="agent"), and drives one workspace turn on the shared agent runtime.
 type AgentWorkspaceService interface {
+	CreateWorkspace(ctx context.Context, req *types.CreateAgentWorkspaceRequest) (*types.AgentWorkspaceView, error)
+	ListWorkspaces(ctx context.Context) ([]*types.AgentWorkspaceView, error)
+	GetWorkspace(ctx context.Context, id string) (*types.AgentWorkspaceView, error)
+	UpdateWorkspace(ctx context.Context, id string, req *types.UpdateAgentWorkspaceRequest) (*types.AgentWorkspaceView, error)
+	DeleteWorkspace(ctx context.Context, id string) error
 	CreateSession(ctx context.Context, req *types.CreateAgentWorkspaceSessionRequest) (*types.AgentWorkspaceSessionView, error)
-	ListSessions(ctx context.Context, page *types.Pagination, keyword string) ([]*types.AgentWorkspaceSessionView, int64, error)
+	ListSessions(ctx context.Context, page *types.Pagination, keyword, workspaceID string) ([]*types.AgentWorkspaceSessionView, int64, error)
 	GetSession(ctx context.Context, id string) (*types.AgentWorkspaceSessionView, error)
 	UpdateSession(ctx context.Context, id string, req *types.UpdateAgentWorkspaceSessionRequest) (*types.AgentWorkspaceSessionView, error)
 	DeleteSession(ctx context.Context, id string) error

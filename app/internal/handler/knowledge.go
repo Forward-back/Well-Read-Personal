@@ -36,6 +36,7 @@ type KnowledgeHandler struct {
 	folderService interfaces.KnowledgeFolderService
 	docVersions   interfaces.DocumentVersionService
 	agentDocs     interfaces.AgentDocumentService
+	draftService  interfaces.DocumentDraftService
 	engineSync    interfaces.KnowledgeChangePublisher
 }
 
@@ -50,6 +51,7 @@ func NewKnowledgeHandler(
 	folderService interfaces.KnowledgeFolderService,
 	docVersions interfaces.DocumentVersionService,
 	agentDocs interfaces.AgentDocumentService,
+	draftService interfaces.DocumentDraftService,
 	engineSync interfaces.KnowledgeChangePublisher,
 ) *KnowledgeHandler {
 	return &KnowledgeHandler{
@@ -62,6 +64,7 @@ func NewKnowledgeHandler(
 		folderService: folderService,
 		docVersions:   docVersions,
 		agentDocs:     agentDocs,
+		draftService:  draftService,
 		engineSync:    engineSync,
 	}
 }
@@ -1478,9 +1481,9 @@ func (h *KnowledgeHandler) DeleteKnowledge(c *gin.Context) {
 	}
 	logger.Infof(ctx, "Knowledge moved to trash: %s", secutils.SanitizeForLog(id))
 	c.JSON(http.StatusOK, gin.H{
-		"success":  true,
-		"message":  "Moved to recycle bin",
-		"data":     gin.H{"trashed_ids": []string{knowledge.ID}},
+		"success": true,
+		"message": "Moved to recycle bin",
+		"data":    gin.H{"trashed_ids": []string{knowledge.ID}},
 	})
 }
 

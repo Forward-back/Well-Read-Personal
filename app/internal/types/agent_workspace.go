@@ -58,30 +58,80 @@ type AgentWorkspaceTurnContext struct {
 	EditCount int
 }
 
-// AgentWorkspaceSessionView is the session shape exposed to the workspace UI.
-type AgentWorkspaceSessionView struct {
+// AgentWorkspace groups Agent sessions and owns their knowledge-base scope.
+// Sessions keep their own title/model/messages; document visibility is always
+// derived from the workspace scope, never from per-session tool arguments.
+type AgentWorkspace struct {
+	ID               string      `json:"id"                gorm:"type:varchar(36);primaryKey"`
+	TenantID         uint64      `json:"tenant_id"         gorm:"index"`
+	UserID           string      `json:"user_id,omitempty" gorm:"type:varchar(512)"`
+	Title            string      `json:"title"             gorm:"type:varchar(255);not null;default:''"`
+	KnowledgeBaseIDs StringArray `json:"knowledge_base_ids" gorm:"type:jsonb;not null;default:'[]'"`
+	KnowledgeIDs     StringArray `json:"knowledge_ids,omitempty" gorm:"type:jsonb;not null;default:'[]'"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+}
+
+// TableName pins workspaces to the table created by migration 13.
+func (AgentWorkspace) TableName() string { return "agent_workspaces" }
+
+// AgentWorkspaceView is the workspace shape exposed to the workspace UI.
+type AgentWorkspaceView struct {
 	ID               string    `json:"id"`
 	Title            string    `json:"title"`
-	Surface          string    `json:"surface"`
-	ModelID          string    `json:"model_id"`
 	KnowledgeBaseIDs []string  `json:"knowledge_base_ids"`
 	KnowledgeIDs     []string  `json:"knowledge_ids,omitempty"`
+	SessionCount     int64     `json:"session_count"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
-// CreateAgentWorkspaceSessionRequest opens a workspace session.
-type CreateAgentWorkspaceSessionRequest struct {
+// CreateAgentWorkspaceRequest creates a workspace with its KB scope.
+type CreateAgentWorkspaceRequest struct {
 	Title            string   `json:"title"`
-	ModelID          string   `json:"model_id"`
 	KnowledgeBaseIDs []string `json:"knowledge_base_ids"`
 	KnowledgeIDs     []string `json:"knowledge_ids,omitempty"`
 }
 
-// UpdateAgentWorkspaceSessionRequest patches editable session fields.
+// UpdateAgentWorkspaceRequest patches workspace title/scope.
+type UpdateAgentWorkspaceRequest struct {
+	Title            *string  `json:"title,omitempty"`
+	KnowledgeBaseIDs []string `json:"knowledge_base_ids,omitempty"`
+	KnowledgeIDs     []string `json:"knowledge_ids,omitempty"`
+}
+
+// AgentWorkspaceSessionView is the session shape exposed to the workspace UI.
+type AgentWorkspaceSessionView struct {
+	ID               string     `json:"id"`
+	WorkspaceID      string     `json:"workspace_id"`
+	Title            string     `json:"title"`
+	Surface          string     `json:"surface"`
+	ModelID          string     `json:"model_id"`
+	KnowledgeBaseIDs []string   `json:"knowledge_base_ids"`
+	KnowledgeIDs     []string   `json:"knowledge_ids,omitempty"`
+	IsPinned         bool       `json:"is_pinned"`
+	PinnedAt         *time.Time `json:"pinned_at,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+// CreateAgentWorkspaceSessionRequest opens a session inside a workspace. The
+// KB fields are legacy fallbacks: new callers pass WorkspaceID and inherit the
+// workspace scope.
+type CreateAgentWorkspaceSessionRequest struct {
+	WorkspaceID      string   `json:"workspace_id"`
+	Title            string   `json:"title"`
+	ModelID          string   `json:"model_id"`
+	KnowledgeBaseIDs []string `json:"knowledge_base_ids,omitempty"`
+	KnowledgeIDs     []string `json:"knowledge_ids,omitempty"`
+}
+
+// UpdateAgentWorkspaceSessionRequest patches editable session fields. KB scope
+// lives on the workspace; the legacy KB fields are ignored here.
 type UpdateAgentWorkspaceSessionRequest struct {
 	Title            *string  `json:"title,omitempty"`
 	ModelID          *string  `json:"model_id,omitempty"`
+	IsPinned         *bool    `json:"is_pinned,omitempty"`
 	KnowledgeBaseIDs []string `json:"knowledge_base_ids,omitempty"`
 	KnowledgeIDs     []string `json:"knowledge_ids,omitempty"`
 }
@@ -243,25 +293,25 @@ type DocVersionSummary struct {
 
 // WorkspaceDocumentContentResult is the get_document result.
 type WorkspaceDocumentContentResult struct {
-	DocumentID       string `json:"document_id"`
-	Title            string `json:"title"`
-	VersionID        string `json:"version_id,omitempty"`
-	VersionLabel     string `json:"version_label,omitempty"`
-	EngineSyncStatus string `json:"engine_sync_status"`
-	ChunkCount       int    `json:"chunk_count"`
-	CharCount        int    `json:"char_count"`
-	Truncated        bool   `json:"truncated"`
-	Markdown         string `json:"markdown"`
+	DocumentID       string              `json:"document_id"`
+	Title            string              `json:"title"`
+	VersionID        string              `json:"version_id,omitempty"`
+	VersionLabel     string              `json:"version_label,omitempty"`
+	EngineSyncStatus string              `json:"engine_sync_status"`
+	ChunkCount       int                 `json:"chunk_count"`
+	CharCount        int                 `json:"char_count"`
+	Truncated        bool                `json:"truncated"`
+	Markdown         string              `json:"markdown"`
 	Versions         []DocVersionSummary `json:"versions,omitempty"`
 }
 
 // WorkspaceSearchHit is one search_documents result row.
 type WorkspaceSearchHit struct {
-	DocumentID   string  `json:"document_id"`
-	DocumentTitle string `json:"document_title"`
-	ChunkIndex   int     `json:"chunk_index"`
-	Score        float64 `json:"score"`
-	Excerpt      string  `json:"excerpt"`
+	DocumentID    string  `json:"document_id"`
+	DocumentTitle string  `json:"document_title"`
+	ChunkIndex    int     `json:"chunk_index"`
+	Score         float64 `json:"score"`
+	Excerpt       string  `json:"excerpt"`
 }
 
 // WorkspaceSearchResult is the search_documents result.

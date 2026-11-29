@@ -90,6 +90,9 @@ type Session struct {
 	// Surface marks non-chat workspaces. AgentWorkspaceSurface sessions belong
 	// to the Agent workspace and are hidden from chat/reading session lists.
 	Surface string `json:"surface,omitempty" gorm:"type:varchar(20);not null;default:''"`
+	// WorkspaceID groups Agent workspace sessions under their workspace. Only
+	// surface="agent" rows use it; chat/reading sessions keep it empty.
+	WorkspaceID string `json:"workspace_id,omitempty" gorm:"type:varchar(36);not null;default:''"`
 	// SummaryModelID is the chat model chosen for this session.
 	SummaryModelID string `json:"summary_model_id,omitempty" gorm:"type:varchar(64)"`
 	// IsPinned indicates whether the session is pinned in the list.
@@ -221,9 +224,11 @@ type SessionListQuery struct {
 	Source   string
 	AgentID  string
 	// Surface filters by workspace marker; empty means "exclude agent".
-	Surface  string
-	Page     int
-	PageSize int
+	Surface string
+	// WorkspaceID narrows Agent sessions to one workspace.
+	WorkspaceID string
+	Page        int
+	PageSize    int
 }
 
 // SessionListItem is a session row enriched with its IM origin (when any).

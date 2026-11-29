@@ -2630,6 +2630,14 @@ definitions:
           owner: sessions outlive sandboxes by months, so treating it as
           permanent would make "no session references this config" never true.
         type: string
+      summary_model_id:
+        description: SummaryModelID is the chat model chosen for this session.
+        type: string
+      surface:
+        description: |-
+          Surface marks non-chat workspaces. AgentWorkspaceSurface sessions belong
+          to the Agent workspace and are hidden from chat/reading session lists.
+        type: string
       tenant_id:
         description: Workspace ID
         type: integer
@@ -2642,6 +2650,11 @@ definitions:
         description: |-
           UserID is the owner scope for this session. Gaze user UUIDs, API
           external-user principals, and embed visitor principals all use this column.
+        type: string
+      workspace_id:
+        description: |-
+          WorkspaceID groups Agent workspace sessions under their workspace. Only
+          surface="agent" rows use it; chat/reading sessions keep it empty.
         type: string
     type: object
   gaze_internal_types.SessionLastRequestState:
@@ -4439,6 +4452,184 @@ paths:
       summary: Agent问答
       tags:
       - 问答
+  /agent-workspace/pending/{id}:
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 待确认任务详情
+      tags:
+      - 智能体工作区
+  /agent-workspace/pending/{id}/confirm:
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 确认并执行待确认任务
+      tags:
+      - 智能体工作区
+  /agent-workspace/pending/{id}/reject:
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 驳回待确认任务
+      tags:
+      - 智能体工作区
+  /agent-workspace/sessions:
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 智能体会话列表
+      tags:
+      - 智能体工作区
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 创建智能体会话
+      tags:
+      - 智能体工作区
+  /agent-workspace/sessions/{id}:
+    delete:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 删除智能体会话
+      tags:
+      - 智能体工作区
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 智能体会话详情
+      tags:
+      - 智能体工作区
+    put:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 更新智能体会话
+      tags:
+      - 智能体工作区
+  /agent-workspace/sessions/{id}/messages:
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 智能体会话消息
+      tags:
+      - 智能体工作区
+    post:
+      consumes:
+      - application/json
+      produces:
+      - text/event-stream
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 智能体对话（SSE）
+      tags:
+      - 智能体工作区
+  /agent-workspace/workspaces:
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 工作区列表
+      tags:
+      - 智能体工作区
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 创建工作区
+      tags:
+      - 智能体工作区
+  /agent-workspace/workspaces/{id}:
+    delete:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 删除工作区
+      tags:
+      - 智能体工作区
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 工作区详情
+      tags:
+      - 智能体工作区
+    put:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 更新工作区
+      tags:
+      - 智能体工作区
+  /agent-workspace/workspaces/{id}/sessions:
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 工作区会话列表
+      tags:
+      - 智能体工作区
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 在工作区创建会话
+      tags:
+      - 智能体工作区
   /agents:
     get:
       description: 供外部客服、网页问答和 MCP 客户端解析智能体；不包含作者面写操作。
@@ -7230,6 +7421,26 @@ paths:
       summary: 取消知识解析
       tags:
       - 知识管理
+  /knowledge/{id}/content:
+    get:
+      parameters:
+      - description: 文档 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 版本 ID
+        in: query
+        name: version_id
+        type: string
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 获取文档正文（可指定版本）
+      tags:
+      - 知识库
   /knowledge/{id}/download:
     get:
       consumes:
@@ -7258,6 +7469,48 @@ paths:
       summary: 下载知识文件
       tags:
       - 知识管理
+  /knowledge/{id}/draft:
+    delete:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 删除文档草稿
+      tags:
+      - 知识文档
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 获取文档草稿
+      tags:
+      - 知识文档
+    put:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 保存文档草稿
+      tags:
+      - 知识文档
+  /knowledge/{id}/draft/commit:
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 提交文档草稿
+      tags:
+      - 知识文档
   /knowledge/{id}/preview:
     get:
       consumes:
@@ -7327,6 +7580,108 @@ paths:
       summary: 重新解析知识
       tags:
       - 知识管理
+  /knowledge/{id}/restore:
+    post:
+      parameters:
+      - description: 文档 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 恢复回收站文档
+      tags:
+      - 知识库
+  /knowledge/{id}/versions:
+    get:
+      parameters:
+      - description: 文档 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 文档版本列表
+      tags:
+      - 知识库
+  /knowledge/{id}/versions/{version_id}:
+    get:
+      parameters:
+      - description: 文档 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 版本 ID
+        in: path
+        name: version_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 文档版本详情
+      tags:
+      - 知识库
+  /knowledge/{id}/versions/{version_id}/rollback:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 文档 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 版本 ID
+        in: path
+        name: version_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 回滚文档版本
+      tags:
+      - 知识库
+  /knowledge/{id}/versions/compare:
+    get:
+      parameters:
+      - description: 文档 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 起始版本 ID
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: 目标版本 ID
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 文档版本对比
+      tags:
+      - 知识库
   /knowledge/batch:
     get:
       consumes:
@@ -7685,6 +8040,41 @@ paths:
       summary: 批量更新知识标签
       tags:
       - 知识管理
+  /knowledge/trash:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: query
+        name: kb_id
+        type: string
+      - description: 标题关键字
+        in: query
+        name: keyword
+        type: string
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 回收站列表
+      tags:
+      - 知识库
+  /knowledge/trash/{id}:
+    delete:
+      parameters:
+      - description: 文档 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 彻底删除回收站文档
+      tags:
+      - 知识库
   /knowledgebase/{kb_id}/gaze/folders:
     get:
       description: Retrieve the direct child folders of a parent folder (parent_id
@@ -9098,6 +9488,25 @@ paths:
       security:
       - Bearer: []
       summary: 推进精读步骤
+      tags:
+      - 精读
+  /reading/runs/{id}/step/stream:
+    post:
+      consumes:
+      - application/json
+      description: 通过 SSE 推送阶段、检索与模型思考过程；最终帧返回完整运行
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - text/event-stream
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 流式推进精读步骤
       tags:
       - 精读
   /reading/runs/{id}/stop:

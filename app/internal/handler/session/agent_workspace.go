@@ -17,6 +17,136 @@ import (
 	secutils "gaze/internal/utils"
 )
 
+// CreateAgentWorkspace creates a workspace with its knowledge-base scope.
+// @Summary      创建工作区
+// @Tags         智能体工作区
+// @Accept       json
+// @Produce      json
+// @Security     Bearer
+// @Router       /agent-workspace/workspaces [post]
+func (h *Handler) CreateAgentWorkspace(c *gin.Context) {
+	var req types.CreateAgentWorkspaceRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
+	view, err := h.agentWorkspaceService.CreateWorkspace(c.Request.Context(), &req)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"success": true, "data": view})
+}
+
+// ListAgentWorkspaces lists the caller's workspaces.
+// @Summary      工作区列表
+// @Tags         智能体工作区
+// @Produce      json
+// @Security     Bearer
+// @Router       /agent-workspace/workspaces [get]
+func (h *Handler) ListAgentWorkspaces(c *gin.Context) {
+	views, err := h.agentWorkspaceService.ListWorkspaces(c.Request.Context())
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": views})
+}
+
+// GetAgentWorkspace returns one workspace.
+// @Summary      工作区详情
+// @Tags         智能体工作区
+// @Produce      json
+// @Security     Bearer
+// @Router       /agent-workspace/workspaces/{id} [get]
+func (h *Handler) GetAgentWorkspace(c *gin.Context) {
+	view, err := h.agentWorkspaceService.GetWorkspace(c.Request.Context(), secutils.SanitizeForLog(c.Param("id")))
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
+}
+
+// UpdateAgentWorkspace patches title and/or KB scope.
+// @Summary      更新工作区
+// @Tags         智能体工作区
+// @Accept       json
+// @Produce      json
+// @Security     Bearer
+// @Router       /agent-workspace/workspaces/{id} [put]
+func (h *Handler) UpdateAgentWorkspace(c *gin.Context) {
+	var req types.UpdateAgentWorkspaceRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
+	view, err := h.agentWorkspaceService.UpdateWorkspace(
+		c.Request.Context(), secutils.SanitizeForLog(c.Param("id")), &req,
+	)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
+}
+
+// DeleteAgentWorkspace removes a workspace and cascades its sessions.
+// @Summary      删除工作区
+// @Tags         智能体工作区
+// @Produce      json
+// @Security     Bearer
+// @Router       /agent-workspace/workspaces/{id} [delete]
+func (h *Handler) DeleteAgentWorkspace(c *gin.Context) {
+	if err := h.agentWorkspaceService.DeleteWorkspace(c.Request.Context(), secutils.SanitizeForLog(c.Param("id"))); err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+// CreateAgentWorkspaceSessionInWorkspace creates a session under a workspace.
+// @Summary      在工作区创建会话
+// @Tags         智能体工作区
+// @Accept       json
+// @Produce      json
+// @Security     Bearer
+// @Router       /agent-workspace/workspaces/{id}/sessions [post]
+func (h *Handler) CreateAgentWorkspaceSessionInWorkspace(c *gin.Context) {
+	var req types.CreateAgentWorkspaceSessionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
+	req.WorkspaceID = secutils.SanitizeForLog(c.Param("id"))
+	view, err := h.agentWorkspaceService.CreateSession(c.Request.Context(), &req)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"success": true, "data": view})
+}
+
+// ListAgentWorkspaceSessionsInWorkspace lists one workspace's sessions.
+// @Summary      工作区会话列表
+// @Tags         智能体工作区
+// @Produce      json
+// @Security     Bearer
+// @Router       /agent-workspace/workspaces/{id}/sessions [get]
+func (h *Handler) ListAgentWorkspaceSessionsInWorkspace(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "100"))
+	views, total, err := h.agentWorkspaceService.ListSessions(
+		c.Request.Context(), &types.Pagination{Page: page, PageSize: pageSize},
+		c.Query("keyword"), secutils.SanitizeForLog(c.Param("id")),
+	)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": views, "total": total, "page": page, "page_size": pageSize})
+}
+
 // CreateAgentWorkspaceSession opens an Agent-workspace session.
 // @Summary      创建智能体会话
 // @Tags         智能体工作区
@@ -48,7 +178,8 @@ func (h *Handler) ListAgentWorkspaceSessions(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
 	views, total, err := h.agentWorkspaceService.ListSessions(
-		c.Request.Context(), &types.Pagination{Page: page, PageSize: pageSize}, c.Query("keyword"),
+		c.Request.Context(), &types.Pagination{Page: page, PageSize: pageSize},
+		c.Query("keyword"), c.Query("workspace_id"),
 	)
 	if err != nil {
 		c.Error(err)

@@ -14,6 +14,13 @@ func RegisterAgentWorkspaceRoutes(r *gin.RouterGroup, h *session.Handler) {
 	}
 	workspace := r.Group("/agent-workspace")
 	{
+		workspace.POST("/workspaces", h.CreateAgentWorkspace)
+		workspace.GET("/workspaces", h.ListAgentWorkspaces)
+		workspace.GET("/workspaces/:id", h.GetAgentWorkspace)
+		workspace.PUT("/workspaces/:id", h.UpdateAgentWorkspace)
+		workspace.DELETE("/workspaces/:id", h.DeleteAgentWorkspace)
+		workspace.GET("/workspaces/:id/sessions", h.ListAgentWorkspaceSessionsInWorkspace)
+		workspace.POST("/workspaces/:id/sessions", h.CreateAgentWorkspaceSessionInWorkspace)
 		workspace.POST("/sessions", h.CreateAgentWorkspaceSession)
 		workspace.GET("/sessions", h.ListAgentWorkspaceSessions)
 		workspace.GET("/sessions/:id", h.GetAgentWorkspaceSession)
