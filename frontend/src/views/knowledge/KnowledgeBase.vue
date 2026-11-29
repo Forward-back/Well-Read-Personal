@@ -2340,6 +2340,10 @@ const getDoc = (page: number) => {
   getfDetails(details.id, page)
 };
 
+const onDocContentCommitted = () => {
+  if (details?.id) getfDetails(details.id, 1)
+};
+
 // ── 看板视图:每 UI 状态桶一栏,栏内独立分页滚动加载 ──
 const BOARD_PAGE_SIZE = 20;
 interface BoardColumnState {
@@ -3309,7 +3313,8 @@ async function createNewSession(value: string): Promise<void> {
       <DocContent ref="docContentRef" :visible="isCardDetails" :details="details" :canEditKB="canEdit"
         :canManageKB="canManage" :canDownloadKB="canDownloadKnowledge" :kbId="kbId" :initialTab="docInitialTab"
         :initialChunkId="pendingChunkId"
-        @closeDoc="closeDoc" @getDoc="getDoc" @summaryStateChange="syncDocumentSummaryState">
+        @closeDoc="closeDoc" @getDoc="getDoc" @summaryStateChange="syncDocumentSummaryState"
+        @contentCommitted="onDocContentCommitted">
       </DocContent>
     </div>
   </template>

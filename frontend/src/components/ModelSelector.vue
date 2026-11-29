@@ -9,6 +9,7 @@
       :loading="loading"
       :status="status"
       :clearable="clearable"
+      :popup-props="popupClassName ? { overlayClassName: popupClassName } : undefined"
       filterable
       style="width: 100%;"
     >
@@ -81,6 +82,8 @@ interface Props {
   status?: 'default' | 'success' | 'warning' | 'error'
   clearable?: boolean
   allowAdd?: boolean
+  /** Extra class applied to the teleported dropdown overlay. */
+  popupClassName?: string
   // 可选：外部传入的所有模型列表，如果提供则不调用API
   allModels?: ModelConfig[]
 }

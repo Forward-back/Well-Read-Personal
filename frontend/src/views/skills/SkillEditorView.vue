@@ -84,7 +84,10 @@
             </label>
 
             <label class="skp-field" :class="{ 'has-error': errors.description }" for="skill-description">
-              <span class="skp-field-label">{{ $t('skillCatalog.descriptionLabel') }}<span class="skp-required" aria-hidden="true">*</span></span>
+              <span class="skp-field-label">
+                {{ $t('skillCatalog.descriptionLabel') }}<span class="skp-required" aria-hidden="true">*</span>
+                <small id="skill-description-count" class="skp-field-inline-count" aria-live="polite">{{ form.description.length }} / 500 {{ $t('skillCatalog.charUnit') }}</small>
+              </span>
               <p id="skill-description-help" class="skp-field-help">{{ $t('skillCatalog.descriptionHint') }}</p>
               <textarea
                 id="skill-description"
@@ -96,38 +99,10 @@
                 aria-describedby="skill-description-help skill-description-count skill-description-error"
                 :placeholder="$t('skillCatalog.descriptionPlaceholder')"
               />
-              <div class="skp-field-meta">
-                <small id="skill-description-count" aria-live="polite">{{ form.description.length }} / 500 {{ $t('skillCatalog.charUnit') }}</small>
-              </div>
               <p v-if="errors.description" id="skill-description-error" class="skp-field-error">{{ errors.description }}</p>
             </label>
           </div>
 
-          <div class="skp-quality" :class="{ 'is-collapsed': !qualityOpen }">
-            <button
-              type="button"
-              class="skp-quality-title"
-              :aria-label="$t('skillCatalog.qualityToggle')"
-              :aria-expanded="qualityOpen"
-              @click="toggleQuality"
-            >
-              <span><t-icon name="info-circle" />{{ $t('skillCatalog.qualityTitle') }}</span>
-              <t-icon :name="qualityOpen ? 'chevron-up' : 'chevron-down'" />
-            </button>
-            <div v-show="qualityOpen">
-              <ul class="skp-qa-list">
-                <li v-for="check in qualityChecks" :key="check.label">
-                  <span :class="check.ok ? 'skp-ok' : 'skp-todo'">{{ check.ok ? '✓' : '•' }}</span>{{ check.label }}
-                </li>
-              </ul>
-              <div class="skp-quality-tip">
-                {{ $t('skillCatalog.qualityTip') }}
-                <button type="button" class="skp-link-btn" @click="insertTemplate">
-                  {{ $t('skillCatalog.insertTemplate') }}
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
 
         <div class="skp-markdown" :class="{ 'is-fullscreen': markdownFullscreen }">
@@ -203,8 +178,6 @@ const pendingFile = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const form = reactive({ name: '', version: '', description: '', instructions: '' })
 const errors = reactive({ file: '', name: '', version: '', description: '', instructions: '' })
-const qualityOpen = ref(true)
-const qualityTouched = ref(false)
 const autosavedAt = ref('')
 const draftRestored = ref(false)
 const snapshot = ref(EMPTY_SNAPSHOT)
@@ -214,16 +187,6 @@ let draftNoticeTimer: ReturnType<typeof setTimeout> | null = null
 
 const previewHTML = computed(() => renderDocumentPreviewMarkdown(form.instructions))
 const draftKey = computed(() => (props.item ? `skill-editor-draft:edit:${props.item.id}` : 'skill-editor-draft:new'))
-const qualityChecks = computed(() => {
-  const value = form.description.trim()
-  return [
-    { ok: /^(当|when|if|whenever)/i.test(value), label: t('skillCatalog.qualityStarts') },
-    { ok: /(书|文档|笔记|引用|知识库|book|document|note|citation|knowledge)/i.test(value), label: t('skillCatalog.qualityKeywords') },
-    { ok: value.length >= 16 && value.length <= 360, label: t('skillCatalog.qualityLength') },
-    { ok: /(不|不要|不应|禁止|not|never|avoid)/i.test(value), label: t('skillCatalog.qualityNegative') },
-  ]
-})
-
 const serialize = () =>
   JSON.stringify({
     name: form.name.trim(),
@@ -342,7 +305,6 @@ watch(
     if (errors.name && form.name.trim()) errors.name = ''
     if (errors.description && form.description.trim()) errors.description = ''
     if (errors.instructions && form.instructions.trim()) errors.instructions = ''
-    if (!qualityTouched.value) qualityOpen.value = form.description.trim().length < 80
     scheduleDraft()
   },
   { deep: true },
@@ -355,38 +317,10 @@ onBeforeUnmount(() => {
   if (!props.item && !savedOrDiscarded.value && hasDraftContent()) saveDraft()
 })
 
-const toggleQuality = () => {
-  qualityTouched.value = true
-  qualityOpen.value = !qualityOpen.value
-}
-
 const onFileSelected = (event: Event) => {
   const input = event.target as HTMLInputElement
   pendingFile.value = input.files?.[0] || null
   errors.file = ''
-}
-
-const insertTemplate = () => {
-  const apply = () => {
-    form.description = t('skillCatalog.templateText')
-    errors.description = ''
-  }
-  if (!form.description.trim()) {
-    apply()
-    return
-  }
-  const dialog = DialogPlugin.confirm({
-    header: t('skillCatalog.templateOverwriteTitle'),
-    body: t('skillCatalog.templateOverwriteBody'),
-    theme: 'warning',
-    confirmBtn: t('skillCatalog.templateOverwriteConfirm'),
-    cancelBtn: t('common.cancel'),
-    onConfirm: () => {
-      apply()
-      dialog.destroy()
-    },
-    onCancel: () => dialog.destroy(),
-  })
 }
 
 const switchTab = (next: 'file' | 'write') => {

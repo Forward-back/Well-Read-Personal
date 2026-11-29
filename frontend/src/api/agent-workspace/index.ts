@@ -1,13 +1,26 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
 import { del, get, post, put } from '@/utils/request'
 
+export interface AgentWorkspace {
+  id: string
+  title: string
+  knowledge_base_ids: string[]
+  knowledge_ids?: string[]
+  session_count: number
+  created_at: string
+  updated_at: string
+}
+
 export interface AgentWorkspaceSession {
   id: string
+  workspace_id: string
   title: string
   surface: string
   model_id: string
   knowledge_base_ids: string[]
   knowledge_ids?: string[]
+  is_pinned: boolean
+  pinned_at?: string
   created_at: string
   updated_at: string
 }
@@ -42,20 +55,56 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
+export function createAgentWorkspace(payload: {
+  title?: string
+  knowledge_base_ids: string[]
+  knowledge_ids?: string[]
+}) {
+  return post<{ data: AgentWorkspace }>('/api/v1/agent-workspace/workspaces', payload)
+}
+
+export function listAgentWorkspaces() {
+  return get<{ data: AgentWorkspace[] }>('/api/v1/agent-workspace/workspaces')
+}
+
+export function updateAgentWorkspace(
+  id: string,
+  payload: { title?: string; knowledge_base_ids?: string[]; knowledge_ids?: string[] },
+) {
+  return put<{ data: AgentWorkspace }>(`/api/v1/agent-workspace/workspaces/${encodeURIComponent(id)}`, payload)
+}
+
+export function deleteAgentWorkspace(id: string) {
+  return del<{ success: boolean }>(`/api/v1/agent-workspace/workspaces/${encodeURIComponent(id)}`)
+}
+
+export function createAgentWorkspaceSessionInWorkspace(
+  workspaceId: string,
+  payload: { title?: string; model_id?: string } = {},
+) {
+  return post<{ data: AgentWorkspaceSession }>(
+    `/api/v1/agent-workspace/workspaces/${encodeURIComponent(workspaceId)}/sessions`,
+    payload,
+  )
+}
+
 export function createAgentWorkspaceSession(payload: {
   title?: string
   model_id?: string
-  knowledge_base_ids: string[]
+  knowledge_base_ids?: string[]
   knowledge_ids?: string[]
 }) {
   return post<{ data: AgentWorkspaceSession }>('/api/v1/agent-workspace/sessions', payload)
 }
 
-export function listAgentWorkspaceSessions(params: { page?: number; page_size?: number; keyword?: string } = {}) {
+export function listAgentWorkspaceSessions(
+  params: { page?: number; page_size?: number; keyword?: string; workspace_id?: string } = {},
+) {
   const query = new URLSearchParams()
   if (params.page) query.set('page', String(params.page))
   if (params.page_size) query.set('page_size', String(params.page_size))
   if (params.keyword) query.set('keyword', params.keyword)
+  if (params.workspace_id) query.set('workspace_id', params.workspace_id)
   const suffix = query.toString() ? `?${query.toString()}` : ''
   return get<{ data: AgentWorkspaceSession[]; total: number }>(`/api/v1/agent-workspace/sessions${suffix}`)
 }
@@ -66,7 +115,7 @@ export function getAgentWorkspaceSession(id: string) {
 
 export function updateAgentWorkspaceSession(
   id: string,
-  payload: { title?: string; model_id?: string; knowledge_base_ids?: string[]; knowledge_ids?: string[] },
+  payload: { title?: string; model_id?: string; is_pinned?: boolean },
 ) {
   return put<{ data: AgentWorkspaceSession }>(`/api/v1/agent-workspace/sessions/${encodeURIComponent(id)}`, payload)
 }

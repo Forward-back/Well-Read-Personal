@@ -15,13 +15,16 @@ import {
   listKnowledgeChunks,
   KNOWLEDGE_CHUNK_PAGE_SIZE,
 } from "@/api/knowledge-base/index";
-import { MessagePlugin } from "tdesign-vue-next";
+import { DialogPlugin, MessagePlugin } from "tdesign-vue-next";
 import { sanitizeHTML, safeMarkdownToHTML, createSafeImage, isValidImageURL, hydrateProtectedFileImages, isValidURL } from '@/utils/security';
 import { normalizeSpuriousTablePrefixes } from '@/utils/markdownTableNormalize';
 import { openMermaidFullscreen } from '@/utils/mermaidViewer';
 import { diffGazeLines, type GazeDiffLine } from '@/utils/gazeLineDiff';
 import { useI18n } from 'vue-i18n';
 import DocumentPreview from '@/components/document-preview.vue';
+import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue';
+import { getKnowledgeContent } from '@/api/knowledge-base/versions';
+import { commitDocDraft, deleteDocDraft, getDocDraft, saveDocDraft } from '@/api/knowledge-base/drafts';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { useRouter } from 'vue-router';
 import { resolveKnowledgeDownloadFileName } from '@/views/knowledge/knowledgeDownloadFileName';
@@ -237,7 +240,7 @@ mermaid.initialize({
   }
 });
 const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canManageKB", "canDownloadKB", "parse_status", "kbId", "initialTab", "initialChunkId"]);
-const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
+const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange", "contentCommitted"]);
 
 const applySummaryState = (summaryStatus?: string, description?: string) => {
   if (typeof summaryStatus === 'string' && summaryStatus) {
@@ -539,6 +542,14 @@ let url = ref('')
 // 视图模式：chunks / merged / preview
 // file 类型默认「预览」，URL / 手动创建 默认「全文」
 const viewMode = ref<'chunks' | 'merged' | 'preview'>('merged');
+const editorMode = ref(false);
+const editorLoading = ref(false);
+const editorContent = ref('');
+const editorBaseVersionId = ref('');
+const editorSaveState = ref<'saved' | 'saving' | 'error'>('saved');
+const hasEditorChanges = ref(false);
+let editorSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let editorSaveSeq = 0;
 
 // 个人版文档抽屉只保留内容视图。
 const drawerTab = ref<'content'>('content');
@@ -991,7 +1002,125 @@ watch(() => props.details?.chunkLoading, (val) => {
     pendingChunkPage = null;
   }
 });
+async function openDocEditor() {
+  if (!props.details?.id) return
+  editorMode.value = true
+  editorLoading.value = true
+  try {
+    const response = await getKnowledgeContent(props.details.id)
+    const doc = response.data
+    editorContent.value = doc?.markdown || ''
+    editorBaseVersionId.value = doc?.version?.id || ''
+    editorSaveState.value = 'saved'
+    hasEditorChanges.value = false
+    try {
+      const draft = await getDocDraft(props.details.id)
+      if (draft.data?.content) {
+        editorContent.value = draft.data.content
+        editorBaseVersionId.value = draft.data.base_version_id || editorBaseVersionId.value
+        hasEditorChanges.value = draft.data.content !== (doc?.markdown || '')
+      }
+    } catch (error: any) {
+      const status = error?.status ?? error?.$httpStatus
+      if (status !== 404) MessagePlugin.warning(error?.message || t('agentWorkspace.draftLoadFailed'))
+    }
+  } catch (error: any) {
+    MessagePlugin.error(error?.message || t('agentWorkspace.loadDocFailed'))
+    editorMode.value = false
+  } finally {
+    editorLoading.value = false
+  }
+}
+
+function onDocEditorChange(value: string) {
+  if (value === editorContent.value) return
+  editorContent.value = value
+  hasEditorChanges.value = true
+  scheduleDocDraftSave()
+}
+
+function scheduleDocDraftSave() {
+  if (editorSaveTimer) clearTimeout(editorSaveTimer)
+  editorSaveTimer = setTimeout(() => { void saveDocDraftNow() }, 1200)
+}
+
+async function saveDocDraftNow(): Promise<boolean> {
+  const docId = props.details?.id
+  if (!docId || !hasEditorChanges.value) return true
+  if (editorSaveTimer) {
+    clearTimeout(editorSaveTimer)
+    editorSaveTimer = null
+  }
+  const seq = ++editorSaveSeq
+  editorSaveState.value = 'saving'
+  try {
+    await saveDocDraft(docId, {
+      content: editorContent.value,
+      base_version_id: editorBaseVersionId.value,
+    })
+    if (seq === editorSaveSeq) editorSaveState.value = 'saved'
+    return true
+  } catch (error: any) {
+    if (seq === editorSaveSeq) editorSaveState.value = 'error'
+    MessagePlugin.error(error?.message || t('agentWorkspace.draftSaveFailed'))
+    return false
+  }
+}
+
+async function flushDocDraft() {
+  if (editorSaveTimer) {
+    clearTimeout(editorSaveTimer)
+    editorSaveTimer = null
+  }
+  if (hasEditorChanges.value) await saveDocDraftNow()
+}
+
+async function closeDocEditor() {
+  await flushDocDraft()
+  editorMode.value = false
+}
+
+async function submitDocDraft() {
+  const docId = props.details?.id
+  if (!docId || !hasEditorChanges.value || editorSaveState.value === 'saving') return
+  const saved = await saveDocDraftNow()
+  if (!saved) return
+  try {
+    await commitDocDraft(docId, {
+      content: editorContent.value,
+      base_version_id: editorBaseVersionId.value,
+      message: t('agentWorkspace.manualEditMessage'),
+    })
+    hasEditorChanges.value = false
+    editorSaveState.value = 'saved'
+    editorMode.value = false
+    viewMode.value = 'preview'
+    emit('contentCommitted', docId)
+    MessagePlugin.success(t('agentWorkspace.submitDraftSuccess'))
+  } catch (error: any) {
+    const status = error?.status ?? error?.$httpStatus
+    if (status === 409) {
+      const dialog = DialogPlugin.confirm({
+        header: t('agentWorkspace.draftConflict'),
+        body: error?.message || t('agentWorkspace.draftConflict'),
+        theme: 'warning',
+        confirmBtn: t('agentWorkspace.loadLatestVersion'),
+        cancelBtn: t('common.cancel'),
+        onConfirm: async () => {
+          dialog.hide()
+          await deleteDocDraft(docId).catch(() => undefined)
+          await openDocEditor()
+        },
+      })
+      return
+    }
+    MessagePlugin.error(error?.message || t('agentWorkspace.submitDraftFailed'))
+  }
+}
+
 onUnmounted(() => {
+  if (editorSaveTimer) clearTimeout(editorSaveTimer)
+
   stopSummaryStatusPolling();
   window.removeEventListener('resize', onTraceDrawerWindowResize);
   cleanupTraceDrawerResize();
@@ -2113,17 +2242,30 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
               </span>
             </div>
             <div class="view-mode-buttons">
-              <t-button v-if="canPreview()" size="small" :variant="viewMode === 'preview' ? 'base' : 'outline'"
+              <template v-if="editorMode">
+                <t-button size="small" theme="primary" :disabled="!hasEditorChanges || editorSaveState === 'saving'"
+                  @click="submitDocDraft">
+                  {{ t('agentWorkspace.submitDraft') }}
+                </t-button>
+                <t-button size="small" variant="outline" @click="closeDocEditor">
+                  {{ t('common.cancel') }}
+                </t-button>
+              </template>
+              <t-button v-else-if="canEditContent && details.type !== 'faq'" size="small" variant="outline"
+                @click="openDocEditor">
+                {{ t('common.edit') }}
+              </t-button>
+              <t-button v-if="!editorMode && canPreview()" size="small" :variant="viewMode === 'preview' ? 'base' : 'outline'"
                 :theme="viewMode === 'preview' ? 'primary' : 'default'" @click="viewMode = 'preview'"
                 class="view-mode-btn">
                 {{ $t('preview.tab') }}
               </t-button>
-              <t-button v-if="!canPreview()" size="small" :variant="viewMode === 'merged' ? 'base' : 'outline'"
+              <t-button v-if="!editorMode && !canPreview()" size="small" :variant="viewMode === 'merged' ? 'base' : 'outline'"
                 :theme="viewMode === 'merged' ? 'primary' : 'default'" @click="viewMode = 'merged'"
                 class="view-mode-btn">
                 {{ $t('knowledgeBase.viewMerged') }}
               </t-button>
-              <t-button size="small" :variant="viewMode === 'chunks' ? 'base' : 'outline'"
+              <t-button v-if="!editorMode" size="small" :variant="viewMode === 'chunks' ? 'base' : 'outline'"
                 :theme="viewMode === 'chunks' ? 'primary' : 'default'" @click="viewMode = 'chunks'"
                 class="view-mode-btn">
                 {{ $t('knowledgeBase.viewChunks') }}
@@ -2142,8 +2284,19 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
             </audio>
           </div>
 
+          <div v-if="editorMode" class="doc-content-editor">
+            <div v-if="editorLoading" class="chunk-page-loading"><t-loading size="small" /><span>{{ t('common.loading') }}</span></div>
+            <MarkdownEditor
+              v-else
+              :model-value="editorContent"
+              default-mode="split"
+              :save-state="editorSaveState"
+              @update:model-value="onDocEditorChange"
+            />
+          </div>
+
           <!-- 合并视图 -->
-          <div v-if="viewMode === 'merged'">
+          <div v-if="!editorMode && viewMode === 'merged'">
             <div v-if="isChunkPageTransition" class="chunk-page-loading">
               <t-loading size="small" />
               <span>{{ $t('common.loading') }}</span>
@@ -2155,7 +2308,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
           </div>
 
           <!-- 分块视图 -->
-          <div v-else-if="viewMode === 'chunks'">
+          <div v-else-if="!editorMode && viewMode === 'chunks'">
             <div v-if="isChunkPageTransition" class="chunk-page-loading">
               <t-loading size="small" />
               <span>{{ $t('common.loading') }}</span>
@@ -2391,14 +2544,14 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
           </div>
 
           <!-- 文档预览视图 -->
-          <div v-if="(viewMode === 'merged' || viewMode === 'chunks') && details.total > CHUNK_PAGE_SIZE"
+          <div v-if="!editorMode && (viewMode === 'merged' || viewMode === 'chunks') && details.total > CHUNK_PAGE_SIZE"
             class="chunk-pagination">
             <t-pagination v-model="chunkPage" :total="details.total" :page-size="CHUNK_PAGE_SIZE" size="small"
               show-jumper show-page-number :show-page-size="false" :disabled="details.chunkLoading"
               @change="handleChunkPageChange" />
           </div>
 
-          <div v-else-if="viewMode === 'preview'">
+          <div v-else-if="!editorMode && viewMode === 'preview'">
             <DocumentPreview :knowledgeId="details.id" :fileType="details.file_type" :fileName="details.title"
               :active="viewMode === 'preview'" />
           </div>
@@ -2411,6 +2564,19 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   </div>
 </template>
 <style scoped lang="less">
+.doc-content-editor {
+  height: 72vh;
+  min-height: 460px;
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+}
+
+.doc-content-editor :deep(.md-editor) {
+  flex: 1;
+  min-height: 0;
+}
+
 @import "./css/markdown.less";
 
 .section-title-actions,

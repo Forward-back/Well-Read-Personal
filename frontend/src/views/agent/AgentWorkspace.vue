@@ -8,24 +8,8 @@
       'is-resizing': resizing,
     }"
   >
-    <PageTopbar :title="$t('agentWorkspace.title')" :meta="$t('agentWorkspace.meta')">
+    <PageTopbar :title="$t('agentWorkspace.title')">
       <template #actions>
-        <t-tooltip :content="$t('agentWorkspace.newTask')" placement="bottom">
-          <button type="button" class="agent-bar-btn is-primary" :aria-label="$t('agentWorkspace.newTask')" @click="openNewTaskDialog">
-            <AddIcon />
-          </button>
-        </t-tooltip>
-        <t-tooltip :content="$t('agentWorkspace.history')" placement="bottom">
-          <button type="button" class="agent-bar-btn" :aria-label="$t('agentWorkspace.history')" @click="historyDialogVisible = true">
-            <HistoryIcon />
-          </button>
-        </t-tooltip>
-        <t-tooltip :content="$t('agentWorkspace.versions')" placement="bottom">
-          <button type="button" class="agent-bar-btn" :aria-label="$t('agentWorkspace.versions')" @click="openVersionsDialog">
-            <GitBranchIcon />
-          </button>
-        </t-tooltip>
-        <span class="agent-bar-sep" aria-hidden="true" />
         <t-tooltip :content="editorCollapsed ? $t('agentWorkspace.expandEditor') : $t('agentWorkspace.collapseEditor')" placement="bottom">
           <button
             type="button"
@@ -54,91 +38,164 @@
     </PageTopbar>
 
     <div ref="workbenchRef" class="agent-workbench" :style="workbenchStyle">
-      <aside class="agent-pane agent-tree" :aria-label="$t('agentWorkspace.treeAria')">
+      <aside ref="treeRef" class="agent-pane agent-tree" :aria-label="$t('agentWorkspace.treeAria')">
+        <div class="agent-tree__docs">
         <div class="agent-tree__head">
-          <span>{{ scopeTitle }}</span>
-          <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.newTask')" @click="openNewTaskDialog">
-            <AddIcon />
-          </button>
+          <input
+            v-model="docSearch"
+            type="search"
+            class="agent-tree__search"
+            :placeholder="$t('agentWorkspace.searchDocs')"
+          />
         </div>
 
-        <div v-if="!activeSession" class="agent-tree__empty">
-          <p>{{ $t('agentWorkspace.sessionsEmpty') }}</p>
-          <button type="button" class="agent-btn is-primary" @click="openNewTaskDialog">
-            {{ $t('agentWorkspace.newTask') }}
+        <template v-for="row in treeRows" :key="row.key">
+            <button
+              v-if="row.kind !== 'doc'"
+              type="button"
+              class="agent-tree__row"
+              :class="{ 'is-folder': row.kind === 'folder', 'is-kb': row.kind === 'kb' }"
+              :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
+              @click="row.kind === 'kb' && row.hasChildren ? toggleKb(row.key) : row.kind === 'folder' && row.hasChildren ? toggleFolder(row.key) : undefined"
+            >
+              <span class="agent-tree__caret" aria-hidden="true">
+                <ChevronDownIcon v-if="row.expanded" />
+                <ChevronRightIcon v-else-if="row.hasChildren" />
+              </span>
+              <FolderIcon class="agent-tree__icon" />
+              <span>{{ row.label }}</span>
+              <em v-if="row.count !== undefined">{{ row.count }}</em>
+            </button>
+            <button
+              v-else
+              type="button"
+              class="agent-tree__row is-child"
+              :class="{ 'is-active': row.doc?.id === currentDocId }"
+              :style="{ paddingLeft: `${24 + row.depth * 14}px` }"
+              @click="row.doc && selectDoc(row.doc.id)"
+            >
+              <span class="agent-tree__caret" />
+              <FileIcon class="agent-tree__icon" />
+              <span>{{ row.label }}</span>
+              <i
+                v-if="row.doc?.syncStatus === 'pending'"
+                class="agent-tree__dot"
+                :title="$t('agentWorkspace.syncPending')"
+              />
+            </button>
+        </template>
+        <div v-if="!treeRows.length" class="agent-tree__empty">
+          <p>{{ $t('agentWorkspace.documentsEmpty') }}</p>
+          <button v-if="!knowledgeBases.length" type="button" class="agent-btn is-primary" @click="openWorkspaceDialog()">
+            {{ $t('agentWorkspace.newWorkspace') }}
           </button>
         </div>
-        <template v-else>
-          <div v-for="group in docGroups" :key="group.path" class="agent-tree__group">
-            <button type="button" class="agent-tree__row is-folder" @click="toggleFolder(group.path)">
-              <ChevronDownIcon v-if="expandedFolders.includes(group.path) || group.path === ''" class="agent-tree__caret" />
-              <ChevronRightIcon v-else class="agent-tree__caret" />
-              <FolderIcon class="agent-tree__icon" />
-              <span>{{ group.label }}</span>
-              <em>{{ group.docs.length }}</em>
+        </div>
+
+        <div
+          class="agent-tree__split"
+          role="separator"
+          aria-orientation="horizontal"
+          :aria-label="$t('agentWorkspace.resizeTreeSplit')"
+          tabindex="0"
+          @pointerdown="startWorkspaceResize"
+          @keydown="onWorkspaceResizeKeydown"
+        />
+
+        <section class="agent-workspaces" :aria-label="$t('agentWorkspace.workspaces')">
+          <div class="agent-workspaces__head">
+            <span>{{ $t('agentWorkspace.workspaces') }}</span>
+            <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.newWorkspace')" @click="openWorkspaceDialog()">
+              <AddIcon />
             </button>
-            <template v-if="expandedFolders.includes(group.path) || group.path === ''">
-              <button
-                v-for="doc in group.docs"
-                :key="doc.id"
-                type="button"
-                class="agent-tree__row is-child"
-                :class="{ 'is-active': doc.id === currentDocId }"
-                @click="selectDoc(doc.id)"
-              >
-                <span class="agent-tree__caret" />
-                <FileIcon class="agent-tree__icon" />
-                <span>{{ doc.title }}</span>
-                <i
-                  v-if="doc.syncStatus === 'pending'"
-                  class="agent-tree__dot"
-                  :title="$t('agentWorkspace.syncPending')"
-                />
+          </div>
+          <p v-if="!workspaces.length" class="agent-hint">{{ $t('agentWorkspace.noWorkspaces') }}</p>
+          <div v-for="ws in workspaces" :key="ws.id" class="agent-workspace">
+            <div class="agent-workspace__row" :class="{ 'is-active': ws.id === highlightedWorkspaceId }">
+              <button type="button" class="agent-workspace__main" @click="toggleWorkspace(ws.id)">
+                <ChevronDownIcon v-if="expandedWorkspaces.includes(ws.id)" class="agent-tree__caret" />
+                <ChevronRightIcon v-else class="agent-tree__caret" />
+                <span class="agent-workspace__title">{{ ws.title }}</span>
+                <em>{{ ws.session_count }}</em>
               </button>
+              <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.editWorkspace')" @click.stop="openWorkspaceDialog(ws)">
+                <EditIcon />
+              </button>
+              <button type="button" class="agent-icon-btn is-danger" :aria-label="$t('agentWorkspace.deleteWorkspace')" @click.stop="removeWorkspace(ws)">
+                <DeleteIcon />
+              </button>
+            </div>
+            <template v-if="expandedWorkspaces.includes(ws.id)">
+              <div
+                v-for="session in workspaceSessions[ws.id] || []"
+                :key="session.id"
+                class="agent-session-item"
+                :class="{ 'is-active': session.id === activeSession?.id, 'is-pinned': session.is_pinned }"
+                @contextmenu.prevent="openSessionMenu($event, session)"
+              >
+                <button type="button" class="agent-session-item__main" @click="selectSession(session)">
+                  <span class="agent-session-item__title">{{ session.title }}</span>
+                </button>
+                <PinIcon v-if="session.is_pinned" class="agent-session-item__pin" />
+              </div>
             </template>
           </div>
-          <p v-if="activeSession && !documents.length" class="agent-hint">{{ $t('agentWorkspace.documentsEmpty') }}</p>
-
-          <div class="agent-version-card">
-            <strong>{{ $t('agentWorkspace.currentVersion') }} {{ currentVersionLabel }}</strong>
-            <span>{{ currentDocTitle || '—' }}</span>
-            <small>{{ syncLabel }}</small>
-          </div>
-        </template>
+        </section>
       </aside>
+
+      <div
+        v-if="!editorCollapsed || !chatCollapsed"
+        class="agent-divider agent-divider--tree"
+        role="separator"
+        aria-orientation="vertical"
+        :aria-label="$t('agentWorkspace.resizeTreeDivider')"
+        :aria-valuemin="MIN_TREE_WIDTH"
+        :aria-valuemax="Math.round(maxTreeWidth)"
+        :aria-valuenow="Math.round(treeWidth)"
+        tabindex="0"
+        @pointerdown="startTreeDrag"
+        @keydown="onTreeDividerKeydown"
+        @dblclick="resetTreeWidth"
+      />
 
       <section v-show="!editorCollapsed" class="agent-pane agent-editor" :aria-label="$t('agentWorkspace.editorAria')">
         <div class="agent-tabs">
           <button type="button" class="agent-tab is-active">
             <FileIcon />
             <span>{{ currentDocTitle || $t('agentWorkspace.selectDoc') }}</span>
-            <i v-if="syncStatus === 'pending'" class="agent-tab__dirty" />
+            <i v-if="syncStatus === 'pending' || hasDraftChanges" class="agent-tab__dirty" />
           </button>
           <span class="agent-tabs__spacer" />
+          <button
+            v-if="currentDocId"
+            type="button"
+            class="agent-text-btn agent-submit-btn"
+            :disabled="!hasDraftChanges || draftSaveState === 'saving'"
+            @click="submitDraft"
+          >
+            {{ $t('agentWorkspace.submitDraft') }}
+          </button>
           <t-tooltip :content="$t('agentWorkspace.versions')" placement="bottom">
             <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.versions')" @click="openVersionsDialog">
               <GitBranchIcon />
             </button>
           </t-tooltip>
-          <t-tooltip :content="$t('agentWorkspace.collapseEditor')" placement="bottom">
-            <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.collapseEditor')" @click="editorCollapsed = true">
-              <ChevronRightIcon />
-            </button>
-          </t-tooltip>
-        </div>
-        <div class="agent-breadcrumb">
-          {{ scopeTitle }} › <b>{{ currentDocTitle || '—' }}</b> ›
-          <span>{{ currentVersionLabel }} · {{ syncLabel }}</span>
         </div>
         <div v-if="!currentDocId" class="agent-editor__empty">
           <p>{{ $t('agentWorkspace.selectDoc') }}</p>
         </div>
-        <div v-else class="agent-code" role="document">
-          <div v-for="line in editorLines" :key="line.key" class="agent-line" :class="line.kind">
-            <span class="agent-line__no">{{ line.no }}</span>
-            <span class="agent-line__text">{{ line.text }}</span>
-          </div>
-        </div>
+        <MarkdownEditor
+          v-else
+          :key="currentDocId"
+          class="agent-editor__md"
+          :model-value="editorContent"
+          default-mode="edit"
+          :show-outline="false"
+          :save-state="draftSaveState"
+          show-ask-gaze
+          @update:model-value="onEditorChange"
+          @ask-gaze="handleAskGaze"
+        />
       </section>
 
       <div
@@ -161,22 +218,16 @@
           <TraceSourceIcon class="agent-chat__icon" name="robot" :size="26" />
           <div class="agent-chat__identity">
             <strong>{{ $t('agentWorkspace.chatTitle') }}</strong>
-            <span>{{ activeSession?.title || $t('agentWorkspace.sessionsEmpty') }}</span>
           </div>
           <div class="agent-chat__actions">
-            <t-tooltip :content="$t('agentWorkspace.newTask')" placement="bottom">
-              <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.newTask')" @click="openNewTaskDialog">
+            <t-tooltip :content="$t('agentWorkspace.newSession')" placement="bottom">
+              <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.newSession')" @click="openNewSessionFromTopbar">
                 <AddIcon />
               </button>
             </t-tooltip>
             <t-tooltip :content="$t('agentWorkspace.history')" placement="bottom">
               <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.history')" @click="historyDialogVisible = true">
                 <HistoryIcon />
-              </button>
-            </t-tooltip>
-            <t-tooltip :content="$t('agentWorkspace.collapse')" placement="bottom">
-              <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.collapse')" @click="chatCollapsed = true">
-                <ChevronRightIcon />
               </button>
             </t-tooltip>
           </div>
@@ -212,7 +263,7 @@
                             {{ toolStateLabel(event) }}
                           </span>
                         </div>
-                        <p v-if="(event as any).output" class="agent-tool-output">{{ String((event as any).output).slice(0, 600) }}</p>
+                        <p v-if="(event as any).output" class="agent-tool-output">{{ toolOutputPreview((event as any).tool_name, (event as any).output) }}</p>
                         <p v-if="(event as any).error" class="agent-tool-error">{{ (event as any).error }}</p>
                       </div>
                     </template>
@@ -274,7 +325,7 @@
                       {{ toolStateLabel(event) }}
                     </span>
                   </div>
-                  <p v-if="event.output" class="agent-tool-output">{{ event.output.slice(0, 600) }}</p>
+                  <p v-if="event.output" class="agent-tool-output">{{ toolOutputPreview(event.tool_name, event.output) }}</p>
                   <p v-if="event.error" class="agent-tool-error">{{ event.error }}</p>
                 </div>
                 <div v-if="liveTurn.content" class="agent-answer" v-html="liveAnswerHtml" />
@@ -322,10 +373,6 @@
         </div>
 
         <div class="agent-composer">
-          <div class="agent-composer__mode">
-            <span class="agent-mode-pill">{{ $t('agentWorkspace.agentMode') }}</span>
-            <span class="agent-muted agent-foot-ask">{{ $t('agentWorkspace.askMode') }}</span>
-          </div>
           <textarea
             v-model="draft"
             :placeholder="$t('agentWorkspace.composerPlaceholder')"
@@ -333,7 +380,6 @@
             @keydown.enter.exact.prevent="send"
           />
           <div class="agent-composer__foot">
-            <span class="agent-foot-scope">{{ $t('agentWorkspace.scopeLabel') }}：{{ scopeHint }}</span>
             <span class="agent-composer__spacer" />
             <div class="agent-foot-model">
               <ModelSelector
@@ -341,6 +387,7 @@
                 :selected-model-id="activeSession?.model_id || ''"
                 :all-models="models"
                 :allow-add="false"
+                popup-class-name="agent-model-popup"
                 @update:selected-model-id="changeSessionModel"
               />
             </div>
@@ -368,21 +415,51 @@
     </div>
 
     <t-dialog
-      v-model:visible="newSessionDialogVisible"
-      :header="$t('agentWorkspace.newTask')"
+      v-model:visible="workspaceDialogVisible"
+      :header="workspaceForm.id ? $t('agentWorkspace.editWorkspace') : $t('agentWorkspace.newWorkspace')"
       width="520px"
       :footer="false"
     >
       <div class="agent-dialog">
         <label class="agent-field">
+          <span>{{ $t('agentWorkspace.workspaceTitleLabel') }}</span>
+          <input v-model="workspaceForm.title" type="text" :placeholder="$t('agentWorkspace.sessionTitlePlaceholder')" />
+        </label>
+        <div class="agent-field">
+          <span>{{ $t('agentWorkspace.workspaceKbLabel') }}</span>
+          <div class="agent-kb-options">
+            <button
+              v-for="kb in knowledgeBases"
+              :key="kb.id"
+              type="button"
+              class="agent-kb-option"
+              :class="{ 'is-selected': workspaceForm.kbIds.includes(kb.id) }"
+              @click="toggleWorkspaceKb(kb.id)"
+            >
+              {{ kb.name }}
+            </button>
+          </div>
+        </div>
+        <div class="agent-dialog__actions">
+          <button type="button" class="agent-btn" @click="workspaceDialogVisible = false">{{ $t('common.cancel') }}</button>
+          <button type="button" class="agent-btn is-primary" :disabled="workspaceSaving" @click="submitWorkspace">
+            {{ workspaceForm.id ? $t('common.save') : $t('agentWorkspace.createWorkspace') }}
+          </button>
+        </div>
+      </div>
+    </t-dialog>
+
+    <t-dialog
+      v-model:visible="newSessionDialogVisible"
+      :header="$t('agentWorkspace.newSession')"
+      width="520px"
+      :footer="false"
+    >
+      <div class="agent-dialog">
+        <p class="agent-hint">{{ workspaceForNewSession?.title }}</p>
+        <label class="agent-field">
           <span>{{ $t('agentWorkspace.sessionTitleLabel') }}</span>
           <input v-model="newSessionForm.title" type="text" :placeholder="$t('agentWorkspace.sessionTitlePlaceholder')" />
-        </label>
-        <label class="agent-field">
-          <span>{{ $t('agentWorkspace.sessionKbLabel') }}</span>
-          <select v-model="newSessionForm.kbId">
-            <option v-for="kb in knowledgeBases" :key="kb.id" :value="kb.id">{{ kb.name }}</option>
-          </select>
         </label>
         <label class="agent-field">
           <span>{{ $t('agentWorkspace.sessionModelLabel') }}</span>
@@ -391,12 +468,33 @@
             model-type="KnowledgeQA"
             :all-models="models"
             :allow-add="false"
+            popup-class-name="agent-model-popup"
           />
         </label>
         <div class="agent-dialog__actions">
           <button type="button" class="agent-btn" @click="newSessionDialogVisible = false">{{ $t('common.cancel') }}</button>
           <button type="button" class="agent-btn is-primary" :disabled="newSessionSaving" @click="submitNewSession">
-            {{ $t('agentWorkspace.create') }}
+            {{ $t('agentWorkspace.createSession') }}
+          </button>
+        </div>
+      </div>
+    </t-dialog>
+
+    <t-dialog
+      v-model:visible="renameSessionDialogVisible"
+      :header="$t('agentWorkspace.renameSession')"
+      width="420px"
+      :footer="false"
+    >
+      <div class="agent-dialog">
+        <label class="agent-field">
+          <span>{{ $t('agentWorkspace.sessionTitleLabel') }}</span>
+          <input v-model="renameSessionTitle" type="text" @keydown.enter.prevent="submitRenameSession" />
+        </label>
+        <div class="agent-dialog__actions">
+          <button type="button" class="agent-btn" @click="renameSessionDialogVisible = false">{{ $t('common.cancel') }}</button>
+          <button type="button" class="agent-btn is-primary" :disabled="renameSessionSaving" @click="submitRenameSession">
+            {{ $t('agentWorkspace.rename') }}
           </button>
         </div>
       </div>
@@ -404,16 +502,16 @@
 
     <t-dialog
       v-model:visible="historyDialogVisible"
-      :header="$t('agentWorkspace.history')"
+      :header="$t('agentWorkspace.workspaceHistory')"
       width="560px"
       :footer="false"
     >
       <div class="agent-dialog">
         <p v-if="sessionsLoading" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
-        <p v-else-if="!sessions.length" class="agent-hint">{{ $t('agentWorkspace.sessionsEmpty') }}</p>
+        <p v-else-if="!historySessions.length" class="agent-hint">{{ $t('agentWorkspace.workspaceHistoryEmpty') }}</p>
         <div v-else class="agent-session-list">
           <div
-            v-for="session in sessions"
+            v-for="session in historySessions"
             :key="session.id"
             class="agent-session-row"
             :class="{ 'is-active': session.id === activeSession?.id }"
@@ -427,9 +525,7 @@
             </button>
           </div>
         </div>
-        <div class="agent-dialog__actions">
-          <button type="button" class="agent-btn is-primary" @click="openNewTaskDialog">{{ $t('agentWorkspace.newTask') }}</button>
-        </div>
+
       </div>
     </t-dialog>
 
@@ -485,6 +581,28 @@
         </div>
       </div>
     </t-dialog>
+
+    <Teleport to="body">
+      <div
+        v-if="sessionMenu.visible"
+        class="agent-session-menu"
+        :style="{ left: `${sessionMenu.x}px`, top: `${sessionMenu.y}px` }"
+        @pointerdown.stop
+      >
+        <button type="button" @click="toggleSessionPinFromMenu">
+          <PinIcon />
+          {{ sessionMenu.session?.is_pinned ? $t('agentWorkspace.unpinSession') : $t('agentWorkspace.pinSession') }}
+        </button>
+        <button type="button" @click="renameSessionFromMenu">
+          <EditIcon />
+          {{ $t('agentWorkspace.renameSession') }}
+        </button>
+        <button type="button" class="is-danger" @click="deleteSessionFromMenu">
+          <DeleteIcon />
+          {{ $t('agentWorkspace.deleteSession') }}
+        </button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -497,22 +615,29 @@ import {
   ChatIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  DeleteIcon,
   EditIcon,
   FileIcon,
   FolderIcon,
   GitBranchIcon,
   HistoryIcon,
   LayoutIcon,
+  PinIcon,
 } from 'tdesign-icons-vue-next'
 import PageTopbar from '@/components/layout/PageTopbar.vue'
+import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue'
 import TraceSourceIcon from '@/views/chat/components/TraceSourceIcon.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
 import { loadPreference, savePreference } from '@/composables/preferenceStorage'
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
 import {
-  createAgentWorkspaceSession,
+  createAgentWorkspace,
+  createAgentWorkspaceSessionInWorkspace,
+  deleteAgentWorkspace,
   deleteAgentWorkspaceSession,
   listAgentWorkspaceSessions,
+  listAgentWorkspaces,
+  updateAgentWorkspace,
   loadAgentWorkspaceMessages,
   streamAgentWorkspaceMessage,
   updateAgentWorkspaceSession,
@@ -520,12 +645,13 @@ import {
   confirmAgentPending,
   rejectAgentPending,
   type AgentPendingView,
+  type AgentWorkspace,
   type AgentWorkspaceMessage,
   type AgentWorkspaceSession,
   type AgentWorkspaceStreamEvent,
 } from '@/api/agent-workspace'
 import { listModels, type ModelConfig } from '@/api/model'
-import { listKnowledgeBases, listKnowledgeFiles } from '@/api/knowledge-base'
+import { listKnowledgeBases, listKnowledgeFiles, listKnowledgeFolders, type KnowledgeFolderNode, type KnowledgeFolderTree } from '@/api/knowledge-base'
 import {
   compareDocVersions,
   getKnowledgeContent,
@@ -536,6 +662,12 @@ import {
   type DocumentContentView,
 } from '@/api/knowledge-base/versions'
 import {
+  commitDocDraft,
+  deleteDocDraft,
+  getDocDraft,
+  saveDocDraft,
+} from '@/api/knowledge-base/drafts'
+import {
   applyWorkspaceStreamEvent,
   createWorkspaceTurn,
   editResultsFromEvents,
@@ -545,8 +677,6 @@ import {
   type WorkspaceTurnState,
 } from '@/utils/agentWorkspaceStream'
 
-type LineKind = 'normal' | 'is-h1' | 'is-h2' | 'is-quote'
-type EditorLine = { key: string; no: number; text: string; kind: LineKind }
 type DocRow = {
   id: string
   title: string
@@ -558,46 +688,89 @@ type DocRow = {
   syncStatus: string
 }
 type KnowledgeBaseOption = { id: string; name: string; type: string }
+type TreeRow = {
+  key: string
+  kind: 'kb' | 'folder' | 'doc'
+  depth: number
+  label: string
+  count?: number
+  hasChildren?: boolean
+  expanded?: boolean
+  doc?: DocRow
+}
 
 const { t } = useI18n()
 const chatCollapsed = ref(false)
-const editorCollapsed = ref(false)
+const editorCollapsed = ref(true)
 const draft = ref('')
 
 const workbenchRef = ref<HTMLElement | null>(null)
+const treeRef = ref<HTMLElement | null>(null)
 const chatBodyRef = ref<HTMLElement | null>(null)
 const resizing = ref(false)
 const MIN_CHAT_WIDTH = 280
 const DEFAULT_CHAT_WIDTH = 392
+const MIN_TREE_WIDTH = 200
+const DEFAULT_TREE_WIDTH = 250
 const DIVIDER_WIDTH = 7
 
 const workbenchWidth = ref(0)
+const initialChatPreference = Number(loadPreference('agent_chat_width'))
 const chatWidth = ref(loadChatWidth())
+const chatWidthInitialized = ref(Number.isFinite(initialChatPreference) && initialChatPreference >= MIN_CHAT_WIDTH)
+const treeWidth = ref(loadTreeWidth())
+const workspacePaneHeight = ref(loadWorkspacePaneHeight())
 const maxChatWidth = computed(() => {
   return Math.max(MIN_CHAT_WIDTH, Math.round(workbenchWidth.value / 2) - DIVIDER_WIDTH)
 })
-const workbenchStyle = computed(() => ({ '--agent-chat-width': `${Math.round(chatWidth.value)}px` }))
+const maxTreeWidth = computed(() => {
+  return Math.max(MIN_TREE_WIDTH, Math.round(workbenchWidth.value / 2))
+})
+const workbenchStyle = computed(() => ({
+  '--agent-chat-width': `${Math.round(chatWidth.value)}px`,
+  '--agent-tree-width': `${Math.round(treeWidth.value)}px`,
+  '--agent-workspace-height': `${Math.round(workspacePaneHeight.value)}px`,
+}))
 
 // ---- agent workspace data -------------------------------------------------
-const sessions = ref<AgentWorkspaceSession[]>([])
+const workspaces = ref<AgentWorkspace[]>([])
+const workspaceSessions = ref<Record<string, AgentWorkspaceSession[]>>({})
+const expandedWorkspaces = ref<string[]>([])
+const selectedWorkspaceId = ref('')
 const activeSession = ref<AgentWorkspaceSession | null>(null)
 const knowledgeBases = ref<KnowledgeBaseOption[]>([])
 const documents = ref<DocRow[]>([])
 const currentDocId = ref('')
 const currentDoc = ref<DocumentContentView | null>(null)
 const currentVersions = ref<DocVersion[]>([])
+const editorContent = ref('')
+const draftBaseVersionId = ref('')
+const draftSaveState = ref<'saved' | 'saving' | 'error'>('saved')
+const hasDraftChanges = ref(false)
+let draftSaveTimer: ReturnType<typeof setTimeout> | null = null
+let draftSaveSeq = 0
 const historyMessages = ref<AgentWorkspaceMessage[]>([])
 const messageEvents = ref<Map<string, WorkspaceStreamItem[]>>(new Map())
 const liveTurn = ref<WorkspaceTurnState | null>(null)
 const streaming = ref(false)
 const models = ref<ModelConfig[]>([])
-const expandedFolders = ref<string[]>([''])
+const folderTrees = ref<Record<string, KnowledgeFolderTree | null>>({})
+const expandedFolders = ref<string[]>([])
+const expandedKbs = ref<string[]>([])
 let streamHandle: { close: () => void } | null = null
 let documentChangedInTurn = false
 
 const newSessionDialogVisible = ref(false)
 const newSessionSaving = ref(false)
-const newSessionForm = reactive({ title: '', kbId: '', modelId: '' })
+const workspaceForNewSession = ref<AgentWorkspace | null>(null)
+const newSessionForm = reactive({ title: '', modelId: '' })
+const workspaceDialogVisible = ref(false)
+const workspaceSaving = ref(false)
+const workspaceForm = reactive({ id: '', title: '', kbIds: [] as string[] })
+const renameSessionDialogVisible = ref(false)
+const renameSessionSaving = ref(false)
+const renameSessionTitle = ref('')
+const renameSessionTarget = ref<AgentWorkspaceSession | null>(null)
 const historyDialogVisible = ref(false)
 const sessionsLoading = ref(false)
 const versionsDialogVisible = ref(false)
@@ -607,36 +780,34 @@ const compareTo = ref('')
 const compareData = ref<DocVersionCompare | null>(null)
 const comparing = ref(false)
 const pendingMap = ref<Record<string, AgentPendingView>>({})
+const sessionMenu = reactive({
+  visible: false,
+  x: 0,
+  y: 0,
+  session: null as AgentWorkspaceSession | null,
+})
 
 const knowledgeBaseName = computed(() => {
   const map: Record<string, string> = {}
   for (const kb of knowledgeBases.value) map[kb.id] = kb.name
   return map
 })
-const scopeTitle = computed(() => {
-  const ids = activeSession.value?.knowledge_base_ids || []
-  if (!ids.length) return t('agentWorkspace.treeRoot')
-  return ids.map((id) => knowledgeBaseName.value[id] || id).join(' · ')
+const docSearch = ref('')
+const scopeKbIds = computed(() => {
+  if (activeSession.value?.knowledge_base_ids.length) return activeSession.value.knowledge_base_ids
+  return knowledgeBases.value.map((kb) => kb.id)
 })
+const activeWorkspaceId = computed(
+  () => selectedWorkspaceId.value || activeSession.value?.workspace_id,
+)
+const highlightedWorkspaceId = computed(() =>
+  activeSession.value ? '' : selectedWorkspaceId.value,
+)
+const historySessions = computed(() =>
+  activeWorkspaceId.value ? workspaceSessions.value[activeWorkspaceId.value] || [] : [],
+)
 const currentDocTitle = computed(() => currentDoc.value?.title || '')
-const currentVersionLabel = computed(() => currentDoc.value?.version?.version_label || '—')
 const syncStatus = computed(() => currentDoc.value?.engine_sync_status || '')
-const syncLabel = computed(() => {
-  switch (syncStatus.value) {
-    case 'pending':
-      return t('agentWorkspace.syncPending')
-    case 'failed':
-      return t('agentWorkspace.syncFailed')
-    case 'synced':
-      return t('agentWorkspace.syncSynced')
-    default:
-      return '—'
-  }
-})
-const scopeHint = computed(() => {
-  const ids = activeSession.value?.knowledge_base_ids || []
-  return ids.map((id) => knowledgeBaseName.value[id] || id).join('、') || '—'
-})
 const liveThinking = computed(() => {
   const events = liveTurn.value?.events || []
   for (let index = events.length - 1; index >= 0; index -= 1) {
@@ -649,38 +820,133 @@ const liveToolEvents = computed<WorkspaceToolEvent[]>(() =>
   (liveTurn.value?.events || []).filter((event): event is WorkspaceToolEvent => event.type === 'tool_call'),
 )
 const liveAnswerHtml = computed(() => renderDocumentPreviewMarkdown(liveTurn.value?.content || ''))
+function toolOutputPreview(toolName: string, output: unknown): string {
+  const text = String(output || '')
+  if (toolName === 'get_document') return text.split(String.fromCharCode(10))[0] || ''
+  return text.slice(0, 600)
+}
 function syncStatusLabel(status: string): string {
   if (status === 'pending') return t('agentWorkspace.syncPending')
   if (status === 'failed') return t('agentWorkspace.syncFailed')
   if (status === 'synced') return t('agentWorkspace.syncSynced')
   return ''
 }
-const docGroups = computed(() => {
-  const groups = new Map<string, DocRow[]>()
-  for (const doc of documents.value) {
-    const key = doc.folderPath || ''
-    const list = groups.get(key) || []
-    list.push(doc)
-    groups.set(key, list)
+const multiKb = computed(() => scopeKbIds.value.length > 1)
+const treeRows = computed<TreeRow[]>(() => {
+  const rows: TreeRow[] = []
+  const kbIds = scopeKbIds.value
+  const baseDepth = multiKb.value ? 1 : 0
+  const query = docSearch.value.trim().toLowerCase()
+  for (const kbId of kbIds) {
+    const allKbDocs = documents.value.filter((doc) => doc.knowledgeBaseId === kbId)
+    const kbDocs = query
+      ? allKbDocs.filter((doc) => doc.title.toLowerCase().includes(query))
+      : allKbDocs
+    if (query && !kbDocs.length) continue
+    const kbKey = `kb:${kbId}`
+    const kbExpanded = query ? true : expandedKbs.value.includes(kbKey)
+    if (multiKb.value) {
+      rows.push({
+        key: kbKey,
+        kind: 'kb',
+        depth: 0,
+        label: knowledgeBaseName.value[kbId] || kbId,
+        count: kbDocs.length,
+        hasChildren: kbDocs.length > 0,
+        expanded: kbExpanded,
+      })
+      if (!kbExpanded) continue
+    }
+    const placed = new Set<string>()
+    const folderDocIds = new Set<string>()
+    const placeDoc = (doc: DocRow, depth: number) => {
+      placed.add(doc.id)
+      rows.push({ key: `doc:${doc.id}`, kind: 'doc', depth, label: doc.title, doc })
+    }
+    const tree = folderTrees.value[kbId]
+    if (tree?.folders?.length) {
+      const collectDocs = (nodes: KnowledgeFolderNode[]) => {
+        for (const node of nodes) {
+          for (const doc of kbDocs) {
+            if ((node.id && doc.folderId === node.id) || doc.folderPath === node.path) {
+              folderDocIds.add(doc.id)
+            }
+          }
+          collectDocs(node.children || [])
+        }
+      }
+      collectDocs(tree.folders)
+      const nodeDirect = (node: KnowledgeFolderNode) =>
+        kbDocs.filter(
+          (doc) => (node.id && doc.folderId === node.id) || doc.folderPath === node.path,
+        )
+      const nodeHasMatch = (node: KnowledgeFolderNode): boolean =>
+        nodeDirect(node).length > 0 ||
+        (node.children || []).some((child) => nodeHasMatch(child))
+      const walk = (nodes: KnowledgeFolderNode[], depth: number) => {
+        for (const node of nodes) {
+          if (query && !nodeHasMatch(node)) continue
+          const key = `${kbId}:${node.path}`
+          const direct = nodeDirect(node)
+          const children = node.children || []
+          const hasChildren = children.length > 0 || direct.length > 0
+          const expanded = query ? true : expandedFolders.value.includes(key)
+          rows.push({
+            key,
+            kind: 'folder',
+            depth,
+            label: node.name || node.path,
+            count: node.total_count ?? node.document_count ?? direct.length,
+            hasChildren,
+            expanded,
+          })
+          if (!expanded) continue
+          walk(children, depth + 1)
+          const sortedDocs = direct
+            .slice()
+            .sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN', { numeric: true }))
+          for (const doc of sortedDocs) if (!placed.has(doc.id)) placeDoc(doc, depth + 1)
+        }
+      }
+      walk(tree.folders, baseDepth)
+    } else {
+      const groups = new Map<string, DocRow[]>()
+      for (const doc of kbDocs) {
+        const key = doc.folderPath || ''
+        const list = groups.get(key) || []
+        list.push(doc)
+        groups.set(key, list)
+      }
+      const sorted = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))
+      for (const [path, docs] of sorted) {
+        if (!path) continue
+        for (const doc of docs) folderDocIds.add(doc.id)
+        const key = `${kbId}:path:${path}`
+        const expanded = query ? true : expandedFolders.value.includes(key)
+        rows.push({
+          key,
+          kind: 'folder',
+          depth: baseDepth,
+          label: path,
+          count: docs.length,
+          hasChildren: true,
+          expanded,
+        })
+        if (expanded) {
+          for (const doc of docs
+            .slice()
+            .sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN', { numeric: true }))) {
+            if (!placed.has(doc.id)) placeDoc(doc, baseDepth + 1)
+          }
+        }
+      }
+    }
+    const remaining = kbDocs
+      .filter((doc) => !placed.has(doc.id) && !folderDocIds.has(doc.id))
+      .sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN', { numeric: true }))
+    for (const doc of remaining) placeDoc(doc, baseDepth)
   }
-  return [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([path, docs]) => ({
-      path,
-      label: path || t('agentWorkspace.treeRoot'),
-      docs: docs.slice().sort((a, b) => a.title.localeCompare(b.title)),
-    }))
-})
-const editorLines = computed<EditorLine[]>(() => {
-  const markdown = currentDoc.value?.markdown || ''
-  if (!markdown) return []
-  return markdown.replace(/\r\n/g, '\n').split('\n').map((text, index) => {
-    let kind: LineKind = 'normal'
-    if (/^#\s/.test(text)) kind = 'is-h1'
-    else if (/^#{2,6}\s/.test(text)) kind = 'is-h2'
-    else if (/^>\s?/.test(text)) kind = 'is-quote'
-    return { key: `line-${index}`, no: index + 1, text, kind }
-  })
+  return rows
 })
 const canSend = computed(() => Boolean(activeSession.value) && !streaming.value)
 
@@ -704,19 +970,43 @@ async function loadKnowledgeBases() {
     const raw = body?.data
     const list = (Array.isArray(raw) ? raw : raw?.data) || []
     knowledgeBases.value = list.filter((kb) => kb.type !== 'faq')
-    if (!newSessionForm.kbId && knowledgeBases.value.length) {
-      newSessionForm.kbId = knowledgeBases.value[0].id
-    }
   } catch {
     knowledgeBases.value = []
   }
 }
 
-async function loadSessions() {
+function mergeSession(list: AgentWorkspaceSession[], session: AgentWorkspaceSession) {
+  const index = list.findIndex((item) => item.id === session.id)
+  if (index >= 0) list[index] = session
+  else list.push(session)
+}
+
+async function loadWorkspaces() {
   sessionsLoading.value = true
   try {
-    const response = await listAgentWorkspaceSessions({ page: 1, page_size: 50 })
-    sessions.value = response.data || []
+    const response = await listAgentWorkspaces()
+    workspaces.value = response.data || []
+    const entries = await Promise.all(
+      workspaces.value.map(async (workspace) => {
+        const result = await listAgentWorkspaceSessions({
+          workspace_id: workspace.id,
+          page: 1,
+          page_size: 100,
+        })
+        return [workspace.id, result.data || []] as const
+      }),
+    )
+    const map: Record<string, AgentWorkspaceSession[]> = {}
+    for (const [workspaceID, list] of entries) map[workspaceID] = list
+    workspaceSessions.value = map
+    const ids = workspaces.value.map((workspace) => workspace.id)
+    expandedWorkspaces.value = expandedWorkspaces.value.filter((id) => ids.includes(id))
+    if (!expandedWorkspaces.value.length && ids.length) {
+      expandedWorkspaces.value = [ids[0]]
+    }
+    if (selectedWorkspaceId.value && !ids.includes(selectedWorkspaceId.value)) {
+      selectedWorkspaceId.value = ''
+    }
   } catch (error: unknown) {
     MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.sessionLoadFailed'))
   } finally {
@@ -725,36 +1015,50 @@ async function loadSessions() {
 }
 
 async function loadDocuments() {
-  const session = activeSession.value
-  if (!session) {
+  const kbIds = scopeKbIds.value
+  if (!kbIds.length) {
     documents.value = []
+    folderTrees.value = {}
     return
   }
-  const rows: DocRow[] = []
-  for (const kbId of session.knowledge_base_ids) {
-    try {
-      const response = await listKnowledgeFiles(kbId, { page: 1, page_size: 200 })
-      const list = (response as unknown as { data?: Array<Record<string, unknown>> }).data || []
-      for (const doc of list) {
-        rows.push({
-          id: String(doc.id || ''),
-          title: String(doc.title || doc.file_name || doc.id || ''),
-          fileName: String(doc.file_name || ''),
-          folderPath: String(doc.folder_path || ''),
-          folderId: String(doc.folder_id || ''),
-          knowledgeBaseId: kbId,
-          parseStatus: String(doc.parse_status || ''),
-          syncStatus: String(doc.engine_sync_status || ''),
-        })
+  const loads = await Promise.all(
+    kbIds.map(async (kbId) => {
+      const [filesResult, foldersResult] = await Promise.allSettled([
+        listKnowledgeFiles(kbId, { page: 1, page_size: 200 }),
+        listKnowledgeFolders(kbId),
+      ])
+      const docs: DocRow[] = []
+      if (filesResult.status === 'fulfilled') {
+        const list =
+          (filesResult.value as unknown as { data?: Array<Record<string, unknown>> }).data || []
+        for (const doc of list) {
+          docs.push({
+            id: String(doc.id || ''),
+            title: String(doc.title || doc.file_name || doc.id || ''),
+            fileName: String(doc.file_name || ''),
+            folderPath: String(doc.folder_path || ''),
+            folderId: String(doc.folder_id || ''),
+            knowledgeBaseId: kbId,
+            parseStatus: String(doc.parse_status || ''),
+            syncStatus: String(doc.engine_sync_status || ''),
+          })
+        }
       }
-    } catch {
-      // A KB failure should not hide documents from the other KBs.
-    }
+      const tree =
+        foldersResult.status === 'fulfilled'
+          ? ((foldersResult.value as unknown as { data?: KnowledgeFolderTree }).data || null)
+          : null
+      return { kbId, docs, tree }
+    }),
+  )
+  const rows: DocRow[] = []
+  const trees: Record<string, KnowledgeFolderTree | null> = {}
+  for (const load of loads) {
+    rows.push(...load.docs)
+    trees[load.kbId] = load.tree
   }
+  folderTrees.value = trees
   documents.value = rows.filter((row) => row.id)
-  if (!currentDocId.value && documents.value.length) {
-    await selectDoc(documents.value[0].id)
-  }
 }
 
 async function loadDocContent() {
@@ -763,14 +1067,148 @@ async function loadDocContent() {
     currentVersions.value = []
     return
   }
+  const docID = currentDocId.value
   try {
-    const response = await getKnowledgeContent(currentDocId.value)
+    const response = await getKnowledgeContent(docID)
+    if (currentDocId.value !== docID) return
     currentDoc.value = response.data
-    await loadVersions()
+    editorContent.value = response.data.markdown || ''
+    draftBaseVersionId.value = response.data.version?.id || ''
+    draftSaveState.value = 'saved'
+    hasDraftChanges.value = false
+    await Promise.all([loadVersions(), loadDocDraft(docID)])
   } catch (error: unknown) {
     currentDoc.value = null
     MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.loadDocFailed'))
   }
+}
+
+async function loadDocDraft(docID: string) {
+  try {
+    const response = await getDocDraft(docID)
+    if (currentDocId.value !== docID || !response.data) return
+    if (response.data.content) {
+      editorContent.value = response.data.content
+      draftBaseVersionId.value =
+        response.data.base_version_id || currentDoc.value?.version?.id || ''
+      hasDraftChanges.value = response.data.content !== (currentDoc.value?.markdown || '')
+      draftSaveState.value = 'saved'
+    }
+  } catch (error: unknown) {
+    const status = (error as { status?: number; $httpStatus?: number })?.status ??
+      (error as { $httpStatus?: number })?.$httpStatus
+    if (status !== 404) {
+      MessagePlugin.warning(
+        error instanceof Error ? error.message : t('agentWorkspace.draftLoadFailed'),
+      )
+    }
+  }
+}
+
+function onEditorChange(value: string) {
+  if (value === editorContent.value) return
+  editorContent.value = value
+  if (!currentDocId.value) return
+  hasDraftChanges.value = true
+  scheduleDraftSave()
+}
+
+function scheduleDraftSave() {
+  if (draftSaveTimer) clearTimeout(draftSaveTimer)
+  draftSaveTimer = setTimeout(() => {
+    void saveDraftNow()
+  }, 1200)
+}
+
+async function saveDraftNow(): Promise<boolean> {
+  const docID = currentDocId.value
+  if (!docID || !hasDraftChanges.value) return true
+  if (draftSaveTimer) {
+    clearTimeout(draftSaveTimer)
+    draftSaveTimer = null
+  }
+  const seq = ++draftSaveSeq
+  draftSaveState.value = 'saving'
+  try {
+    await saveDocDraft(docID, {
+      content: editorContent.value,
+      base_version_id: draftBaseVersionId.value,
+    })
+    if (seq === draftSaveSeq && currentDocId.value === docID) {
+      draftSaveState.value = 'saved'
+    }
+    return true
+  } catch (error: unknown) {
+    if (seq === draftSaveSeq) draftSaveState.value = 'error'
+    MessagePlugin.error(
+      error instanceof Error ? error.message : t('agentWorkspace.draftSaveFailed'),
+    )
+    return false
+  }
+}
+
+async function flushDraft() {
+  if (draftSaveTimer) {
+    clearTimeout(draftSaveTimer)
+    draftSaveTimer = null
+  }
+  if (hasDraftChanges.value) await saveDraftNow()
+}
+
+async function submitDraft() {
+  const docID = currentDocId.value
+  if (!docID || !hasDraftChanges.value || draftSaveState.value === 'saving') return
+  const saved = await saveDraftNow()
+  if (!saved) return
+  try {
+    await commitDocDraft(docID, {
+      content: editorContent.value,
+      base_version_id: draftBaseVersionId.value,
+      message: t('agentWorkspace.manualEditMessage'),
+    })
+    hasDraftChanges.value = false
+    draftSaveState.value = 'saved'
+    await loadDocContent()
+    MessagePlugin.success(t('agentWorkspace.submitDraftSuccess'))
+  } catch (error: unknown) {
+    const status = (error as { status?: number; $httpStatus?: number })?.status ??
+      (error as { $httpStatus?: number })?.$httpStatus
+    if (status === 409) {
+      showDraftConflict(error instanceof Error ? error.message : t('agentWorkspace.draftConflict'))
+      return
+    }
+    MessagePlugin.error(
+      error instanceof Error ? error.message : t('agentWorkspace.submitDraftFailed'),
+    )
+  }
+}
+
+function showDraftConflict(message: string) {
+  const dialog = DialogPlugin.confirm({
+    header: t('agentWorkspace.draftConflict'),
+    body: message,
+    theme: 'warning',
+    confirmBtn: t('agentWorkspace.loadLatestVersion'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      dialog.hide()
+      const docID = currentDocId.value
+      if (docID) await deleteDocDraft(docID).catch(() => undefined)
+      await loadDocContent()
+    },
+  })
+}
+
+function handleAskGaze(payload: { text: string }) {
+  if (!activeSession.value) {
+    MessagePlugin.warning(t('agentWorkspace.selectSessionFirst'))
+    return
+  }
+  const text = payload.text.trim()
+  if (!text) return
+  draft.value = draft.value ? `${draft.value}
+
+${text}` : text
 }
 
 async function loadVersions() {
@@ -812,8 +1250,13 @@ async function loadMessages() {
 }
 
 async function selectSession(session: AgentWorkspaceSession) {
+  if (currentDocId.value && hasDraftChanges.value) await flushDraft()
   cancelStream()
   activeSession.value = session
+  selectedWorkspaceId.value = session.workspace_id
+  if (!expandedWorkspaces.value.includes(session.workspace_id)) {
+    expandedWorkspaces.value = [...expandedWorkspaces.value, session.workspace_id]
+  }
   currentDocId.value = ''
   currentDoc.value = null
   currentVersions.value = []
@@ -827,23 +1270,134 @@ async function openSessionFromHistory(session: AgentWorkspaceSession) {
 }
 
 async function selectDoc(docId: string) {
-  if (!docId) return
+  if (!docId || docId === currentDocId.value) return
+  if (currentDocId.value && hasDraftChanges.value) await flushDraft()
   currentDocId.value = docId
+  editorCollapsed.value = false
   await loadDocContent()
 }
 
-// ---- session dialogs ------------------------------------------------------
-function openNewTaskDialog() {
-  if (!knowledgeBases.value.length) {
-    void loadKnowledgeBases()
+// ---- workspace / session dialogs -----------------------------------------
+function toggleWorkspace(workspaceID: string) {
+  expandedWorkspaces.value = expandedWorkspaces.value.includes(workspaceID)
+    ? expandedWorkspaces.value.filter((item) => item !== workspaceID)
+    : [...expandedWorkspaces.value, workspaceID]
+  selectedWorkspaceId.value = workspaceID
+  if (activeSession.value) {
+    activeSession.value = null
+    historyMessages.value = []
+    messageEvents.value = new Map()
+    currentDocId.value = ''
+    currentDoc.value = null
+    void loadDocuments()
   }
-  if (!models.value.length) {
-    void loadModels()
+}
+
+function openWorkspaceDialog(workspace?: AgentWorkspace) {
+  if (!knowledgeBases.value.length) void loadKnowledgeBases()
+  workspaceForm.id = workspace?.id || ''
+  workspaceForm.title = workspace?.title || ''
+  workspaceForm.kbIds = workspace ? [...workspace.knowledge_base_ids] : []
+  workspaceDialogVisible.value = true
+}
+
+function toggleWorkspaceKb(id: string) {
+  workspaceForm.kbIds = workspaceForm.kbIds.includes(id)
+    ? workspaceForm.kbIds.filter((item) => item !== id)
+    : [...workspaceForm.kbIds, id]
+}
+
+async function submitWorkspace() {
+  if (!workspaceForm.kbIds.length) {
+    MessagePlugin.warning(t('agentWorkspace.workspaceKbRequired'))
+    return
   }
+  workspaceSaving.value = true
+  try {
+    const payload = {
+      title: workspaceForm.title.trim() || undefined,
+      knowledge_base_ids: workspaceForm.kbIds,
+    }
+    if (workspaceForm.id) {
+      const response = await updateAgentWorkspace(workspaceForm.id, payload)
+      workspaceDialogVisible.value = false
+      await loadWorkspaces()
+      if (activeSession.value && activeSession.value.workspace_id === response.data.id) {
+        const refreshed = workspaceSessions.value[response.data.id]?.find(
+          (item) => item.id === activeSession.value?.id,
+        )
+        if (refreshed) activeSession.value = refreshed
+        await loadDocuments()
+      }
+    } else {
+      const response = await createAgentWorkspace(payload)
+      workspaceDialogVisible.value = false
+      activeSession.value = null
+      historyMessages.value = []
+      messageEvents.value = new Map()
+      currentDocId.value = ''
+      currentDoc.value = null
+      selectedWorkspaceId.value = response.data.id
+      await loadWorkspaces()
+      if (!expandedWorkspaces.value.includes(response.data.id)) {
+        expandedWorkspaces.value = [...expandedWorkspaces.value, response.data.id]
+      }
+      await loadDocuments()
+    }
+  } catch (error: unknown) {
+    MessagePlugin.error(
+      error instanceof Error ? error.message : t('agentWorkspace.workspaceCreateFailed'),
+    )
+  } finally {
+    workspaceSaving.value = false
+  }
+}
+
+function removeWorkspace(workspace: AgentWorkspace) {
+  const dialog = DialogPlugin.confirm({
+    header: t('agentWorkspace.deleteWorkspace'),
+    body: t('agentWorkspace.deleteWorkspaceConfirm'),
+    theme: 'warning',
+    confirmBtn: t('common.delete'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      dialog.hide()
+      try {
+        await deleteAgentWorkspace(workspace.id)
+        if (activeSession.value?.workspace_id === workspace.id) {
+          activeSession.value = null
+          historyMessages.value = []
+          messageEvents.value = new Map()
+          currentDocId.value = ''
+          currentDoc.value = null
+        }
+        await loadWorkspaces()
+        await loadDocuments()
+      } catch (error: unknown) {
+        MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.deleteFailed'))
+      }
+    },
+  })
+}
+
+function openNewSessionFromTopbar() {
+  const workspace =
+    workspaces.value.find((item) => item.id === activeWorkspaceId.value) || workspaces.value[0]
+  if (!workspace) {
+    MessagePlugin.warning(t('agentWorkspace.selectWorkspaceFirst'))
+    return
+  }
+  selectedWorkspaceId.value = workspace.id
+  if (!expandedWorkspaces.value.includes(workspace.id)) {
+    expandedWorkspaces.value = [...expandedWorkspaces.value, workspace.id]
+  }
+  openNewSessionDialog(workspace)
+}
+
+function openNewSessionDialog(workspace: AgentWorkspace) {
+  if (!models.value.length) void loadModels()
+  workspaceForNewSession.value = workspace
   newSessionForm.title = ''
-  if (!newSessionForm.kbId && knowledgeBases.value.length) {
-    newSessionForm.kbId = knowledgeBases.value[0].id
-  }
   if (!newSessionForm.modelId && models.value.length) {
     newSessionForm.modelId = String(models.value[0].id || '')
   }
@@ -851,19 +1405,16 @@ function openNewTaskDialog() {
 }
 
 async function submitNewSession() {
-  if (!newSessionForm.kbId) {
-    MessagePlugin.warning(t('agentWorkspace.sessionKbRequired'))
-    return
-  }
+  const workspace = workspaceForNewSession.value
+  if (!workspace) return
   newSessionSaving.value = true
   try {
-    const response = await createAgentWorkspaceSession({
+    const response = await createAgentWorkspaceSessionInWorkspace(workspace.id, {
       title: newSessionForm.title.trim() || undefined,
       model_id: newSessionForm.modelId || undefined,
-      knowledge_base_ids: [newSessionForm.kbId],
     })
     newSessionDialogVisible.value = false
-    await loadSessions()
+    await loadWorkspaces()
     await selectSession(response.data)
   } catch (error: unknown) {
     MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.createFailed'))
@@ -886,15 +1437,94 @@ function removeSession(session: AgentWorkspaceSession) {
         if (activeSession.value?.id === session.id) {
           activeSession.value = null
           historyMessages.value = []
-          documents.value = []
+          messageEvents.value = new Map()
+          currentDocId.value = ''
           currentDoc.value = null
         }
-        await loadSessions()
+        await loadWorkspaces()
+        await loadDocuments()
       } catch (error: unknown) {
         MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.deleteFailed'))
       }
     },
   })
+}
+
+function openSessionMenu(event: MouseEvent, session: AgentWorkspaceSession) {
+  const width = 176
+  const height = 132
+  sessionMenu.x = Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8))
+  sessionMenu.y = Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8))
+  sessionMenu.session = session
+  sessionMenu.visible = true
+}
+
+function closeSessionMenu() {
+  sessionMenu.visible = false
+  sessionMenu.session = null
+}
+
+function toggleSessionPinFromMenu() {
+  const session = sessionMenu.session
+  closeSessionMenu()
+  if (session) void toggleSessionPin(session)
+}
+
+function renameSessionFromMenu() {
+  const session = sessionMenu.session
+  closeSessionMenu()
+  if (session) openRenameSessionDialog(session)
+}
+
+function deleteSessionFromMenu() {
+  const session = sessionMenu.session
+  closeSessionMenu()
+  if (session) removeSession(session)
+}
+
+function onSessionMenuPointerDown(event: PointerEvent) {
+  if (!sessionMenu.visible) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('.agent-session-menu')) return
+  closeSessionMenu()
+}
+
+function onSessionMenuKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') closeSessionMenu()
+}
+
+function openRenameSessionDialog(session: AgentWorkspaceSession) {
+  renameSessionTarget.value = session
+  renameSessionTitle.value = session.title
+  renameSessionDialogVisible.value = true
+}
+
+async function submitRenameSession() {
+  const session = renameSessionTarget.value
+  const title = renameSessionTitle.value.trim()
+  if (!session || !title) return
+  renameSessionSaving.value = true
+  try {
+    const response = await updateAgentWorkspaceSession(session.id, { title })
+    renameSessionDialogVisible.value = false
+    mergeSession(workspaceSessions.value[session.workspace_id] || [], response.data)
+    if (activeSession.value?.id === session.id) activeSession.value = response.data
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.createFailed'))
+  } finally {
+    renameSessionSaving.value = false
+  }
+}
+
+async function toggleSessionPin(session: AgentWorkspaceSession) {
+  try {
+    const response = await updateAgentWorkspaceSession(session.id, { is_pinned: !session.is_pinned })
+    mergeSession(workspaceSessions.value[session.workspace_id] || [], response.data)
+    if (activeSession.value?.id === session.id) activeSession.value = response.data
+    await loadWorkspaces()
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.createFailed'))
+  }
 }
 
 async function changeSessionModel(value: string) {
@@ -903,8 +1533,7 @@ async function changeSessionModel(value: string) {
   try {
     const response = await updateAgentWorkspaceSession(session.id, { model_id: value })
     activeSession.value = response.data
-    const index = sessions.value.findIndex((item) => item.id === session.id)
-    if (index >= 0) sessions.value[index] = response.data
+    mergeSession(workspaceSessions.value[session.workspace_id] || [], response.data)
   } catch (error: unknown) {
     MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.createFailed'))
   }
@@ -1101,7 +1730,7 @@ function cancelStream() {
 async function send() {
   const session = activeSession.value
   if (!session) {
-    openNewTaskDialog()
+    openNewSessionFromTopbar()
     return
   }
   if (streaming.value) return
@@ -1254,6 +1883,7 @@ function versionSourceLabel(version: DocVersion): string {
     reparse: t('agentWorkspace.versionSourceReparse'),
     agent_edit: t('agentWorkspace.versionSourceAgentEdit'),
     agent_create: t('agentWorkspace.versionSourceAgentCreate'),
+    user_edit: t('agentWorkspace.versionSourceUserEdit'),
   }
   return map[version.source_type] || version.source_type
 }
@@ -1271,9 +1901,49 @@ function toggleFolder(path: string) {
     : [...expandedFolders.value, path]
 }
 
+function toggleKb(kbID: string) {
+  expandedKbs.value = expandedKbs.value.includes(kbID)
+    ? expandedKbs.value.filter((item) => item !== kbID)
+    : [...expandedKbs.value, kbID]
+}
+
+function loadTreeWidth(): number {
+  const raw = Number(loadPreference('agent_tree_width'))
+  return Number.isFinite(raw) && raw >= MIN_TREE_WIDTH ? raw : DEFAULT_TREE_WIDTH
+}
+
+function clampTreeWidth(value: number): number {
+  return Math.round(Math.min(Math.max(value, MIN_TREE_WIDTH), maxTreeWidth.value))
+}
+
+function persistTreeWidth() {
+  savePreference('agent_tree_width', String(Math.round(treeWidth.value)))
+}
+
+function loadWorkspacePaneHeight(): number {
+  const raw = Number(loadPreference('agent_workspace_height'))
+  return Number.isFinite(raw) && raw >= 120 ? raw : 260
+}
+
+function clampWorkspacePaneHeight(value: number): number {
+  const available = treeRef.value?.clientHeight || 600
+  return Math.round(Math.min(Math.max(value, 120), Math.max(160, available - 160)))
+}
+
+function persistWorkspacePaneHeight() {
+  savePreference('agent_workspace_height', String(Math.round(workspacePaneHeight.value)))
+}
+
 function loadChatWidth(): number {
   const raw = Number(loadPreference('agent_chat_width'))
   return Number.isFinite(raw) && raw >= MIN_CHAT_WIDTH ? raw : DEFAULT_CHAT_WIDTH
+}
+
+function equalChatWidth(): number {
+  return Math.max(
+    MIN_CHAT_WIDTH,
+    Math.round((workbenchWidth.value - treeWidth.value - DIVIDER_WIDTH * 2) / 2),
+  )
 }
 
 function clampChatWidth(value: number): number {
@@ -1281,6 +1951,7 @@ function clampChatWidth(value: number): number {
 }
 
 function persistChatWidth() {
+  chatWidthInitialized.value = true
   savePreference('agent_chat_width', String(Math.round(chatWidth.value)))
 }
 
@@ -1321,13 +1992,93 @@ function onDividerKeydown(event: KeyboardEvent) {
 }
 
 function resetChatWidth() {
-  chatWidth.value = clampChatWidth(DEFAULT_CHAT_WIDTH)
+  chatWidth.value = clampChatWidth(equalChatWidth() || DEFAULT_CHAT_WIDTH)
   persistChatWidth()
+}
+
+let treeDragStartX = 0
+let treeDragStartWidth = 0
+let workspaceResizeStartY = 0
+let workspaceResizeStartHeight = 0
+
+function startTreeDrag(event: PointerEvent) {
+  if (event.button !== 0) return
+  event.preventDefault()
+  resizing.value = true
+  treeDragStartX = event.clientX
+  treeDragStartWidth = treeWidth.value
+  window.addEventListener('pointermove', onTreeDragMove)
+  window.addEventListener('pointerup', stopTreeDrag, { once: true })
+}
+
+function onTreeDragMove(event: PointerEvent) {
+  treeWidth.value = clampTreeWidth(treeDragStartWidth + (event.clientX - treeDragStartX))
+}
+
+function stopTreeDrag() {
+  resizing.value = false
+  window.removeEventListener('pointermove', onTreeDragMove)
+  persistTreeWidth()
+}
+
+function onTreeDividerKeydown(event: KeyboardEvent) {
+  let next = treeWidth.value
+  if (event.key === 'ArrowLeft') next -= 16
+  else if (event.key === 'ArrowRight') next += 16
+  else if (event.key === 'Home') next = MIN_TREE_WIDTH
+  else if (event.key === 'End') next = maxTreeWidth.value
+  else return
+  event.preventDefault()
+  treeWidth.value = clampTreeWidth(next)
+  persistTreeWidth()
+}
+
+function resetTreeWidth() {
+  treeWidth.value = clampTreeWidth(DEFAULT_TREE_WIDTH)
+  persistTreeWidth()
+}
+
+function startWorkspaceResize(event: PointerEvent) {
+  if (event.button !== 0) return
+  event.preventDefault()
+  resizing.value = true
+  workspaceResizeStartY = event.clientY
+  workspaceResizeStartHeight = workspacePaneHeight.value
+  window.addEventListener('pointermove', onWorkspaceResizeMove)
+  window.addEventListener('pointerup', stopWorkspaceResize, { once: true })
+}
+
+function onWorkspaceResizeMove(event: PointerEvent) {
+  workspacePaneHeight.value = clampWorkspacePaneHeight(
+    workspaceResizeStartHeight - (event.clientY - workspaceResizeStartY),
+  )
+}
+
+function stopWorkspaceResize() {
+  resizing.value = false
+  window.removeEventListener('pointermove', onWorkspaceResizeMove)
+  persistWorkspacePaneHeight()
+}
+
+function onWorkspaceResizeKeydown(event: KeyboardEvent) {
+  let next = workspacePaneHeight.value
+  if (event.key === 'ArrowUp') next += 16
+  else if (event.key === 'ArrowDown') next -= 16
+  else return
+  event.preventDefault()
+  workspacePaneHeight.value = clampWorkspacePaneHeight(next)
+  persistWorkspacePaneHeight()
 }
 
 function syncWorkbenchWidth() {
   workbenchWidth.value = workbenchRef.value?.clientWidth ?? 0
+  if (!chatWidthInitialized.value && workbenchWidth.value) {
+    chatWidth.value = clampChatWidth(equalChatWidth())
+    chatWidthInitialized.value = true
+  }
   chatWidth.value = clampChatWidth(chatWidth.value)
+  treeWidth.value = clampTreeWidth(treeWidth.value)
+  workspacePaneHeight.value = clampWorkspacePaneHeight(workspacePaneHeight.value)
 }
 
 onMounted(async () => {
@@ -1337,14 +2088,19 @@ onMounted(async () => {
     workbenchObserver = new ResizeObserver(syncWorkbenchWidth)
     workbenchObserver.observe(workbenchRef.value)
   }
-  await Promise.all([loadKnowledgeBases(), loadModels(), loadSessions()])
-  if (sessions.value.length) {
-    await selectSession(sessions.value[0])
-  }
+  window.addEventListener('pointerdown', onSessionMenuPointerDown)
+  window.addEventListener('keydown', onSessionMenuKeydown)
+  window.addEventListener('scroll', closeSessionMenu, true)
+  await Promise.all([loadKnowledgeBases(), loadModels(), loadWorkspaces()])
+  await loadDocuments()
 })
 
 onUnmounted(() => {
+  if (draftSaveTimer) clearTimeout(draftSaveTimer)
   window.removeEventListener('pointermove', onDragMove)
+  window.removeEventListener('pointerdown', onSessionMenuPointerDown)
+  window.removeEventListener('keydown', onSessionMenuKeydown)
+  window.removeEventListener('scroll', closeSessionMenu, true)
   window.removeEventListener('resize', syncWorkbenchWidth)
   workbenchObserver?.disconnect()
   workbenchObserver = null
@@ -1468,13 +2224,23 @@ html[theme-mode="dark"] .agent-page {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr) 7px var(--agent-chat-width, 392px);
+  grid-template-columns:
+    var(--agent-tree-width, 250px) 7px minmax(0, 1fr) 7px
+    var(--agent-chat-width, 392px);
   overflow: hidden;
   background: var(--ag-paper);
 }
 
-.agent-page.is-single-pane .agent-workbench {
-  grid-template-columns: 250px minmax(0, 1fr);
+.agent-page.is-chat-collapsed .agent-workbench {
+  grid-template-columns: var(--agent-tree-width, 250px) 7px minmax(0, 1fr);
+}
+
+.agent-page.is-editor-collapsed .agent-workbench {
+  grid-template-columns: var(--agent-tree-width, 250px) 7px minmax(0, 1fr);
+}
+
+.agent-page.is-editor-collapsed.is-chat-collapsed .agent-workbench {
+  grid-template-columns: var(--agent-tree-width, 250px) minmax(0, 1fr);
 }
 
 .agent-pane {
@@ -1504,21 +2270,215 @@ html[theme-mode="dark"] .agent-page {
 
 /* document tree */
 .agent-tree {
-  overflow-y: auto;
-  padding: 14px 10px;
-  border-right: 1px solid var(--ag-border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--ag-raised);
+}
+
+.agent-tree__docs {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 10px 8px;
+}
+
+.agent-tree__split {
+  position: relative;
+  flex: none;
+  height: 7px;
+  cursor: row-resize;
+  background: transparent;
+}
+
+.agent-tree__split::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 3px;
+  height: 1px;
+  background: var(--ag-border-soft);
+}
+
+.agent-tree__split:hover::after,
+.agent-tree__split:focus-visible::after {
+  background: var(--ag-accent);
+}
+
+.agent-workspaces {
+  flex: none;
+  height: var(--agent-workspace-height, 260px);
+  overflow-y: auto;
+  padding: 8px 10px 10px;
+  background: var(--ag-raised);
+}
+
+.agent-workspaces__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 6px;
+  color: var(--ag-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.agent-workspace__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.agent-workspace__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ag-ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-workspace__row.is-active .agent-workspace__main {
+  background: var(--ag-selection);
+  box-shadow: inset 3px 0 0 var(--ag-accent);
+  color: var(--ag-accent);
+}
+
+.agent-workspace__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-workspace__main em {
+  margin-left: auto;
+  color: var(--ag-muted);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.agent-workspace__row > .agent-icon-btn {
+  opacity: 0;
+}
+
+.agent-workspace__row:hover > .agent-icon-btn,
+.agent-workspace__row:focus-within > .agent-icon-btn {
+  opacity: 1;
+}
+
+.agent-session-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 16px;
+}
+
+.agent-session-item__main {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ag-body);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-session-item.is-pinned .agent-session-item__main {
+  color: var(--ag-accent);
+  background: var(--ag-selection);
+  box-shadow: inset 3px 0 0 var(--ag-accent);
+}
+
+.agent-session-item.is-active .agent-session-item__main {
+  color: var(--ag-accent);
+  background: color-mix(in srgb, var(--ag-accent) 16%, var(--ag-paper));
+  box-shadow: inset 3px 0 0 var(--ag-accent);
+}
+
+.agent-session-item__pin {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  color: var(--ag-accent);
+}
+
+.agent-session-item__title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-icon-btn.is-on {
+  color: var(--ag-accent);
+}
+
+.agent-kb-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.agent-kb-option {
+  padding: 5px 10px;
+  border: 1px solid var(--ag-border-soft);
+  border-radius: 3px;
+  background: var(--ag-paper);
+  color: var(--ag-body);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.agent-kb-option:hover {
+  border-color: var(--ag-accent);
+  color: var(--ag-accent);
+}
+
+.agent-kb-option.is-selected {
+  border-color: var(--ag-accent);
+  background: var(--ag-selection);
+  color: var(--ag-accent);
+  font-weight: 600;
 }
 
 .agent-tree__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px 10px;
+  padding: 0 6px 8px;
   color: var(--ag-ink);
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.03em;
+}
+
+.agent-tree__search {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--ag-border-soft);
+  border-radius: 3px;
+  outline: 0;
+  background: var(--ag-paper);
+  color: var(--ag-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.agent-tree__search:focus {
+  border-color: var(--ag-accent);
 }
 
 .agent-tree__row {
@@ -1545,6 +2505,11 @@ html[theme-mode="dark"] .agent-page {
 .agent-tree__row.is-folder {
   color: var(--ag-ink);
   font-weight: 500;
+}
+
+.agent-tree__row.is-kb {
+  color: var(--ag-ink);
+  font-weight: 600;
 }
 
 .agent-tree__row.is-child {
@@ -1607,28 +2572,6 @@ html[theme-mode="dark"] .agent-page {
   background: var(--ag-border-soft);
 }
 
-.agent-version-card {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin: 14px 6px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--ag-border);
-  border-radius: 3px;
-  background: var(--ag-paper);
-  color: var(--ag-body);
-  font-size: 13px;
-}
-
-.agent-version-card strong {
-  color: var(--ag-ink);
-  font-size: 13px;
-}
-
-.agent-version-card small {
-  font-size: 12px;
-}
-
 /* editor */
 .agent-editor {
   display: flex;
@@ -1639,9 +2582,10 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-tabs {
   flex: none;
-  height: 38px;
+  height: 40px;
   display: flex;
   align-items: stretch;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--ag-border);
   background: var(--ag-paper);
 }
@@ -1690,21 +2634,25 @@ html[theme-mode="dark"] .agent-page {
   align-self: center;
 }
 
-.agent-breadcrumb {
-  flex: none;
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--ag-border-soft);
-  color: var(--ag-body);
+.agent-editor__md {
+  flex: 1;
+  min-height: 0;
+}
+
+.agent-submit-btn {
+  align-self: center;
+  margin-right: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--ag-accent);
+  border-radius: 3px;
+  background: var(--ag-accent);
+  color: var(--ag-accent-ink, #ffffff);
   font-size: 12.5px;
 }
 
-.agent-breadcrumb b {
-  color: var(--ag-ink);
-  font-weight: 600;
-}
-
-.agent-breadcrumb span:last-child {
-  color: var(--ag-accent);
+.agent-submit-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .agent-code {
@@ -1838,10 +2786,12 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-chat__head {
   flex: none;
+  height: 40px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 12px 14px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--ag-border);
 }
 
@@ -1867,33 +2817,6 @@ html[theme-mode="dark"] .agent-page {
 .agent-chat__identity strong {
   color: var(--ag-ink);
   font-size: 14px;
-}
-
-.agent-chat__identity span {
-  overflow: hidden;
-  color: var(--ag-body);
-  font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agent-chat__actions {
-  margin-left: auto;
-  display: flex;
-  gap: 2px;
-}
-
-.agent-chat__identity strong {
-  color: var(--ag-ink);
-  font-size: 14px;
-}
-
-.agent-chat__identity span {
-  overflow: hidden;
-  color: var(--ag-body);
-  font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .agent-chat__actions {
@@ -2220,29 +3143,6 @@ html[theme-mode="dark"] .agent-page {
   background: var(--ag-raised);
 }
 
-.agent-composer__mode {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 7px;
-}
-
-.agent-mode-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  border-radius: 2px;
-  background: var(--ag-selection);
-  color: var(--ag-accent);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.agent-muted {
-  color: var(--ag-muted);
-  font-size: 12px;
-}
-
 .agent-composer textarea {
   width: 100%;
   height: 64px;
@@ -2381,8 +3281,9 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-tool-line {
+  max-width: 70%;
   padding: 8px 10px;
-  margin: 0 0 10px;
+  margin: 0 auto 10px 0;
   background: var(--ag-paper);
   border: 1px solid var(--ag-border-soft);
   border-radius: 3px;
@@ -2511,6 +3412,67 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-foot-model {
   width: 180px;
+}
+
+.agent-foot-model :deep(.t-input) {
+  border-color: var(--ag-border-soft);
+}
+
+.agent-foot-model :deep(.t-input.t-is-focused) {
+  border-color: var(--ag-accent);
+  box-shadow: none;
+}
+
+:global(.agent-model-popup) {
+  --td-brand-color: var(--w-accent-agent, #0f4a85);
+  --td-brand-color-hover: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 82%, white);
+  --td-brand-color-active: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 78%, black);
+  --td-brand-color-focus: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 24%, transparent);
+  --td-brand-color-light: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 12%, white);
+}
+
+:global(.t-select__dropdown.agent-model-popup) {
+  background: var(--w-agent-surface, #ffffff);
+  border: 1px solid var(--w-agent-border, #0f4a85);
+}
+
+:global(.agent-model-popup .t-select-option:hover) {
+  background: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 7%, var(--w-agent-surface, #ffffff));
+}
+
+:global(.agent-model-popup .t-select-option.t-is-selected) {
+  color: var(--w-accent-agent, #0f4a85);
+  background: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 12%, var(--w-agent-surface, #ffffff));
+}
+
+:global(.agent-model-popup .t-select-option.t-is-selected .t-icon) {
+  color: var(--w-accent-agent, #0f4a85);
+}
+
+:global(html[theme-mode="dark"] .agent-model-popup) {
+  --td-brand-color: #74b9ff;
+  --td-brand-color-hover: #8ec8ff;
+  --td-brand-color-active: #194fb1;
+  --td-brand-color-focus: rgba(116, 185, 255, 0.24);
+  --td-brand-color-light: #194fb1;
+}
+
+:global(html[theme-mode="dark"] .t-select__dropdown.agent-model-popup) {
+  background: #151b23;
+  border-color: #b7bdc8;
+}
+
+:global(html[theme-mode="dark"] .agent-model-popup .t-select-option:hover) {
+  background: #212830;
+}
+
+:global(html[theme-mode="dark"] .agent-model-popup .t-select-option.t-is-selected) {
+  color: #74b9ff;
+  background: rgba(25, 79, 177, 0.32);
+}
+
+:global(html[theme-mode="dark"] .agent-model-popup .t-select-option.t-is-selected .t-icon) {
+  color: #74b9ff;
 }
 
 .agent-send:disabled {
@@ -2662,16 +3624,25 @@ html[theme-mode="dark"] .agent-page {
 
 @media (max-width: 1100px) {
   .agent-workbench {
-    grid-template-columns: 220px minmax(0, 1fr) 7px var(--agent-chat-width, 392px);
+    grid-template-columns:
+      var(--agent-tree-width, 250px) 7px minmax(0, 1fr) 7px
+      var(--agent-chat-width, 392px);
   }
 
-  .agent-page.is-single-pane .agent-workbench {
-    grid-template-columns: 220px minmax(0, 1fr);
+  .agent-page.is-chat-collapsed .agent-workbench {
+    grid-template-columns: var(--agent-tree-width, 250px) 7px minmax(0, 1fr);
+  }
+
+  .agent-page.is-editor-collapsed .agent-workbench {
+    grid-template-columns: var(--agent-tree-width, 250px) 7px minmax(0, 1fr);
+  }
+
+  .agent-page.is-editor-collapsed.is-chat-collapsed .agent-workbench {
+    grid-template-columns: var(--agent-tree-width, 250px) minmax(0, 1fr);
   }
 
   .agent-foot-context,
-  .agent-foot-model,
-  .agent-foot-ask {
+  .agent-foot-model {
     display: none;
   }
 }
@@ -2681,12 +3652,71 @@ html[theme-mode="dark"] .agent-page {
     display: none;
   }
 
+  .agent-divider--tree,
+  .agent-tree__split {
+    display: none;
+  }
+
   .agent-workbench {
     grid-template-columns: minmax(0, 1fr) 7px var(--agent-chat-width, 392px);
   }
 
-  .agent-page.is-single-pane .agent-workbench {
+  .agent-page.is-chat-collapsed .agent-workbench,
+  .agent-page.is-editor-collapsed .agent-workbench,
+  .agent-page.is-editor-collapsed.is-chat-collapsed .agent-workbench {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.agent-session-menu {
+  position: fixed;
+  z-index: 4000;
+  min-width: 176px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--w-agent-border, #0f4a85);
+  border-radius: 3px;
+  background: var(--w-agent-surface, #ffffff);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.agent-session-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--w-detail-text-primary, #292929);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-session-menu button:hover {
+  background: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 10%, var(--w-agent-surface, #ffffff));
+  color: var(--w-accent-agent, #0f4a85);
+}
+
+.agent-session-menu button.is-danger:hover {
+  background: rgba(181, 32, 13, 0.08);
+  color: #b5200d;
+}
+
+:global(html[theme-mode="dark"] .agent-session-menu) {
+  background: #151b23;
+  border-color: #b7bdc8;
+  color: #ffffff;
+}
+
+:global(html[theme-mode="dark"] .agent-session-menu button) {
+  color: #ffffff;
+}
+
+:global(html[theme-mode="dark"] .agent-session-menu button:hover) {
+  background: rgba(116, 185, 255, 0.16);
+  color: #74b9ff;
 }
 </style>
