@@ -93,6 +93,10 @@ type Session struct {
 	// WorkspaceID groups Agent workspace sessions under their workspace. Only
 	// surface="agent" rows use it; chat/reading sessions keep it empty.
 	WorkspaceID string `json:"workspace_id,omitempty" gorm:"type:varchar(36);not null;default:''"`
+	// AgentSkillID is the session-level tenant catalog skill whose instructions
+	// are injected into the Agent system prompt. Empty means no skill. The row
+	// is resolved on every turn so a disabled or deleted skill fails closed.
+	AgentSkillID string `json:"agent_skill_id,omitempty" gorm:"type:varchar(36);not null;default:''"`
 	// SummaryModelID is the chat model chosen for this session.
 	SummaryModelID string `json:"summary_model_id,omitempty" gorm:"type:varchar(64)"`
 	// IsPinned indicates whether the session is pinned in the list.

@@ -381,6 +381,13 @@
           />
           <div class="agent-composer__foot">
             <span class="agent-composer__spacer" />
+            <div class="agent-foot-skill">
+              <SkillSelector
+                :model-value="activeSession?.skill_id || ''"
+                scope="agent"
+                @update:model-value="changeSessionSkill"
+              />
+            </div>
             <div class="agent-foot-model">
               <ModelSelector
                 model-type="KnowledgeQA"
@@ -629,6 +636,7 @@ import { useAgentIdentityStore } from '@/stores/agentIdentity'
 import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue'
 import TraceSourceIcon from '@/views/chat/components/TraceSourceIcon.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
+import SkillSelector from '@/components/SkillSelector.vue'
 import { loadPreference, savePreference } from '@/composables/preferenceStorage'
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
 import {
@@ -1542,6 +1550,18 @@ async function changeSessionModel(value: string) {
   }
 }
 
+async function changeSessionSkill(value: string) {
+  const session = activeSession.value
+  if (!session || value === (session.skill_id || '')) return
+  try {
+    const response = await updateAgentWorkspaceSession(session.id, { skill_id: value })
+    activeSession.value = response.data
+    mergeSession(workspaceSessions.value[session.workspace_id] || [], response.data)
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.createFailed'))
+  }
+}
+
 // ---- versions -------------------------------------------------------------
 async function openVersionsDialog() {
   if (!currentDocId.value) {
@@ -1850,6 +1870,7 @@ function assistantHtml(message: AgentWorkspaceMessage): string {
 
 function toolLabel(name: string): string {
   const map: Record<string, string> = {
+    use_skill: t('agentWorkspace.toolUseSkill'),
     list_documents: t('agentWorkspace.toolListDocuments'),
     get_document: t('agentWorkspace.toolGetDocument'),
     search_documents: t('agentWorkspace.toolSearchDocuments'),
@@ -3416,6 +3437,16 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-foot-model {
   width: 180px;
+}
+
+.agent-foot-skill {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.agent-foot-skill :deep(.skp-picker-trigger-label) {
+  max-width: 110px;
 }
 
 .agent-foot-model :deep(.t-input) {

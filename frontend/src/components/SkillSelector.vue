@@ -4,11 +4,11 @@
     trigger="click"
     placement="top-left"
     :show-arrow="false"
-    overlay-class-name="skp-picker-popover"
+    :overlay-class-name="scope === 'agent' ? 'agent-skill-popover' : 'skp-picker-popover'"
   >
     <button type="button" class="skp-picker-trigger" :class="{ 'is-empty': !selected }">
       <t-icon name="book" />
-      <span class="skp-picker-trigger-label">{{ selected ? selected.name : $t('skillCatalog.noSkill') }}</span>
+      <span class="skp-picker-trigger-label">{{ selected ? selected.name : (modelValue ? $t('skillCatalog.pickerUnavailable') : $t('skillCatalog.noSkill')) }}</span>
       <t-icon name="chevron-up" class="skp-picker-caret" />
     </button>
 
@@ -23,7 +23,7 @@
         </div>
 
         <div class="skp-picker-options">
-          <div class="skp-picker-opt is-disabled" :title="$t('skillCatalog.autoDesc')">
+          <div v-if="scope !== 'agent'" class="skp-picker-opt is-disabled" :title="$t('skillCatalog.autoDesc')">
             <div class="skp-picker-r1">
               <span class="skp-picker-name">{{ $t('skillCatalog.autoMatch') }}</span>
               <span class="skp-picker-auto">{{ $t('skillCatalog.autoDefault') }}</span>
@@ -61,7 +61,7 @@
             </div>
             <div class="skp-picker-desc">{{ skill.description || '—' }}</div>
             <div class="skp-picker-scene">
-              <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeQa') }) }}</span>
+              <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeAll') }) }}</span>
             </div>
             <div v-if="expandedId === skill.id" class="skp-picker-extra">
               <button
@@ -107,7 +107,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { listSelectableSkills, listSkillCatalog, type SelectableSkill, type SkillCatalogItem } from '@/api/skill'
 
-const props = defineProps<{ modelValue: string }>()
+const props = defineProps<{ modelValue: string; scope?: 'qa' | 'agent' }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 
 const open = ref(false)
@@ -379,7 +379,8 @@ onMounted(async () => {
 </style>
 
 <style lang="less">
-.skp-picker-popover .t-popup__content {
+.skp-picker-popover .t-popup__content,
+.agent-skill-popover .t-popup__content {
   padding: 0;
   background: transparent;
   box-shadow: none;
@@ -392,5 +393,13 @@ html[theme-mode="dark"] .skp-picker .skp-picker-use {
 
 html[theme-mode="dark"] .skp-picker {
   --skp-picker-accent: color-mix(in srgb, var(--w-accent-chat, #07c05f) 70%, #f3efe8);
+}
+
+.agent-skill-popover .skp-picker {
+  --skp-picker-accent: var(--w-accent-agent, #0f4a85);
+}
+
+html[theme-mode="dark"] .agent-skill-popover .skp-picker {
+  --skp-picker-accent: color-mix(in srgb, var(--w-accent-agent, #74b9ff) 70%, #f3efe8);
 }
 </style>

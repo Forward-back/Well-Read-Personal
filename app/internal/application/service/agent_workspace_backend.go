@@ -298,6 +298,12 @@ func (b *workspaceTurnBackend) CreateWorkspacePending(
 	return b.svc.pending.Plan(ctx, req)
 }
 
+func (b *workspaceTurnBackend) UseWorkspaceSkill(
+	ctx context.Context, req types.UseSkillRequest,
+) (*types.UseSkillResult, error) {
+	return b.svc.useWorkspaceSkill(ctx, b.scope.TenantID, req)
+}
+
 func (b *workspaceTurnBackend) reserveEdit() error {
 	if b.turn == nil {
 		return fmt.Errorf("缺少回合上下文")

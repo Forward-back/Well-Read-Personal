@@ -18,6 +18,9 @@ type WorkspaceToolBackend interface {
 	ExtractWorkspaceKnowledgePoints(ctx context.Context, req types.ExtractKnowledgePointsRequest) (*types.WorkspaceKnowledgePoints, error)
 	EditWorkspaceDocumentSection(ctx context.Context, req types.AgentDocumentEditRequest) (*types.AgentDocumentEditResult, error)
 	CreateWorkspaceDocument(ctx context.Context, req types.AgentDocumentCreateRequest) (*types.AgentDocumentCreateResult, error)
+	// UseWorkspaceSkill lists enabled workspace skills or loads one skill's
+	// instructions. Read-only; scripts are never executed.
+	UseWorkspaceSkill(ctx context.Context, req types.UseSkillRequest) (*types.UseSkillResult, error)
 	// CreateWorkspacePending stores a dry-run L2/L3 plan and returns its pending
 	// task; nothing is written to documents until the owner confirms.
 	CreateWorkspacePending(ctx context.Context, req *types.AgentPendingPlanRequest) (*types.AgentPendingTask, error)
@@ -25,6 +28,7 @@ type WorkspaceToolBackend interface {
 
 // WorkspaceTools is the registry-facing bundle of workspace tools.
 type WorkspaceTools struct {
+	UseSkill               *UseSkillTool
 	ListDocuments          *ListDocumentsTool
 	GetDocument            *GetDocumentTool
 	SearchDocuments        *SearchDocumentsTool
@@ -48,6 +52,7 @@ func NewWorkspaceTools(
 	turn *types.AgentWorkspaceTurnContext,
 ) *WorkspaceTools {
 	return &WorkspaceTools{
+		UseSkill:               &UseSkillTool{BaseTool: newUseSkillBase(), backend: backend},
 		ListDocuments:          &ListDocumentsTool{BaseTool: newListDocumentsBase(), backend: backend},
 		GetDocument:            &GetDocumentTool{BaseTool: newGetDocumentBase(), backend: backend},
 		SearchDocuments:        &SearchDocumentsTool{BaseTool: newSearchDocumentsBase(), backend: backend},
@@ -67,6 +72,7 @@ func NewWorkspaceTools(
 
 // RegisterWorkspaceTools registers every workspace tool on a registry.
 func RegisterWorkspaceTools(registry *ToolRegistry, bundle *WorkspaceTools) {
+	registry.RegisterTool(bundle.UseSkill)
 	registry.RegisterTool(bundle.ListDocuments)
 	registry.RegisterTool(bundle.GetDocument)
 	registry.RegisterTool(bundle.SearchDocuments)
@@ -83,6 +89,68 @@ func RegisterWorkspaceTools(registry *ToolRegistry, bundle *WorkspaceTools) {
 
 func failedToolResult(err error) *types.ToolResult {
 	return &types.ToolResult{Success: false, Error: err.Error(), Output: "工具调用失败：" + err.Error()}
+}
+
+// ---- use_skill ------------------------------------------------------------
+
+type UseSkillTool struct {
+	BaseTool
+	backend WorkspaceToolBackend
+}
+
+func newUseSkillBase() BaseTool {
+	return NewBaseTool(types.AgentToolUseSkill,
+		"加载本工作区已启用技能的提示词与方法说明。传入 skill_id 或 name 加载指定技能；都不传则列出已启用技能。只读，不执行任何脚本。",
+		json.RawMessage(`{
+			"type":"object",
+			"properties":{
+				"skill_id":{"type":"string","description":"技能 ID，优先于 name"},
+				"name":{"type":"string","description":"技能名称（不区分大小写）"}
+			}
+		}`))
+}
+
+func (t *UseSkillTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	var req types.UseSkillRequest
+	if len(args) > 0 {
+		if err := json.Unmarshal(args, &req); err != nil {
+			return failedToolResult(fmt.Errorf("参数解析失败：%w", err)), nil
+		}
+	}
+	result, err := t.backend.UseWorkspaceSkill(ctx, req)
+	if err != nil {
+		return failedToolResult(err), nil
+	}
+	if result.Mode == "list" {
+		lines := make([]string, 0, len(result.Skills))
+		for _, skill := range result.Skills {
+			line := fmt.Sprintf("- %s（id=%s）", skill.Name, skill.ID)
+			if skill.Description != "" {
+				line += "：" + skill.Description
+			}
+			lines = append(lines, line)
+		}
+		output := fmt.Sprintf("共 %d 个已启用技能", len(result.Skills))
+		if len(lines) > 0 {
+			output += "：\n" + joinLines(lines)
+		}
+		return &types.ToolResult{
+			Success: true,
+			Output:  output,
+			Data:    map[string]interface{}{"mode": "list", "skills": result.Skills},
+		}, nil
+	}
+	return &types.ToolResult{
+		Success: true,
+		Output: fmt.Sprintf("已加载技能「%s」，按下列说明工作（不执行脚本）：\n\n%s",
+			result.Skill.Name, result.Instructions),
+		Data: map[string]interface{}{
+			"mode":         "loaded",
+			"skill":        result.Skill,
+			"content_hash": result.ContentHash,
+			"instructions": result.Instructions,
+		},
+	}, nil
 }
 
 // ---- list_documents -------------------------------------------------------

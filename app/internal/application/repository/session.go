@@ -359,10 +359,11 @@ func (r *sessionRepository) SetOwnerID(ctx context.Context, tenantID uint64, id,
 }
 
 // UpdateAgentWorkspace updates workspace-owned session fields (title, model,
-// scope state) within the owner scope. Only surface="agent" rows match.
+// session skill, scope state) within the owner scope. Only surface="agent"
+// rows match. A nil skillID leaves the stored skill unchanged.
 func (r *sessionRepository) UpdateAgentWorkspace(
 	ctx context.Context, tenantID uint64, userID string, id string,
-	title, modelID string, state *types.SessionLastRequestState,
+	title, modelID string, skillID *string, state *types.SessionLastRequestState,
 ) (int64, error) {
 	updates := map[string]interface{}{"updated_at": time.Now()}
 	if value := strings.TrimSpace(title); value != "" {
@@ -370,6 +371,9 @@ func (r *sessionRepository) UpdateAgentWorkspace(
 	}
 	if value := strings.TrimSpace(modelID); value != "" {
 		updates["summary_model_id"] = value
+	}
+	if skillID != nil {
+		updates["agent_skill_id"] = strings.TrimSpace(*skillID)
 	}
 	if state != nil {
 		v, err := state.Value()

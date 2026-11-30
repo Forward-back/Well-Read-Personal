@@ -21,6 +21,7 @@
         <div class="skp-spacer" />
         <span class="skp-faint">{{ $t('skillCatalog.scope', { scope: '' }) }}</span>
         <span class="skp-chip on">{{ $t('skillCatalog.scopeQa') }}</span>
+        <span class="skp-chip on">{{ $t('skillCatalog.scopeAgent') }}</span>
       </div>
       <p class="skp-detail-desc">{{ item.description || '—' }}</p>
     </header>
@@ -77,6 +78,7 @@
           </ul>
           <div class="skp-scope-row">
             <span class="skp-chip on">{{ $t('skillCatalog.scopeQa') }}</span>
+            <span class="skp-chip on">{{ $t('skillCatalog.scopeAgent') }}</span>
             <span class="skp-faint">{{ $t('skillCatalog.scopeHint') }}</span>
           </div>
         </section>

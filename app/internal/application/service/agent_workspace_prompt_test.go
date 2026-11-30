@@ -56,6 +56,23 @@ func TestBuildWorkspaceAgentSystemPromptLayersSubordinateToRules(t *testing.T) {
 	assert.NotContains(t, prompt, "结论先行，信息密度优先")
 }
 
+func TestBuildWorkspaceSkillPromptSubordinateToRules(t *testing.T) {
+	block := buildWorkspaceSkillPrompt(&types.SkillInjection{
+		Name: "审稿", Version: "1.2", Instructions: "先列出问题清单。",
+	})
+	assert.Contains(t, block, "## 会话技能（审稿 v1.2）")
+	assert.Contains(t, block, "不得覆盖以上硬规则")
+	assert.Contains(t, block, "技能不执行脚本")
+	assert.Contains(t, block, "先列出问题清单。")
+
+	base := buildWorkspaceAgentSystemPrompt(nil, "")
+	full := base + "\n\n" + block
+	assert.Greater(t, strings.Index(full, "## 会话技能"), strings.Index(full, "## 能力边界"))
+
+	assert.Empty(t, buildWorkspaceSkillPrompt(nil))
+	assert.Empty(t, buildWorkspaceSkillPrompt(&types.SkillInjection{Name: "空技能"}))
+}
+
 func TestBuildWorkspaceAgentSystemPromptUsesBuiltinStylePrompt(t *testing.T) {
 	settings := &types.AgentSettings{ReplyStyle: types.AgentReplyStyleProfessional}
 	prompt := buildWorkspaceAgentSystemPrompt(settings, "")

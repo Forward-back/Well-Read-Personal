@@ -64,7 +64,7 @@
           <p class="skp-skill-desc">{{ item.description || '—' }}</p>
           <div class="skp-skill-meta">
             <span>{{ $t('skillCatalog.metaCalls', { count: '—' }) }}</span>
-            <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeQa') }) }}</span>
+            <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeAll') }) }}</span>
             <span>{{ $t('skillCatalog.updatedAt', { date: formatDate(item.updated_at) }) }}</span>
           </div>
         </div>
@@ -96,7 +96,7 @@
         <div class="skp-name">{{ item.name }}</div>
         <p class="skp-skill-desc">{{ item.description || '—' }}</p>
         <div class="skp-skill-meta">
-          <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeQa') }) }}</span>
+          <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeAll') }) }}</span>
           <span>{{ $t('skillCatalog.updatedAt', { date: formatDate(item.updated_at) }) }}</span>
         </div>
         <div class="skp-skill-actions">

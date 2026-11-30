@@ -66,6 +66,23 @@ func (s *stubWorkspaceBackend) CreateWorkspaceDocument(
 	return &types.AgentDocumentCreateResult{DocumentID: "doc-9", Title: "新文档", VersionLabel: "V1.0"}, nil
 }
 
+func (s *stubWorkspaceBackend) UseWorkspaceSkill(
+	_ context.Context, req types.UseSkillRequest,
+) (*types.UseSkillResult, error) {
+	if req.SkillID == "" && req.Name == "" {
+		return &types.UseSkillResult{
+			Mode:   "list",
+			Skills: []types.WorkspaceSkillSummary{{ID: "skill-1", Name: "审稿"}},
+		}, nil
+	}
+	return &types.UseSkillResult{
+		Mode:         "loaded",
+		Skill:        &types.WorkspaceSkillSummary{ID: "skill-1", Name: "审稿", Version: "1.0"},
+		ContentHash:  "hash-1",
+		Instructions: "先读全文。",
+	}, nil
+}
+
 func (s *stubWorkspaceBackend) CreateWorkspacePending(
 	_ context.Context, req *types.AgentPendingPlanRequest,
 ) (*types.AgentPendingTask, error) {
@@ -79,6 +96,7 @@ func (s *stubWorkspaceBackend) CreateWorkspacePending(
 func TestWorkspaceToolSchemasAreValidJSON(t *testing.T) {
 	bundle := NewWorkspaceTools(&stubWorkspaceBackend{}, types.AgentWorkspaceScope{}, &types.AgentWorkspaceTurnContext{})
 	for _, tool := range []types.Tool{
+		bundle.UseSkill,
 		bundle.ListDocuments, bundle.GetDocument, bundle.SearchDocuments,
 		bundle.ExtractKnowledgePoints, bundle.EditDocumentSection, bundle.CreateDocument,
 		bundle.SplitDocument, bundle.MergeDocuments, bundle.DeleteDocument,
@@ -103,6 +121,22 @@ func TestEditDocumentSectionToolPassesArgsAndData(t *testing.T) {
 	require.Equal(t, "ver-1", backend.editReq.ExpectedVersionID)
 	require.Equal(t, "ver-2", result.Data["version_id"])
 	require.Equal(t, "pending", result.Data["engine_sync_status"])
+}
+
+func TestUseSkillToolListsAndLoads(t *testing.T) {
+	tool := NewWorkspaceTools(&stubWorkspaceBackend{}, types.AgentWorkspaceScope{}, nil).UseSkill
+
+	result, err := tool.Execute(context.Background(), nil)
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	require.Equal(t, "list", result.Data["mode"])
+	require.Contains(t, result.Output, "审稿")
+
+	result, err = tool.Execute(context.Background(), json.RawMessage(`{"name":"审稿"}`))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	require.Contains(t, result.Output, "先读全文。")
+	require.Equal(t, "hash-1", result.Data["content_hash"])
 }
 
 func TestWorkspaceToolsReturnFailureResultInsteadOfError(t *testing.T) {

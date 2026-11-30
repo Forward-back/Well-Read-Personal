@@ -2,10 +2,7 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"strings"
 
 	werrors "gaze/internal/errors"
 	"gaze/internal/event"
@@ -20,41 +17,15 @@ const maxSkillInstructionsRunes = 32000
 func (s *sessionService) resolveSkillInjection(
 	ctx context.Context, tenantID uint64, skillID string,
 ) (*types.SkillInjection, *types.MessageSkill, error) {
-	skillID = strings.TrimSpace(skillID)
-	if skillID == "" {
-		return nil, nil, nil
-	}
-	if s.tenantSkillRepo == nil {
-		return nil, nil, fmt.Errorf("skill catalog is not configured")
-	}
-	entity, err := s.tenantSkillRepo.GetCatalog(ctx, tenantID, skillID)
-	if err != nil {
+	injection, err := loadSkillInjection(ctx, s.tenantSkillRepo, tenantID, skillID)
+	if err != nil || injection == nil {
 		return nil, nil, err
 	}
-	if entity == nil || !entity.Enabled {
-		return nil, nil, fmt.Errorf("selected skill is unavailable")
-	}
-	instructions := strings.TrimSpace(entity.Instructions)
-	if instructions == "" {
-		return nil, nil, fmt.Errorf("selected skill has no instructions")
-	}
-	if len([]rune(instructions)) > maxSkillInstructionsRunes {
-		return nil, nil, fmt.Errorf("selected skill instructions exceed the size limit")
-	}
-	sum := sha256.Sum256([]byte(instructions))
-	hash := hex.EncodeToString(sum[:])
-	injection := &types.SkillInjection{
-		ID:           entity.ID,
-		Name:         entity.Name,
-		Version:      entity.Version,
-		ContentHash:  hash,
-		Instructions: instructions,
-	}
 	meta := &types.MessageSkill{
-		ID:              entity.ID,
-		Name:            entity.Name,
-		Version:         entity.Version,
-		ContentHash:     hash,
+		ID:              injection.ID,
+		Name:            injection.Name,
+		Version:         injection.Version,
+		ContentHash:     injection.ContentHash,
 		InjectionStatus: "applied",
 	}
 	return injection, meta, nil

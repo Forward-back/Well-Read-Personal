@@ -17,6 +17,8 @@ export interface AgentWorkspaceSession {
   title: string
   surface: string
   model_id: string
+  skill_id: string
+  skill_name?: string
   knowledge_base_ids: string[]
   knowledge_ids?: string[]
   is_pinned: boolean
@@ -80,7 +82,7 @@ export function deleteAgentWorkspace(id: string) {
 
 export function createAgentWorkspaceSessionInWorkspace(
   workspaceId: string,
-  payload: { title?: string; model_id?: string } = {},
+  payload: { title?: string; model_id?: string; skill_id?: string } = {},
 ) {
   return post<{ data: AgentWorkspaceSession }>(
     `/api/v1/agent-workspace/workspaces/${encodeURIComponent(workspaceId)}/sessions`,
@@ -91,6 +93,7 @@ export function createAgentWorkspaceSessionInWorkspace(
 export function createAgentWorkspaceSession(payload: {
   title?: string
   model_id?: string
+  skill_id?: string
   knowledge_base_ids?: string[]
   knowledge_ids?: string[]
 }) {
@@ -115,7 +118,7 @@ export function getAgentWorkspaceSession(id: string) {
 
 export function updateAgentWorkspaceSession(
   id: string,
-  payload: { title?: string; model_id?: string; is_pinned?: boolean },
+  payload: { title?: string; model_id?: string; skill_id?: string; is_pinned?: boolean },
 ) {
   return put<{ data: AgentWorkspaceSession }>(`/api/v1/agent-workspace/sessions/${encodeURIComponent(id)}`, payload)
 }

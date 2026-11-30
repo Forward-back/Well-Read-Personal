@@ -8,6 +8,7 @@ const AgentWorkspaceSurface = "agent"
 
 // Agent workspace tool names (risk level in parentheses).
 const (
+	AgentToolUseSkill               = "use_skill"                // L0
 	AgentToolListDocuments          = "list_documents"           // L0
 	AgentToolGetDocument            = "get_document"             // L0
 	AgentToolSearchDocuments        = "search_documents"         // L0
@@ -24,6 +25,7 @@ const (
 
 // AgentWorkspaceToolNames is the whitelist registered for workspace runs.
 var AgentWorkspaceToolNames = []string{
+	AgentToolUseSkill,
 	AgentToolListDocuments,
 	AgentToolGetDocument,
 	AgentToolSearchDocuments,
@@ -107,6 +109,8 @@ type AgentWorkspaceSessionView struct {
 	Title            string     `json:"title"`
 	Surface          string     `json:"surface"`
 	ModelID          string     `json:"model_id"`
+	SkillID          string     `json:"skill_id"`
+	SkillName        string     `json:"skill_name,omitempty"`
 	KnowledgeBaseIDs []string   `json:"knowledge_base_ids"`
 	KnowledgeIDs     []string   `json:"knowledge_ids,omitempty"`
 	IsPinned         bool       `json:"is_pinned"`
@@ -122,15 +126,18 @@ type CreateAgentWorkspaceSessionRequest struct {
 	WorkspaceID      string   `json:"workspace_id"`
 	Title            string   `json:"title"`
 	ModelID          string   `json:"model_id"`
+	SkillID          string   `json:"skill_id,omitempty"`
 	KnowledgeBaseIDs []string `json:"knowledge_base_ids,omitempty"`
 	KnowledgeIDs     []string `json:"knowledge_ids,omitempty"`
 }
 
 // UpdateAgentWorkspaceSessionRequest patches editable session fields. KB scope
-// lives on the workspace; the legacy KB fields are ignored here.
+// lives on the workspace; the legacy KB fields are ignored here. SkillID is a
+// pointer so an explicit empty string clears the session skill.
 type UpdateAgentWorkspaceSessionRequest struct {
 	Title            *string  `json:"title,omitempty"`
 	ModelID          *string  `json:"model_id,omitempty"`
+	SkillID          *string  `json:"skill_id,omitempty"`
 	IsPinned         *bool    `json:"is_pinned,omitempty"`
 	KnowledgeBaseIDs []string `json:"knowledge_base_ids,omitempty"`
 	KnowledgeIDs     []string `json:"knowledge_ids,omitempty"`
@@ -326,4 +333,29 @@ type WorkspaceKnowledgePoints struct {
 	DocumentID string   `json:"document_id"`
 	Title      string   `json:"title"`
 	Points     []string `json:"points"`
+}
+
+// UseSkillRequest selects a tenant skill by id or name. Both empty lists the
+// enabled skills instead of loading one.
+type UseSkillRequest struct {
+	SkillID string `json:"skill_id,omitempty"`
+	Name    string `json:"name,omitempty"`
+}
+
+// WorkspaceSkillSummary is one enabled skill row offered to the agent.
+type WorkspaceSkillSummary struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     string `json:"version,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// UseSkillResult is the use_skill result: either a skill list or one loaded
+// skill with its instructions. Scripts are never executed by this tool.
+type UseSkillResult struct {
+	Mode         string                  `json:"mode"` // list | loaded
+	Skills       []WorkspaceSkillSummary `json:"skills,omitempty"`
+	Skill        *WorkspaceSkillSummary  `json:"skill,omitempty"`
+	ContentHash  string                  `json:"content_hash,omitempty"`
+	Instructions string                  `json:"instructions,omitempty"`
 }

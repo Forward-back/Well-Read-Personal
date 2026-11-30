@@ -10,6 +10,7 @@ import (
 
 	"gaze/internal/agent"
 	agenttools "gaze/internal/agent/tools"
+	"gaze/internal/application/repository"
 	appconfig "gaze/internal/config"
 	"gaze/internal/engine"
 	werrors "gaze/internal/errors"
@@ -39,6 +40,7 @@ type agentWorkspaceService struct {
 	ragEngine     engine.RAGEngine
 	docVersions   interfaces.DocumentVersionService
 	agentSettings interfaces.AgentSettingsService
+	tenantSkills  repository.TenantSkillRepository
 }
 
 // NewAgentWorkspaceService creates the Agent-workspace session and run service.
@@ -55,6 +57,7 @@ func NewAgentWorkspaceService(
 	ragEngine engine.RAGEngine,
 	docVersions interfaces.DocumentVersionService,
 	agentSettings interfaces.AgentSettingsService,
+	tenantSkills repository.TenantSkillRepository,
 ) interfaces.AgentWorkspaceService {
 	return &agentWorkspaceService{
 		cfg:           cfg,
@@ -69,6 +72,7 @@ func NewAgentWorkspaceService(
 		ragEngine:     ragEngine,
 		docVersions:   docVersions,
 		agentSettings: agentSettings,
+		tenantSkills:  tenantSkills,
 	}
 }
 
@@ -206,6 +210,10 @@ func (s *agentWorkspaceService) CreateSession(
 	if err != nil {
 		return nil, err
 	}
+	skillID, err := s.validateSessionSkill(ctx, tenantID, req.SkillID)
+	if err != nil {
+		return nil, err
+	}
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
 		title = "新会话"
@@ -222,6 +230,7 @@ func (s *agentWorkspaceService) CreateSession(
 		Title:            title,
 		Surface:          types.AgentWorkspaceSurface,
 		WorkspaceID:      workspace.ID,
+		AgentSkillID:     skillID,
 		SummaryModelID:   modelID,
 		LastRequestState: state,
 		CreatedAt:        time.Now(),
@@ -230,7 +239,9 @@ func (s *agentWorkspaceService) CreateSession(
 	if _, err := s.sessionRepo.Create(ctx, session); err != nil {
 		return nil, err
 	}
-	return sessionView(session, workspace), nil
+	view := sessionView(session, workspace)
+	s.attachSkillName(ctx, tenantID, view)
+	return view, nil
 }
 
 func (s *agentWorkspaceService) ListSessions(
@@ -265,9 +276,12 @@ func (s *agentWorkspaceService) ListSessions(
 	if err != nil {
 		return nil, 0, err
 	}
+	skillNames := s.workspaceSkillNames(ctx, tenantID)
 	views := make([]*types.AgentWorkspaceSessionView, 0, len(items))
 	for _, item := range items {
-		views = append(views, sessionView(&item.Session, lookup[item.WorkspaceID]))
+		view := sessionView(&item.Session, lookup[item.WorkspaceID])
+		view.SkillName = skillNames[view.SkillID]
+		views = append(views, view)
 	}
 	return views, total, nil
 }
@@ -280,7 +294,9 @@ func (s *agentWorkspaceService) GetSession(
 		return nil, err
 	}
 	workspace, _ := s.workspaceRepo.Get(ctx, session.TenantID, session.UserID, session.WorkspaceID)
-	return sessionView(session, workspace), nil
+	view := sessionView(session, workspace)
+	s.attachSkillName(ctx, session.TenantID, view)
+	return view, nil
 }
 
 func (s *agentWorkspaceService) UpdateSession(
@@ -307,7 +323,15 @@ func (s *agentWorkspaceService) UpdateSession(
 		}
 	}
 	state.ModelID = modelID
-	if _, err := s.sessionRepo.UpdateAgentWorkspace(ctx, tenantID, userID, id, title, modelID, state); err != nil {
+	var skillID *string
+	if req.SkillID != nil {
+		validated, err := s.validateSessionSkill(ctx, tenantID, *req.SkillID)
+		if err != nil {
+			return nil, err
+		}
+		skillID = &validated
+	}
+	if _, err := s.sessionRepo.UpdateAgentWorkspace(ctx, tenantID, userID, id, title, modelID, skillID, state); err != nil {
 		return nil, err
 	}
 	if req.IsPinned != nil {
@@ -320,7 +344,9 @@ func (s *agentWorkspaceService) UpdateSession(
 		return nil, err
 	}
 	workspace, _ := s.workspaceRepo.Get(ctx, tenantID, userID, refreshed.WorkspaceID)
-	return sessionView(refreshed, workspace), nil
+	view := sessionView(refreshed, workspace)
+	s.attachSkillName(ctx, tenantID, view)
+	return view, nil
 }
 
 func (s *agentWorkspaceService) DeleteSession(ctx context.Context, id string) error {
@@ -407,6 +433,15 @@ func (s *agentWorkspaceService) RunTurn(
 	if err != nil {
 		return fmt.Errorf("加载智能体设置失败：%w", err)
 	}
+	if skillID := strings.TrimSpace(session.AgentSkillID); skillID != "" {
+		injection, err := loadSkillInjection(ctx, s.tenantSkills, session.TenantID, skillID)
+		if err != nil || injection == nil {
+			return werrors.NewValidationError("会话所选技能不可用，请在输入栏重新选择")
+		}
+		if skillBlock := buildWorkspaceSkillPrompt(injection); skillBlock != "" {
+			systemPrompt = strings.TrimSpace(systemPrompt + "\n\n" + skillBlock)
+		}
+	}
 	citationDisabled := false
 	agentCfg := &types.AgentConfig{
 		MaxIterations:         12,
@@ -456,6 +491,130 @@ func (s *agentWorkspaceService) RunTurn(
 		return err
 	}
 	return nil
+}
+
+// useWorkspaceSkill backs the read-only use_skill tool. It resolves enabled
+// tenant catalog skills and returns their instructions; it never executes
+// scripts and never widens the tool whitelist.
+func (s *agentWorkspaceService) useWorkspaceSkill(
+	ctx context.Context, tenantID uint64, req types.UseSkillRequest,
+) (*types.UseSkillResult, error) {
+	if s.tenantSkills == nil {
+		return nil, fmt.Errorf("技能目录未配置")
+	}
+	skillID := strings.TrimSpace(req.SkillID)
+	name := strings.TrimSpace(req.Name)
+	if skillID == "" && name == "" {
+		rows, err := s.tenantSkills.ListCatalogsByTenant(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		result := &types.UseSkillResult{Mode: "list", Skills: make([]types.WorkspaceSkillSummary, 0, len(rows))}
+		for _, row := range rows {
+			if row == nil {
+				continue
+			}
+			if _, err := skillInjectionFromCatalog(row); err != nil {
+				continue
+			}
+			result.Skills = append(result.Skills, types.WorkspaceSkillSummary{
+				ID: row.ID, Name: row.Name, Version: row.Version,
+				Description: wsTruncateRunes(strings.TrimSpace(row.Description), 200),
+			})
+		}
+		return result, nil
+	}
+	var entity *types.TenantSkillCatalogEntity
+	if skillID != "" {
+		var err error
+		entity, err = s.tenantSkills.GetCatalog(ctx, tenantID, skillID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		rows, err := s.tenantSkills.ListCatalogsByTenant(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row != nil && strings.EqualFold(strings.TrimSpace(row.Name), name) {
+				entity = row
+				break
+			}
+		}
+	}
+	if entity == nil {
+		target := skillID
+		if target == "" {
+			target = name
+		}
+		return nil, fmt.Errorf("未找到技能：%s", target)
+	}
+	injection, err := skillInjectionFromCatalog(entity)
+	if err != nil {
+		return nil, fmt.Errorf("技能「%s」不可用：%w", entity.Name, err)
+	}
+	return &types.UseSkillResult{
+		Mode: "loaded",
+		Skill: &types.WorkspaceSkillSummary{
+			ID: injection.ID, Name: injection.Name, Version: injection.Version,
+			Description: wsTruncateRunes(strings.TrimSpace(entity.Description), 200),
+		},
+		ContentHash:  injection.ContentHash,
+		Instructions: injection.Instructions,
+	}, nil
+}
+
+// validateSessionSkill checks the optional session skill against the tenant
+// catalog; a disabled or deleted selection fails closed with a validation error.
+func (s *agentWorkspaceService) validateSessionSkill(
+	ctx context.Context, tenantID uint64, skillID string,
+) (string, error) {
+	skillID = strings.TrimSpace(skillID)
+	if skillID == "" {
+		return "", nil
+	}
+	if s.tenantSkills == nil {
+		return "", werrors.NewValidationError("技能目录未配置")
+	}
+	if _, err := loadSkillInjection(ctx, s.tenantSkills, tenantID, skillID); err != nil {
+		return "", werrors.NewValidationError("所选技能不可用，请重新选择")
+	}
+	return skillID, nil
+}
+
+// workspaceSkillNames resolves catalog names for a batch of session views.
+func (s *agentWorkspaceService) workspaceSkillNames(
+	ctx context.Context, tenantID uint64,
+) map[string]string {
+	names := map[string]string{}
+	if s.tenantSkills == nil {
+		return names
+	}
+	rows, err := s.tenantSkills.ListCatalogsByTenant(ctx, tenantID)
+	if err != nil {
+		return names
+	}
+	for _, row := range rows {
+		if row != nil {
+			names[row.ID] = row.Name
+		}
+	}
+	return names
+}
+
+// attachSkillName fills one session view's skill name; a deleted skill leaves
+// it empty so the UI can prompt for reselection.
+func (s *agentWorkspaceService) attachSkillName(
+	ctx context.Context, tenantID uint64, view *types.AgentWorkspaceSessionView,
+) {
+	if view == nil || view.SkillID == "" || s.tenantSkills == nil {
+		return
+	}
+	entity, err := s.tenantSkills.GetCatalog(ctx, tenantID, view.SkillID)
+	if err == nil && entity != nil {
+		view.SkillName = entity.Name
+	}
 }
 
 func (s *agentWorkspaceService) ownedSession(ctx context.Context, id string) (*types.Session, error) {
@@ -617,6 +776,7 @@ func sessionView(session *types.Session, workspace *types.AgentWorkspace) *types
 		Title:       session.Title,
 		Surface:     session.Surface,
 		ModelID:     session.SummaryModelID,
+		SkillID:     session.AgentSkillID,
 		IsPinned:    session.IsPinned,
 		PinnedAt:    session.PinnedAt,
 		CreatedAt:   session.CreatedAt,

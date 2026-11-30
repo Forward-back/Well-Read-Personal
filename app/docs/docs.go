@@ -14262,6 +14262,10 @@ const docTemplate = `{
         "gaze_internal_types.Session": {
             "type": "object",
             "properties": {
+                "agent_skill_id": {
+                    "description": "AgentSkillID is the session-level tenant catalog skill whose instructions\nare injected into the Agent system prompt. Empty means no skill. The row\nis resolved on every turn so a disabled or deleted skill fails closed.",
+                    "type": "string"
+                },
                 "created_at": {
                     "type": "string"
                 },
