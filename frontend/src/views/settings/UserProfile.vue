@@ -82,11 +82,53 @@
       <!-- 用户名 -->
       <div class="setting-row">
         <div class="setting-info">
-          <label>{{ $t('tenant.api.usernameLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.usernameDescription') }}</p>
+          <label>{{ t('userProfile.username.label') }}</label>
+          <p class="desc">{{ t('userProfile.username.description') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">{{ userInfo?.username || '-' }}</span>
+          <t-popup
+            v-model="usernamePopupVisible"
+            trigger="click"
+            placement="bottom-end"
+            destroy-on-close
+            overlay-class-name="user-profile-password-popup-overlay"
+          >
+            <t-button
+              theme="default"
+              variant="text"
+              shape="square"
+              size="small"
+              class="edit-btn"
+              :title="t('userProfile.username.label')"
+              :aria-label="t('userProfile.username.label')"
+            >
+              <template #icon>
+                <t-icon name="edit" />
+              </template>
+            </t-button>
+            <template #content>
+              <div class="password-popup-inner" @click.stop>
+                <div class="password-popup-title">{{ t('userProfile.username.label') }}</div>
+                <p class="password-popup-hint">{{ t('userProfile.username.hint') }}</p>
+                <t-input
+                  v-model="usernameDraft"
+                  :maxlength="50"
+                  :disabled="usernameSaving"
+                  :placeholder="t('userProfile.username.placeholder')"
+                  @enter="saveUsername"
+                />
+                <div class="password-popup-footer">
+                  <t-button variant="outline" :disabled="usernameSaving" @click="closeUsernamePopup">
+                    {{ t('common.cancel') }}
+                  </t-button>
+                  <t-button theme="primary" :loading="usernameSaving" @click="saveUsername">
+                    {{ t('userProfile.username.save') }}
+                  </t-button>
+                </div>
+              </div>
+            </template>
+          </t-popup>
         </div>
       </div>
 
@@ -225,6 +267,7 @@ import {
   getAuthConfig,
   changePassword,
   updateMyAvatar,
+  updateMyUsername,
   logout as logoutApi,
   type UserInfo,
 } from '@/api/auth'
@@ -250,6 +293,9 @@ const loading = ref(true)
 const error = ref('')
 
 const passwordPopupVisible = ref(false)
+const usernamePopupVisible = ref(false)
+const usernameDraft = ref('')
+const usernameSaving = ref(false)
 const passwordFormRef = ref<FormInstanceFunctions | null>(null)
 const passwordSubmitting = ref(false)
 const passwordForm = reactive({
@@ -378,8 +424,7 @@ const onAvatarFile = async (event: Event) => {
   }
 }
 
-const saveAvatar = async () => {
-  if (!pendingAvatar.value || avatarSaving.value) return
+const saveAvatar = async () => {  if (!pendingAvatar.value || avatarSaving.value) return
   avatarSaving.value = true
   try {
     const resp = await updateMyAvatar(pendingAvatar.value)
@@ -416,6 +461,45 @@ const removeAvatar = async () => {
     MessagePlugin.error(err?.message || t('userProfile.avatar.failed'))
   } finally {
     avatarSaving.value = false
+  }
+}
+
+watch(usernamePopupVisible, (open) => {
+  if (open) usernameDraft.value = userInfo.value?.username || ''
+})
+
+const closeUsernamePopup = () => {
+  if (usernameSaving.value) return
+  usernamePopupVisible.value = false
+}
+
+const saveUsername = async () => {
+  if (usernameSaving.value) return
+  const next = usernameDraft.value.trim()
+  if (next.length < 2 || next.length > 50) {
+    MessagePlugin.warning(t('userProfile.username.lengthHint'))
+    return
+  }
+  if (next === userInfo.value?.username) {
+    usernamePopupVisible.value = false
+    return
+  }
+  usernameSaving.value = true
+  try {
+    const resp = await updateMyUsername(next)
+    if (!resp.success) {
+      MessagePlugin.error(resp.message || t('userProfile.username.failed'))
+      return
+    }
+    const saved = resp.data?.username || next
+    if (userInfo.value) userInfo.value = { ...userInfo.value, username: saved }
+    authStore.setUsername(saved)
+    usernamePopupVisible.value = false
+    MessagePlugin.success(t('userProfile.username.saved'))
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || t('userProfile.username.failed'))
+  } finally {
+    usernameSaving.value = false
   }
 }
 

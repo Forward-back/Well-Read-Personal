@@ -127,9 +127,9 @@
         </div>
 
         <!-- Graph page detail drawer -->
-        <t-drawer v-model:visible="graphDrawerVisible" :header="graphDrawerPage?.title || ''" size="480px"
-          :footer="false" placement="right" :show-overlay="false" :close-btn="true" destroy-on-close
-          class="gaze-graph-drawer">
+        <SettingDrawer v-model:visible="graphDrawerVisible" :title="graphDrawerPage?.title || ''" icon="file"
+          width="480px" :min-width="480" :max-width="900" storage-key="setting-drawer:width:gaze-graph-page"
+          hide-footer :show-overlay="false" destroy-on-close class="gaze-graph-drawer">
           <template v-if="graphDrawerPage">
             <div class="gaze-reader-meta" style="margin-bottom: 8px;">
               <t-tag size="small" :theme="getTypeTheme(graphDrawerPage.page_type)" variant="light-outline">
@@ -157,7 +157,7 @@
             <div ref="drawerBodyRef" class="gaze-reader-body" v-html="graphDrawerContent"
               @click="handleGraphDrawerClick"></div>
           </template>
-        </t-drawer>
+        </SettingDrawer>
       </div>
     </template>
 
@@ -669,8 +669,9 @@
     </Teleport>
 
     <!-- Global Issues Drawer -->
-    <t-drawer v-model:visible="showGlobalIssuesDrawer" :header="$t('knowledgeEditor.gazeBrowser.globalIssuesTitle')"
-      size="480px" :footer="false" class="gaze-global-issues-drawer">
+    <SettingDrawer v-model:visible="showGlobalIssuesDrawer" :title="$t('knowledgeEditor.gazeBrowser.globalIssuesTitle')"
+      icon="report" width="480px" :min-width="480" :max-width="900"
+      storage-key="setting-drawer:width:gaze-global-issues" hide-footer class="gaze-global-issues-drawer">
       <div class="gaze-issue-popup-list">
         <div v-for="issue in globalIssues" :key="issue.id" class="gaze-issue-popup-item">
           <div class="gaze-issue-popup-main">
@@ -716,14 +717,15 @@
           {{ $t('knowledgeEditor.gazeBrowser.globalIssuesEmpty') }}
         </div>
       </div>
-    </t-drawer>
+    </SettingDrawer>
 
     <!-- Fix Chat Drawer -->
-    <t-drawer v-model:visible="showFixDrawer" :header="$t('knowledgeEditor.gazeBrowser.fixAssistantTitle')" size="700px"
-      :footer="false" class="gaze-fix-drawer">
+    <SettingDrawer v-model:visible="showFixDrawer" :title="$t('knowledgeEditor.gazeBrowser.fixAssistantTitle')"
+      icon="chat" width="700px" :min-width="480" :max-width="1100"
+      storage-key="setting-drawer:width:gaze-fix-chat" hide-footer class="gaze-fix-drawer">
       <ChatView v-if="showFixDrawer" :session_id="currentFixSessionId" agentId="builtin-gaze-fixer"
         :kbIds="[props.knowledgeBaseId]" :embeddedMode="true" />
-    </t-drawer>
+    </SettingDrawer>
 
     <!-- Revision history drawer -->
     <GazeRevisionDrawer v-model:visible="showRevisionDrawer" :kb-id="props.knowledgeBaseId"
@@ -802,6 +804,7 @@ import { RecycleScroller } from 'vue-virtual-scroller'
 import { hydrateProtectedFileImages, sanitizeMarkdownHTML } from '@/utils/security'
 import type { ProtectedFileAccessContext } from '@/utils/protectedFileAccess'
 import picturePreview from '@/components/picture-preview.vue'
+import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import GazeFolderActions from './GazeFolderActions.vue'
 import GazeRevisionDrawer from './GazeRevisionDrawer.vue'
 import {

@@ -2819,14 +2819,14 @@ const getImgSrc = (url: string) => {
 
 .steer-queue {
   width: calc(100% - 24px);
-  max-width: 936px;
+  max-width: 1096px;
   box-sizing: border-box;
   max-height: 140px;
   overflow-y: auto;
   background: var(--td-bg-color-secondarycontainer, #f5f5f5);
   border: 1px solid var(--td-component-stroke, #dcdcdc);
   border-bottom: 0;
-  border-radius: 10px 10px 0 0;
+  border-radius: 8px 8px 0 0;
 }
 
 .steer-queue-item {
@@ -2889,9 +2889,9 @@ const getImgSrc = (url: string) => {
 .rich-input-container {
   position: relative;
   width: 100%;
-  max-width: 960px;
+  max-width: 1120px;
   background: var(--td-bg-color-container, #FFF);
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1px solid var(--td-component-stroke, #dcdcdc);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04), 0 8px 16px -4px rgba(0, 0, 0, 0.06);
 
@@ -2909,8 +2909,8 @@ const getImgSrc = (url: string) => {
   padding: 6px 12px 6px;
   border-bottom: 1px solid var(--td-component-stroke, #dcdcdc);
   background: var(--td-bg-color-container, #fff);
-  border-radius: 11px 11px 0 0;
-  /* 与 .rich-input-container 内缘上边圆角一致（12px - 1px 边框） */
+  border-radius: 7px 7px 0 0;
+  /* 与 .rich-input-container 内缘上边圆角一致（8px - 1px 边框） */
 }
 
 .mention-chip {
@@ -3049,7 +3049,7 @@ const getImgSrc = (url: string) => {
   line-height: 24px;
   font-family: var(--app-font-family);
   padding: 12px 16px;
-  border-radius: 0 0 12px 12px;
+  border-radius: 0 0 8px 8px;
   border: none;
   box-sizing: border-box;
   background: transparent;
@@ -3071,7 +3071,7 @@ const getImgSrc = (url: string) => {
 
 /* 当没有选中标签时，textarea 样式 */
 .rich-input-container:not(:has(.selected-tags-inline)) :deep(.t-textarea__inner) {
-  border-radius: 12px;
+  border-radius: 8px;
   padding-top: 16px;
 }
 

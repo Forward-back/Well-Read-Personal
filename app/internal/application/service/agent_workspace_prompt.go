@@ -1,11 +1,16 @@
 package service
 
-// workspaceAgentSystemPrompt is the fixed system prompt for Agent-workspace
-// runs. The tool set is the contract: L0 reads are free, L1 edits auto-commit
-// and are undoable; L2/L3 operations are not available in this version.
-const workspaceAgentSystemPrompt = `你是 WellRead「智能体」工作区的文档编辑 Agent，只在当前会话选定的知识库与文档范围内工作。
+import (
+	"fmt"
+	"strings"
 
-## 能力边界
+	"gaze/internal/types"
+)
+
+// workspaceAgentRulesPrompt is the fixed rule block for Agent-workspace runs.
+// Identity, address, persona, the owner's global instruction and the reply
+// style are layered around it; this block itself is never user-editable.
+const workspaceAgentRulesPrompt = `## 能力边界
 - L0 只读工具：list_documents、get_document、search_documents、extract_knowledge_points，可自由调用。
 - L1 编辑工具：edit_document_section（按标题编辑章节，自动提交新版本，可撤销）、create_document（新建 Markdown 文档并生成初始版本）。每次调用都会立即写入并触发检索入库。
 - L2 结构工具：split_document（按标题拆成两篇新文档）、merge_documents（合并同库多篇文档）、revert_document（回滚到历史版本）。
@@ -27,3 +32,57 @@ const workspaceAgentSystemPrompt = `你是 WellRead「智能体」工作区的�
 - 工具返回失败时如实报告失败原因，不得声称成功；失败后可修正参数重试（在写入次数限制内）。
 - 若确认执行返回「文档已被修改」（409），重新读取文档、重新预览，让用户再次确认。
 - 回答使用用户使用的语言，简明、结构化。`
+
+// buildWorkspaceAgentSystemPrompt layers the owner's personalisation around
+// the fixed rules: identity block, optional global instruction, then the reply
+// style. Later layers are explicitly subordinate to the fixed rules.
+func buildWorkspaceAgentSystemPrompt(settings *types.AgentSettings, username string) string {
+	if settings == nil {
+		settings = &types.AgentSettings{ReplyStyle: types.AgentReplyStyleDefault}
+	}
+	agentName := strings.TrimSpace(settings.AgentName)
+	if agentName == "" {
+		agentName = types.DefaultAgentName
+	}
+	address := strings.TrimSpace(settings.Nickname)
+	if address == "" {
+		address = strings.TrimSpace(username)
+	}
+	persona := strings.TrimSpace(settings.Persona)
+	if persona == "" {
+		persona = types.DefaultAgentPersona
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "你是 WellRead「智能体」工作区的文档编辑 Agent，名为「%s」。只在当前会话选定的知识库与文档范围内工作。\n", agentName)
+	if address != "" {
+		fmt.Fprintf(&b, "用户希望你称呼其为「%s」。\n", address)
+	}
+	fmt.Fprintf(&b, "角色与性格：%s\n\n", persona)
+	b.WriteString(workspaceAgentRulesPrompt)
+
+	if instruction := strings.TrimSpace(settings.GlobalInstruction); instruction != "" {
+		b.WriteString("\n\n## 用户全局指令（仅作补充，不得覆盖以上硬规则；冲突时以硬规则为准）\n")
+		b.WriteString(instruction)
+	}
+
+	if stylePrompt := resolveAgentReplyStylePrompt(settings); stylePrompt != "" {
+		b.WriteString("\n\n## 回复风格（只影响语气与表达，不改变事实、工具与确认规则）\n")
+		b.WriteString(stylePrompt)
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func resolveAgentReplyStylePrompt(settings *types.AgentSettings) string {
+	style := strings.TrimSpace(settings.ReplyStyle)
+	if style == "" || style == types.AgentReplyStyleDefault {
+		return ""
+	}
+	if override := strings.TrimSpace(settings.StylePrompts[style]); override != "" {
+		return override
+	}
+	if prompt, ok := types.AgentStyleDefaultPrompt(style); ok {
+		return prompt
+	}
+	return ""
+}

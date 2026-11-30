@@ -38,6 +38,7 @@ type agentWorkspaceService struct {
 	modelService  interfaces.ModelService
 	ragEngine     engine.RAGEngine
 	docVersions   interfaces.DocumentVersionService
+	agentSettings interfaces.AgentSettingsService
 }
 
 // NewAgentWorkspaceService creates the Agent-workspace session and run service.
@@ -53,6 +54,7 @@ func NewAgentWorkspaceService(
 	modelService interfaces.ModelService,
 	ragEngine engine.RAGEngine,
 	docVersions interfaces.DocumentVersionService,
+	agentSettings interfaces.AgentSettingsService,
 ) interfaces.AgentWorkspaceService {
 	return &agentWorkspaceService{
 		cfg:           cfg,
@@ -66,6 +68,7 @@ func NewAgentWorkspaceService(
 		modelService:  modelService,
 		ragEngine:     ragEngine,
 		docVersions:   docVersions,
+		agentSettings: agentSettings,
 	}
 }
 
@@ -400,6 +403,10 @@ func (s *agentWorkspaceService) RunTurn(
 			Capabilities: []string{"chunks"},
 		})
 	}
+	systemPrompt, err := s.agentSettings.BuildAgentSystemPrompt(ctx, session.TenantID, session.UserID)
+	if err != nil {
+		return fmt.Errorf("加载智能体设置失败：%w", err)
+	}
 	citationDisabled := false
 	agentCfg := &types.AgentConfig{
 		MaxIterations:         12,
@@ -408,7 +415,7 @@ func (s *agentWorkspaceService) RunTurn(
 		KnowledgeBases:        kbIDs,
 		KnowledgeIDs:          knowledgeIDs,
 		UseCustomSystemPrompt: true,
-		SystemPrompt:          workspaceAgentSystemPrompt,
+		SystemPrompt:          systemPrompt,
 		MultiTurnEnabled:      true,
 		HistoryTurns:          agentWorkspaceHistoryTurns,
 		CitationEnabled:       &citationDisabled,
@@ -433,7 +440,7 @@ func (s *agentWorkspaceService) RunTurn(
 	agenttools.RegisterWorkspaceTools(registry, agenttools.NewWorkspaceTools(backend, scope, turn))
 
 	engineInstance := agent.NewAgentEngine(
-		agentCfg, chatModel, registry, bus, kbInfos, nil, session.ID, workspaceAgentSystemPrompt,
+		agentCfg, chatModel, registry, bus, kbInfos, nil, session.ID, systemPrompt,
 	)
 	if engineInstance == nil {
 		return fmt.Errorf("Agent 引擎初始化失败")

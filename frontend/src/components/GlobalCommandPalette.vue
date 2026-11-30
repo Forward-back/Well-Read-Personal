@@ -151,10 +151,11 @@
     </div>
 
     <!-- Retrieval settings drawer (layered on top of the palette) -->
-    <t-drawer v-model:visible="drawerVisible" :header="t('retrievalSettings.title')" size="420px" :footer="false"
-      :close-on-overlay-click="true" class="cmdk-retrieval-drawer">
+    <SettingDrawer v-model:visible="drawerVisible" :title="t('retrievalSettings.title')" icon="search" width="420px"
+      :min-width="420" :max-width="720" storage-key="setting-drawer:width:retrieval-settings" hide-footer
+      :close-on-overlay-click="true" :z-index="3000" class="cmdk-retrieval-drawer">
       <RetrievalSettings />
-    </t-drawer>
+    </SettingDrawer>
   </t-dialog>
 </template>
 
@@ -172,6 +173,7 @@ import { buildCommands, filterCommands } from './GlobalCommandPalette/commands'
 import ResultGroup from './GlobalCommandPalette/ResultGroup.vue'
 import ResultItem from './GlobalCommandPalette/ResultItem.vue'
 import RetrievalSettings from '@/views/settings/RetrievalSettings.vue'
+import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import type { MessageSearchGroupItem } from '@/api/chat-history'
 
 const { t } = useI18n()

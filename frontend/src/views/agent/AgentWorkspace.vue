@@ -217,7 +217,7 @@
         <header class="agent-chat__head">
           <TraceSourceIcon class="agent-chat__icon" name="robot" :size="26" />
           <div class="agent-chat__identity">
-            <strong>{{ $t('agentWorkspace.chatTitle') }}</strong>
+            <strong>{{ agentName }}</strong>
           </div>
           <div class="agent-chat__actions">
             <t-tooltip :content="$t('agentWorkspace.newSession')" placement="bottom">
@@ -234,7 +234,7 @@
         </header>
 
         <div ref="chatBodyRef" class="agent-chat__body">
-          <div v-if="!activeSession" class="agent-chat__empty">{{ $t('agentWorkspace.chatEmpty') }}</div>
+          <div v-if="!activeSession" class="agent-chat__empty">{{ $t('agentWorkspace.chatEmpty', { name: agentName }) }}</div>
           <div v-else class="agent-timeline">
             <template v-for="message in historyMessages" :key="message.id">
               <section v-if="message.role === 'user'" class="agent-turn is-user">
@@ -273,7 +273,7 @@
                 <section v-else-if="message.content" class="agent-turn is-agent">
                   <span class="agent-node is-agent" aria-hidden="true" />
                   <div class="agent-turn__content">
-                    <div class="agent-turn__meta">{{ $t('agentWorkspace.chatTitle') }}</div>
+                    <div class="agent-turn__meta">{{ agentName }}</div>
                     <div class="agent-answer" v-html="assistantHtml(message)" />
                   </div>
                 </section>
@@ -625,6 +625,7 @@ import {
   PinIcon,
 } from 'tdesign-icons-vue-next'
 import PageTopbar from '@/components/layout/PageTopbar.vue'
+import { useAgentIdentityStore } from '@/stores/agentIdentity'
 import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue'
 import TraceSourceIcon from '@/views/chat/components/TraceSourceIcon.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
@@ -700,6 +701,8 @@ type TreeRow = {
 }
 
 const { t } = useI18n()
+const agentIdentity = useAgentIdentityStore()
+const agentName = computed(() => agentIdentity.agentName)
 const chatCollapsed = ref(false)
 const editorCollapsed = ref(true)
 const draft = ref('')
@@ -2092,6 +2095,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onSessionMenuKeydown)
   window.addEventListener('scroll', closeSessionMenu, true)
   await Promise.all([loadKnowledgeBases(), loadModels(), loadWorkspaces()])
+  void agentIdentity.load().catch(() => undefined)
   await loadDocuments()
 })
 

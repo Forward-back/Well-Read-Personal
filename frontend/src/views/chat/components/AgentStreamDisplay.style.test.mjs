@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const source = readFileSync(join(here, 'AgentStreamDisplay.vue'), 'utf8')
 
 test('streamed responses do not mount a hidden Gaze drawer that steals composer focus', () => {
-  assert.match(source, /<t-drawer v-if="gazeDrawerVisible" v-model:visible="gazeDrawerVisible"/)
+  assert.match(source, /<SettingDrawer v-if="gazeDrawerVisible" v-model:visible="gazeDrawerVisible"/)
 })
 
 test('steer seals animation while keeping the preceding timeline open without completion', () => {

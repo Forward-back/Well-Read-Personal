@@ -8,7 +8,7 @@
     </div>
   </teleport>
   <t-drawer v-model:visible="drawerVisible" v-bind="drawerPassthroughAttrs" :size="effectiveWidth" :z-index="zIndex" placement="right"
-    attach="body" destroy-on-close :footer="!hideFooter"
+    attach="body" :destroy-on-close="destroyOnClose" :footer="!hideFooter"
     :class="drawerClass" @before-close="blurActiveElementBeforeClose">
     <!--
       Custom header. We replace TDesign's default header so we can put a leading
@@ -32,6 +32,9 @@
             </div>
           </div>
           <div :id="headerActionsId" class="setting-drawer__header-actions"><slot name="header-actions" /></div>
+          <button type="button" class="setting-drawer__close" :aria-label="t('common.close')" @click="handleCancel">
+            <t-icon name="close" size="20px" />
+          </button>
         </div>
         <div v-if="$slots['header-extra']" class="setting-drawer__header-extra">
           <slot name="header-extra" />
@@ -105,6 +108,7 @@ interface Props {
   cancelText?: string
   hideFooter?: boolean
   zIndex?: number
+  destroyOnClose?: boolean
 }
 
 defineOptions({ inheritAttrs: false })
@@ -123,6 +127,7 @@ const props = withDefaults(defineProps<Props>(), {
   cancelText: '',
   hideFooter: false,
   zIndex: 2500,
+  destroyOnClose: true,
 })
 
 const emit = defineEmits<{
@@ -166,6 +171,10 @@ const clampWidth = (n: number) => {
 }
 
 const parseWidthToPx = (width: string) => {
+  if (width.trim().endsWith('%')) {
+    const pct = parseFloat(width)
+    if (Number.isFinite(pct)) return Math.round((viewportWidth.value * pct) / 100)
+  }
   const n = parseInt(width, 10)
   return Number.isFinite(n) ? n : 560
 }
@@ -331,6 +340,26 @@ const handleCancel = () => {
 
   :deep(.t-button) {
     white-space: nowrap;
+  }
+}
+
+.setting-drawer__close {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--td-text-color-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: var(--td-bg-color-container-hover);
+    color: var(--td-text-color-primary);
   }
 }
 

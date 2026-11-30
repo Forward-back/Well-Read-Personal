@@ -16,15 +16,18 @@
       {{ $t('knowledgeEditor.chunking.debug.toggle') }}
     </t-button>
 
-    <t-drawer
+    <SettingDrawer
       v-model:visible="open"
-      :header="$t('knowledgeEditor.chunking.debug.toggle')"
-      :footer="false"
-      size="720px"
-      placement="right"
+      :title="$t('knowledgeEditor.chunking.debug.toggle')"
+      :description="$t('knowledgeEditor.chunking.debug.toggleHint')"
+      icon="control-platform"
+      width="720px"
+      :min-width="480"
+      :max-width="1000"
+      storage-key="setting-drawer:width:kb-chunking-debug"
+      hide-footer
       :close-on-overlay-click="true"
       :destroy-on-close="false"
-      attach="body"
       :z-index="3000"
     >
       <div class="drawer-body">
@@ -202,7 +205,7 @@
           </ol>
         </section>
       </div>
-    </t-drawer>
+    </SettingDrawer>
   </div>
 </template>
 
@@ -218,6 +221,7 @@ import {
 import { previewChunking } from '@/api/chunker'
 import type { PreviewChunkingResponse, StrategyTier } from '@/types/chunker'
 import { CHUNKING_SAMPLES, DEFAULT_SAMPLE_ID } from './chunkingSamples'
+import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 
 interface Props {
   config: {

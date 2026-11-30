@@ -1,162 +1,143 @@
 <template>
-  <Teleport to="body" :disabled="!useOverlay">
-    <Transition name="references-panel" @after-enter="handlePanelAfterEnter">
-      <aside
-        v-if="visible"
-        class="chat-references-panel"
-        :class="{ 'is-overlay': useOverlay }"
-        role="complementary"
-        :aria-label="panelTitle"
+  <SettingDrawer
+    v-model:visible="drawerVisible"
+    :title="panelTitle"
+    :description="totalCount ? headerCountText : ''"
+    icon="file"
+    width="420px"
+    :min-width="360"
+    :max-width="720"
+    storage-key="setting-drawer:width:chat-references"
+    :z-index="2200"
+    :hide-footer="!docItems.length"
+    destroy-on-close
+    class="chat-references-drawer"
+  >
+    <template v-if="docItems.length" #footer-left>
+      <p class="chat-references-panel__footer-hint">
+        {{ selectionHint }}
+      </p>
+    </template>
+    <template v-if="docItems.length" #footer-right>
+      <t-button
+        size="small"
+        theme="primary"
+        :disabled="!canStartReading"
+        @click="startReadingFromReferences"
       >
-        <header class="chat-references-panel__header">
-          <div class="chat-references-panel__heading">
-            <h3 class="chat-references-panel__title">
-              {{ panelTitle }}<span v-if="totalCount" class="chat-references-panel__count"> · {{ headerCountText }}</span>
-            </h3>
-          </div>
-          <button
-            type="button"
-            class="chat-references-panel__close"
-            :aria-label="t('common.close')"
-            @click="close"
+        {{ t('reading.startFromReferences', { count: selectedDocIds.length }) }}
+      </t-button>
+    </template>
+
+    <div ref="listElement" class="chat-references-panel__body">
+      <div v-if="sections.length === 0" class="chat-references-panel__empty">
+        {{ t('chat.referencesDrawerEmpty') }}
+      </div>
+
+      <section
+        v-for="section in sections"
+        :key="section.id"
+        class="chat-references-panel__section"
+      >
+        <h4 v-if="sections.length > 1" class="chat-references-panel__section-title">
+          {{ sectionTitle(section.id) }}
+        </h4>
+
+        <article
+          v-for="item in section.items"
+          :key="item.key"
+          :ref="(el) => setItemRef(item.key, el as HTMLElement | null)"
+          class="reference-item"
+          :class="{
+            'reference-item--web': item.kind === 'web',
+            'reference-item--document': item.kind === 'document',
+            'reference-item--tool': item.kind === 'tool',
+            'is-highlighted': item.key === activeHighlightKey,
+          }"
+        >
+          <component
+            :is="item.kind === 'web' ? 'a' : 'div'"
+            class="reference-item__body"
+            :href="item.kind === 'web' ? item.url : undefined"
+            :target="item.kind === 'web' ? '_blank' : undefined"
+            :rel="item.kind === 'web' ? 'noopener noreferrer' : undefined"
           >
-            <t-icon name="close" size="20px" />
-          </button>
-        </header>
-
-        <div ref="listElement" class="chat-references-panel__body">
-          <div v-if="sections.length === 0" class="chat-references-panel__empty">
-            {{ t('chat.referencesDrawerEmpty') }}
-          </div>
-
-          <section
-            v-for="section in sections"
-            :key="section.id"
-            class="chat-references-panel__section"
-          >
-            <h4 v-if="sections.length > 1" class="chat-references-panel__section-title">
-              {{ sectionTitle(section.id) }}
-            </h4>
-
-            <article
-              v-for="item in section.items"
-              :key="item.key"
-              :ref="(el) => setItemRef(item.key, el as HTMLElement | null)"
-              class="reference-item"
-              :class="{
-                'reference-item--web': item.kind === 'web',
-                'reference-item--document': item.kind === 'document',
-                'reference-item--tool': item.kind === 'tool',
-                'is-highlighted': item.key === activeHighlightKey,
-              }"
-            >
-              <component
-                :is="item.kind === 'web' ? 'a' : 'div'"
-                class="reference-item__body"
-                :href="item.kind === 'web' ? item.url : undefined"
-                :target="item.kind === 'web' ? '_blank' : undefined"
-                :rel="item.kind === 'web' ? 'noopener noreferrer' : undefined"
-              >
-                <template v-if="item.kind === 'document'">
-                  <div class="reference-item__document">
-                    <div class="reference-item__select" @click.stop>
-                      <t-checkbox
-                        :checked="isDocSelected(item)"
-                        :disabled="!item.knowledgeId || !item.knowledgeBaseId"
-                        @change="toggleReferenceDoc(item)"
-                      />
-                    </div>
-                    <t-icon name="file" class="reference-item__doc-icon" />
-                    <div class="reference-item__document-main">
-                      <div class="reference-item__title-row">
-                        <h5 class="reference-item__title">
-                          <span v-if="item.number" class="reference-item__number">[{{ item.number }}]</span>{{ item.title }}
-                        </h5>
-                        <a
-                          v-if="item.knowledgeBaseId"
-                          class="reference-item__open"
-                          :href="getDocumentHref(item)"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          :aria-label="t('chat.navigateToDocument')"
-                          @click.stop
-                        >
-                          <t-icon name="jump" size="14px" />
-                        </a>
-                      </div>
-                      <div v-if="item.metaChips?.length" class="reference-item__chips">
-                        <span
-                          v-for="(chip, chipIdx) in item.metaChips"
-                          :key="chipIdx"
-                          class="reference-item__chip"
-                          :class="{ 'reference-item__chip--danger': chip.danger }"
-                        >{{ chip.text }}</span>
-                      </div>
-                    </div>
+            <template v-if="item.kind === 'document'">
+              <div class="reference-item__document">
+                <div class="reference-item__select" @click.stop>
+                  <t-checkbox
+                    :checked="isDocSelected(item)"
+                    :disabled="!item.knowledgeId || !item.knowledgeBaseId"
+                    @change="toggleReferenceDoc(item)"
+                  />
+                </div>
+                <t-icon name="file" class="reference-item__doc-icon" />
+                <div class="reference-item__document-main">
+                  <div class="reference-item__title-row">
+                    <h5 class="reference-item__title">
+                      <span v-if="item.number" class="reference-item__number">[{{ item.number }}]</span>{{ item.title }}
+                    </h5>
+                    <a
+                      v-if="item.knowledgeBaseId"
+                      class="reference-item__open"
+                      :href="getDocumentHref(item)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      :aria-label="t('chat.navigateToDocument')"
+                      @click.stop
+                    >
+                      <t-icon name="jump" size="14px" />
+                    </a>
                   </div>
-                </template>
-                <template v-else>
-                  <div v-if="item.kind === 'web' && item.domain" class="reference-item__source">
-                    <img
-                      v-if="item.faviconUrl"
-                      class="reference-item__source-mark"
-                      :src="item.faviconUrl"
-                      alt=""
-                      loading="lazy"
-                      @error="onFaviconError"
-                    />
-                    <span class="reference-item__domain">{{ item.domain }}</span>
+                  <div v-if="item.metaChips?.length" class="reference-item__chips">
+                    <span
+                      v-for="(chip, chipIdx) in item.metaChips"
+                      :key="chipIdx"
+                      class="reference-item__chip"
+                      :class="{ 'reference-item__chip--danger': chip.danger }"
+                    >{{ chip.text }}</span>
                   </div>
-                  <div v-else-if="item.kind === 'tool' && item.domain" class="reference-item__source">
-                    <t-icon name="tools" class="reference-item__source-mark" />
-                    <span class="reference-item__domain">{{ item.domain }}</span>
-                  </div>
+                </div>
+              </div>
+            </template>
+            <template v-else>
+              <div v-if="item.kind === 'web' && item.domain" class="reference-item__source">
+                <img
+                  v-if="item.faviconUrl"
+                  class="reference-item__source-mark"
+                  :src="item.faviconUrl"
+                  alt=""
+                  loading="lazy"
+                  @error="onFaviconError"
+                />
+                <span class="reference-item__domain">{{ item.domain }}</span>
+              </div>
+              <div v-else-if="item.kind === 'tool' && item.domain" class="reference-item__source">
+                <t-icon name="tools" class="reference-item__source-mark" />
+                <span class="reference-item__domain">{{ item.domain }}</span>
+              </div>
 
-                  <h5 v-if="shouldShowItemTitle(item)" class="reference-item__title">{{ item.title }}</h5>
+              <h5 v-if="shouldShowItemTitle(item)" class="reference-item__title">{{ item.title }}</h5>
 
-                  <p v-if="item.kind !== 'tool' && item.snippet" class="reference-item__snippet">
-                    {{ formatReferenceSnippet(item.snippet) }}
-                  </p>
-                  <div v-if="item.kind === 'tool' && item.content" class="reference-item__content">
-                    {{ formatReferenceSnippet(item.content) }}
-                  </div>
-                </template>
-              </component>
-            </article>
-          </section>
-        </div>
-
-        <footer v-if="docItems.length" class="chat-references-panel__footer">
-          <p class="chat-references-panel__footer-hint">
-            {{ selectionHint }}
-          </p>
-          <t-button
-            size="small"
-            theme="primary"
-            :disabled="!canStartReading"
-            @click="startReadingFromReferences"
-          >
-            {{ t('reading.startFromReferences', { count: selectedDocIds.length }) }}
-          </t-button>
-        </footer>
-      </aside>
-    </Transition>
-  </Teleport>
-
-  <Transition name="references-backdrop">
-    <div
-      v-if="visible && useOverlay"
-      class="chat-references-panel__backdrop"
-      @click="close"
-    />
-  </Transition>
-
+              <p v-if="item.kind !== 'tool' && item.snippet" class="reference-item__snippet">
+                {{ formatReferenceSnippet(item.snippet) }}
+              </p>
+              <div v-if="item.kind === 'tool' && item.content" class="reference-item__content">
+                {{ formatReferenceSnippet(item.content) }}
+              </div>
+            </template>
+          </component>
+        </article>
+      </section>
+    </div>
+  </SettingDrawer>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer'
 import {
   buildReferenceSections,
@@ -165,10 +146,6 @@ import {
   type ReferenceListItem,
 } from '@/utils/referenceSources'
 
-const props = defineProps<{
-  overlayBreakpoint?: number
-}>()
-
 const { t } = useI18n()
 const router = useRouter()
 const drawer = useChatReferencesDrawer()
@@ -176,14 +153,17 @@ const drawer = useChatReferencesDrawer()
 const listElement = ref<HTMLElement | null>(null)
 const itemElements = new Map<string, HTMLElement>()
 const panelEntered = ref(false)
+let enterTimer: number | undefined
 
 const visible = computed(() => drawer?.visible.value ?? false)
 const references = computed(() => drawer?.references.value ?? [])
 const highlight = computed(() => drawer?.highlight.value ?? null)
 
-const useOverlay = computed(() => {
-  if (typeof window === 'undefined') return false
-  return window.innerWidth < (props.overlayBreakpoint ?? 960)
+const drawerVisible = computed({
+  get: () => visible.value,
+  set: (value: boolean) => {
+    if (!value) close()
+  },
 })
 
 const sections = computed(() => buildReferenceSections(references.value))
@@ -363,111 +343,47 @@ watch(highlight, () => {
 })
 
 watch(visible, (open) => {
+  if (enterTimer) {
+    window.clearTimeout(enterTimer)
+    enterTimer = undefined
+  }
   if (!open) {
     panelEntered.value = false
     selectedDocIds.value = []
     selectionWarning.value = ''
     return
   }
+  panelEntered.value = false
+  enterTimer = window.setTimeout(() => {
+    enterTimer = undefined
+    handlePanelAfterEnter()
+  }, 280)
+})
+
+onUnmounted(() => {
+  if (enterTimer) window.clearTimeout(enterTimer)
 })
 </script>
 
 <style scoped lang="less">
-.chat-references-panel__backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.28);
-  z-index: 1200;
-}
-
-.chat-references-panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(420px, 100%);
-  z-index: 15;
+.chat-references-drawer :deep(.t-drawer__body) {
   display: flex;
   flex-direction: column;
-  background: var(--td-bg-color-container);
-  border-left: 1px solid var(--td-component-stroke);
-  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.06);
-
-  &.is-overlay {
-    position: fixed;
-    width: min(420px, 100vw);
-    z-index: 1201;
-    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.12);
-  }
+  overflow: hidden;
 }
 
-.chat-references-panel__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 16px 12px;
-  border-bottom: 1px solid var(--td-component-stroke);
-}
-
-.chat-references-panel__heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.chat-references-panel__title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--td-text-color-secondary);
-  line-height: 1.4;
-}
-
-.chat-references-panel__count {
-  color: var(--td-text-color-placeholder);
-  font-weight: 500;
-}
-
-.chat-references-panel__close {
-  border: 0;
-  background: var(--td-bg-color-secondarycontainer);
-  color: var(--td-text-color-secondary);
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease;
-
-  :deep(.t-icon) {
-    font-size: 20px;
-  }
-
-  &:hover {
-    background: color-mix(in srgb, var(--td-text-color-primary) 8%, var(--td-bg-color-secondarycontainer));
-    color: var(--td-text-color-primary);
-  }
+.chat-references-drawer :deep(.setting-drawer__body) {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+  animation: none;
 }
 
 .chat-references-panel__body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 4px 12px 24px;
-}
-
-.chat-references-panel__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--td-component-stroke);
-  background: var(--td-bg-color-container);
 }
 
 .chat-references-panel__footer-hint {
@@ -705,36 +621,5 @@ watch(visible, (open) => {
   word-break: break-word;
   max-height: 360px;
   overflow-y: auto;
-}
-
-.references-panel-enter-active {
-  transition:
-    transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1),
-    opacity 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.references-panel-leave-active {
-  transition:
-    transform 0.3s cubic-bezier(0.22, 0.61, 0.36, 1),
-    opacity 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.references-panel-enter-from,
-.references-panel-leave-to {
-  transform: translateX(100%);
-  opacity: 0.6;
-}
-
-.references-backdrop-enter-active {
-  transition: opacity 0.24s ease;
-}
-
-.references-backdrop-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.references-backdrop-enter-from,
-.references-backdrop-leave-to {
-  opacity: 0;
 }
 </style>

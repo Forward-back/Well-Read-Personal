@@ -309,6 +309,48 @@ func (h *AuthHandler) UpdateAvatar(c *gin.Context) {
 	})
 }
 
+// UpdateUsername godoc
+// @Summary      修改用户名
+// @Description  修改当前 owner 的展示用户名（2–50 字，唯一）。登录仍使用邮箱，用户名只影响界面与智能体默认称呼。
+// @Tags         认证
+// @Accept       json
+// @Produce      json
+// @Param        request  body      types.UpdateUsernameRequest  true  "用户名修改请求"
+// @Success      200      {object}  map[string]interface{}       "修改成功"
+// @Failure      400      {object}  errors.AppError              "用户名不合法或已被占用"
+// @Security     Bearer
+// @Router       /auth/me/username [put]
+func (h *AuthHandler) UpdateUsername(c *gin.Context) {
+	ctx := c.Request.Context()
+	var req types.UpdateUsernameRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(errors.NewValidationError("用户名须为 2–50 字").WithDetails(err.Error()))
+		return
+	}
+	user, err := h.userService.GetCurrentUser(ctx)
+	if err != nil {
+		_ = c.Error(errors.NewUnauthorizedError("Failed to get user information").WithDetails(err.Error()))
+		return
+	}
+	if err := h.userService.UpdateUsername(ctx, user.ID, req.Username); err != nil {
+		switch {
+		case stderrors.Is(err, service.ErrUserUsernameExists):
+			_ = c.Error(errors.NewValidationError("用户名已被占用"))
+		case stderrors.Is(err, service.ErrInvalidUsername):
+			_ = c.Error(errors.NewValidationError("用户名须为 2–50 字"))
+		default:
+			_ = c.Error(errors.NewInternalServerError("Failed to update username").WithDetails(err.Error()))
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data": gin.H{
+			"username": strings.TrimSpace(req.Username),
+		},
+	})
+}
+
 // ChangePassword godoc
 // @Summary      修改密码
 // @Description  修改当前用户的登录密码。新密码须满足 8–32 位且同时包含字母与数字；开启复杂密码后还需包含大小写与特殊字符。成功后所有会话被撤销，需重新登录。

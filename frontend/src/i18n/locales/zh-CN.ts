@@ -18,6 +18,16 @@ export default {
       tooLarge: '图片不能超过 5MB',
       readFailed: '无法读取图片，请重试',
     },
+    username: {
+      label: '用户名',
+      description: '展示名，2–50 字；登录仍使用邮箱。',
+      placeholder: '输入 2–50 字的用户名',
+      hint: '用户名用于界面展示与智能体默认称呼，2–50 字且不能与其他账号重复。',
+      save: '保存用户名',
+      saved: '用户名已更新',
+      failed: '用户名更新失败',
+      lengthHint: '用户名须为 2–50 字',
+    },
     changePassword: {
       label: '修改密码',
       description: '使用当前密码验证后设置新密码。修改成功后所有设备上的登录状态将失效，需要重新登录。',
@@ -2030,6 +2040,7 @@ export default {
       getTenantFailed: '获取空间信息失败',
       updatePreferencesFailed: '更新个性化设置失败',
       updateAvatarFailed: '更新头像失败',
+      updateUsernameFailed: '更新用户名失败',
       refreshTokenFailed: '刷新Token失败',
       logoutFailed: '登出失败',
       validateTokenFailed: 'Token验证失败'
@@ -6569,7 +6580,7 @@ export default {
     documentsEmpty: '该知识库还没有文档',
     selectDoc: '请选择左侧文档',
     selectDocFirst: '请先选择文档',
-    chatEmpty: '新建或打开一个任务，向 Gaze 下达文档指令。',
+    chatEmpty: '新建或打开一个任务，向 {name} 下达文档指令。',
     streaming: '运行中',
     thinking: '思考过程',
     syncPending: '正在入库',
@@ -7240,6 +7251,7 @@ export default {
     account: '账户与助手',
     ui: 'UI 设置',
     models: '模型与引擎',
+    agent: '智能体',
     integrations: '外部接入',
     health: '系统健康与队列',
     about: '关于'
@@ -7555,6 +7567,63 @@ export default {
       saveFailed: '保存提示词失败',
       resetTitle: '恢复默认提示词',
       resetBody: '将丢弃当前自定义内容并恢复内置提示词，是否继续？'
+    },
+    agentSettings: {
+      title: '智能体设置',
+      desc: '只作用于智能体工作台；保存后从下一回合起全局生效。普通问答与精读不受影响。',
+      saved: '已保存',
+      loadFailed: '加载智能体设置失败',
+      saveFailed: '保存智能体设置失败',
+      resetAll: '恢复全部默认',
+      resetAllConfirmTitle: '恢复全部默认',
+      resetAllConfirmBody: '将清空称呼、Gaze 名字、全局指令与角色设定，并重置所有风格提示词。此操作不可撤销。',
+      resetAllDone: '已恢复默认设置',
+      identity: {
+        title: '身份',
+        desc: '智能体如何称呼你，以及它自己的名字。',
+        nickname: '对我的称呼',
+        nicknamePlaceholder: '留空时称呼用户名',
+        nicknameHint: '留空时默认使用用户名「{username}」。用户名可在「账户与助手 → 个人资料」修改。',
+        agentName: 'Gaze 名字',
+        agentNameHint: '用于系统提示词与工作台内的显示名；留空回退为 Gaze。'
+      },
+      style: {
+        title: '回复风格',
+        desc: '风格只影响语气与表达方式，不改变工具、确认与安全规则。',
+        selectLabel: '当前风格',
+        previewLabel: '风格提示词',
+        edit: '编辑提示词',
+        reset: '重置为内置',
+        customized: '已自定义',
+        defaultNoPrompt: '「默认」不追加任何风格提示词。',
+        drawerTitle: '编辑「{name}」提示词',
+        drawerHint: '仅影响语气与表达，上限 1000 字。',
+        save: '保存提示词',
+        resetDone: '已恢复内置提示词',
+        resetConfirmTitle: '重置提示词',
+        resetConfirmBody: '将「{name}」恢复为内置提示词，当前修改会丢失。'
+      },
+      styleNames: {
+        default: '默认',
+        inspiration: '启发引导',
+        professional: '专业严谨',
+        friendly: '亲和友善',
+        candid: '直言不讳',
+        imaginative: '天马行空',
+        efficient: '高效务实'
+      },
+      globalInstruction: {
+        title: '全局指令',
+        desc: '追加到智能体系统提示词，不能覆盖工具、确认与安全等硬规则。',
+        placeholder: '例如：回答先给结论，再给三条可执行动作。',
+        save: '保存指令'
+      },
+      persona: {
+        title: '角色设定',
+        desc: '替换默认的身份/性格块，不替换安全、工具与确认规则；留空使用默认性格。',
+        placeholder: '例如：你是一位严谨的技术编辑，先核对证据再动笔。',
+        save: '保存角色'
+      }
     },
     readingModel: {
       title: '精读模型',

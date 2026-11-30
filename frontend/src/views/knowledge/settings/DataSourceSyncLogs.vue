@@ -2,6 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getSyncLogs, type SyncLog, type SyncItemError } from '@/api/datasource'
+import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 
 const props = defineProps<{
   dataSourceId: string
@@ -172,29 +173,30 @@ const groupedLogs = computed(() => {
 </script>
 
 <template>
-  <t-drawer
+  <SettingDrawer
     v-model:visible="visible"
-    size="480px"
+    :title="props.dataSourceName ? `${t('datasource.syncHistory')} · ${props.dataSourceName}` : t('datasource.syncHistory')"
+    icon="history"
+    width="480px"
+    :min-width="480"
+    :max-width="900"
+    storage-key="setting-drawer:width:datasource-sync-logs"
+    hide-footer
     destroy-on-close
     class="ds-logs-drawer"
   >
-    <template #header>
-      <div class="logs-drawer-header">
-        <span class="logs-drawer-title">
-          {{ props.dataSourceName ? `${t('datasource.syncHistory')} · ${props.dataSourceName}` : t('datasource.syncHistory') }}
-        </span>
-        <t-tooltip :content="t('datasource.refreshLogs')">
-          <t-button
-            size="small"
-            variant="text"
-            shape="square"
-            :loading="loading"
-            @click="fetchLogs"
-          >
-            <template #icon><t-icon name="refresh" /></template>
-          </t-button>
-        </t-tooltip>
-      </div>
+    <template #header-actions>
+      <t-tooltip :content="t('datasource.refreshLogs')">
+        <t-button
+          size="small"
+          variant="text"
+          shape="square"
+          :loading="loading"
+          @click="fetchLogs"
+        >
+          <template #icon><t-icon name="refresh" /></template>
+        </t-button>
+      </t-tooltip>
     </template>
 
     <div v-if="loading" style="text-align:center;padding:60px"><t-loading /></div>
@@ -319,7 +321,7 @@ const groupedLogs = computed(() => {
         </div>
       </div>
     </template>
-  </t-drawer>
+  </SettingDrawer>
 </template>
 
 <style scoped>

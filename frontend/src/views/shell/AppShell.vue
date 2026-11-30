@@ -4,6 +4,7 @@
     class="app-shell"
     :class="{
       'app-shell--detail': isDetailRoute,
+      'app-shell--landing': isLandingRoute,
       'app-shell--reading': isReadingRoute,
       'app-shell--agent': isAgentRoute,
       'app-shell--fullscreen': fullscreenEligible && fullscreen,
@@ -182,6 +183,7 @@ type PrimaryNavItem = { key: string; label: string; icon: Component; path?: stri
 const route = useRoute()
 const router = useRouter()
 const isDetailRoute = computed(() => route.path.startsWith('/platform'))
+const isLandingRoute = computed(() => route.path === '/')
 const isReadingRoute = computed(() => route.path.startsWith('/platform/reading'))
 const isAgentRoute = computed(() => route.path.startsWith('/platform/agent'))
 const featureKey = computed(() => {
@@ -1026,11 +1028,11 @@ html[theme-mode="dark"] .app-fullscreen-btn:hover {
 }
 
 .app-window {
-  width: 80%;
-  max-width: 1200px;
+  width: 85%;
+  max-width: 1280px;
   height: 95%;
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: 10px;
   background: #f7f5f0;
   box-shadow:
     0 30px 60px -20px rgba(31, 41, 26, 0.36),
@@ -1069,9 +1071,10 @@ html[theme-mode="dark"] .app-window {
   padding-right: 0;
 }
 
-/* Detail pages use a configurable canvas; the landing keeps the green window.
-   The canvas is painted once on .app-window so the transparency slider stays
-   predictable instead of stacking translucent page roots. */
+/* Detail pages and the landing use the configurable canvas; other pages keep
+   the global window canvas. The canvas is painted once on .app-window so the
+   transparency slider stays predictable instead of stacking translucent page
+   roots. */
 .app-shell--detail {
   --td-bg-color-page: transparent;
 }
@@ -1085,7 +1088,8 @@ html[theme-mode="light"] .app-shell--detail {
   --td-text-color-placeholder: var(--w-detail-text-placeholder, var(--td-font-gray-3));
 }
 
-.app-shell--detail .app-window {
+.app-shell--detail .app-window,
+.app-shell--landing .app-window {
   background-color: var(--w-detail-bg, #f7f5f0);
 }
 
@@ -1100,6 +1104,10 @@ html[theme-mode="light"] .app-shell--detail {
 
 html[theme-mode="dark"] .app-shell--detail {
   --td-bg-color-page: var(--w-window);
+}
+
+html[theme-mode="dark"] .app-shell--landing .app-window {
+  background-color: var(--w-window);
 }
 
 html[theme-mode="dark"] .app-shell--detail .app-window,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import DocumentPreview from './document-preview.vue'
+import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { RESOURCE_PREVIEW_EVENT, type LoadedProtectedFile } from '@/utils/protectedResource'
 
 const file = shallowRef<LoadedProtectedFile | null>(null)
@@ -19,14 +20,15 @@ onUnmounted(() => window.removeEventListener(RESOURCE_PREVIEW_EVENT, open))
 </script>
 
 <template>
-  <t-drawer v-model:visible="visible" :header="file?.fileName" size="70%"
-    :z-index="2200" attach="body" :footer="false" destroy-on-close>
+  <SettingDrawer v-model:visible="visible" :title="file?.fileName || ''" icon="file" width="70%"
+    :min-width="640" :max-width="1400" storage-key="setting-drawer:width:protected-resource-preview"
+    :z-index="2200" hide-footer destroy-on-close class="protected-resource-preview-drawer">
     <template v-if="file">
       <a :href="file.blobURL" :download="file.fileName">{{ $t('agent.artifactDrawer.download') }}</a>
       <DocumentPreview :key="version" :source-blob="file.blob" :file-name="file.fileName"
         :file-type="file.blob.type" :active="visible" />
     </template>
-  </t-drawer>
+  </SettingDrawer>
 </template>
 
 <style>

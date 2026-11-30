@@ -118,6 +118,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewKnowledgeTagRepository))
 	must(container.Provide(repository.NewSessionRepository))
 	must(container.Provide(repository.NewAgentWorkspaceRepository))
+	must(container.Provide(repository.NewAgentSettingsRepository))
 	must(container.Provide(repository.NewDocumentDraftRepository))
 	must(container.Provide(repository.NewMessageRepository))
 	must(container.Provide(repository.NewMessageSuggestionRepository))
@@ -213,6 +214,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewAgentPendingRepository))
 	must(container.Provide(service.NewAgentPendingService))
 	must(container.Provide(service.NewAgentWorkspaceService))
+	must(container.Provide(service.NewAgentSettingsService))
 	must(container.Provide(service.NewDocumentDraftService))
 	must(container.Provide(service.NewGazeIngestService, dig.Name("gazeIngest")))
 	// Web search service (needed by AgentService)
@@ -360,6 +362,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// HTTP handlers layer
 	logger.Debugf(ctx, "[Container] Registering HTTP handlers...")
 	must(container.Provide(handler.NewSettingsHandler))
+	must(container.Provide(handler.NewAgentSettingsHandler))
 	must(container.Provide(handler.NewAgentRuntimeHandler))
 	must(container.Provide(handler.NewMemoryRuntimeHandler))
 	must(container.Provide(handler.NewWebSearchRuntimeHandler))

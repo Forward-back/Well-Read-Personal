@@ -48,6 +48,10 @@
                   <div class="section"><StorageEngineSettings /></div>
                 </template>
 
+                <div v-else-if="currentSection === 'agent'" class="section">
+                  <AgentSettings />
+                </div>
+
                 <div v-else-if="currentSection === 'integrations'" class="section section--wide">
                   <PersonalIntegrationSettings />
                 </div>
@@ -83,6 +87,7 @@ import WebSearchSettings from './WebSearchSettings.vue'
 import GlobalPromptSettings from './GlobalPromptSettings.vue'
 import ChatHistorySettings from './ChatHistorySettings.vue'
 import ModelSettings from './ModelSettings.vue'
+import AgentSettings from './AgentSettings.vue'
 import ReadingModelSettings from './ReadingModelSettings.vue'
 import DirectModelSettings from './DirectModelSettings.vue'
 import OllamaSettings from './OllamaSettings.vue'
@@ -93,7 +98,7 @@ import RuntimeQueues from '@/views/system/RuntimeQueues.vue'
 import PersonalIntegrationSettings from './PersonalIntegrationSettings.vue'
 import AboutSettings from './AboutSettings.vue'
 
-type SectionKey = 'account' | 'ui' | 'models' | 'integrations' | 'health' | 'about'
+type SectionKey = 'account' | 'ui' | 'models' | 'agent' | 'integrations' | 'health' | 'about'
 
 const route = useRoute()
 const router = useRouter()
@@ -106,12 +111,13 @@ const navItems = computed(() => [
   { key: 'account' as const, icon: 'user', label: t('settingsNav.account') },
   { key: 'ui' as const, icon: 'image', label: t('settingsNav.ui') },
   { key: 'models' as const, icon: 'control-platform', label: t('settingsNav.models') },
+  { key: 'agent' as const, icon: 'chat-bubble-smile', label: t('settingsNav.agent') },
   { key: 'integrations' as const, icon: 'secured', label: t('settingsNav.integrations') },
   { key: 'health' as const, icon: 'info-circle', label: t('settingsNav.health') },
   { key: 'about' as const, icon: 'info-circle', label: t('settingsNav.about') },
 ])
 
-const SECTIONS = new Set<SectionKey>(['account', 'ui', 'models', 'integrations', 'health', 'about'])
+const SECTIONS = new Set<SectionKey>(['account', 'ui', 'models', 'agent', 'integrations', 'health', 'about'])
 
 // Legacy section keys (bookmarks, menu deep links) map onto the five panes.
 const LEGACY_SECTION_MAP: Record<string, SectionKey> = {

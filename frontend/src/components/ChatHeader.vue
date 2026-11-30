@@ -140,7 +140,6 @@ type MenuMode = 'menu' | 'clear' | 'delete'
 
 const props = defineProps<{
   session: ChatHeaderSession | null
-  hasReferencesPanel?: boolean
 }>()
 
 const { t } = useI18n()

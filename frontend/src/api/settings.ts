@@ -91,3 +91,63 @@ export async function updateDirectConfig(directModelId: string) {
     data?: DirectConfig
   }
 }
+
+export interface AgentStyleView {
+  key: string
+  default_prompt: string
+  effective_prompt: string
+  customized: boolean
+}
+
+export interface AgentSettingsView {
+  nickname: string
+  agent_name: string
+  reply_style: string
+  global_instruction: string
+  persona: string
+  username: string
+  styles: AgentStyleView[]
+}
+
+export interface AgentSettingsPayload {
+  nickname: string
+  agent_name: string
+  reply_style: string
+  global_instruction: string
+  persona: string
+}
+
+export async function getAgentSettings() {
+  return await get('/api/v1/settings/agent') as unknown as {
+    success: boolean
+    data?: AgentSettingsView
+  }
+}
+
+export async function updateAgentSettings(payload: AgentSettingsPayload) {
+  return await put('/api/v1/settings/agent', payload) as unknown as {
+    success: boolean
+    data?: AgentSettingsView
+  }
+}
+
+export async function resetAgentSettings() {
+  return await post('/api/v1/settings/agent/reset') as unknown as {
+    success: boolean
+    data?: AgentSettingsView
+  }
+}
+
+export async function setAgentStylePrompt(key: string, prompt: string) {
+  return await put(`/api/v1/settings/agent/styles/${encodeURIComponent(key)}`, { prompt }) as unknown as {
+    success: boolean
+    data?: AgentSettingsView
+  }
+}
+
+export async function resetAgentStylePrompt(key: string) {
+  return await del(`/api/v1/settings/agent/styles/${encodeURIComponent(key)}`) as unknown as {
+    success: boolean
+    data?: AgentSettingsView
+  }
+}

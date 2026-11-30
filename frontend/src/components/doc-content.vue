@@ -22,6 +22,7 @@ import { openMermaidFullscreen } from '@/utils/mermaidViewer';
 import { diffGazeLines, type GazeDiffLine } from '@/utils/gazeLineDiff';
 import { useI18n } from 'vue-i18n';
 import DocumentPreview from '@/components/document-preview.vue';
+import SettingDrawer from '@/components/settings/SettingDrawer.vue';
 import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue';
 import { getKnowledgeContent } from '@/api/knowledge-base/versions';
 import { commitDocDraft, deleteDocDraft, getDocDraft, saveDocDraft } from '@/api/knowledge-base/drafts';
@@ -1999,33 +2000,26 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
         <div class="doc-drawer-resize-line" />
       </div>
     </teleport>
-    <t-drawer :visible="visible" :zIndex="2000" :size="`${mainDrawerWidth}px`" attach="body" :closeBtn="true"
-      :footer="false" :class="['doc-main-drawer', { 'doc-main-drawer--resizing': mainDrawerResizing }]"
+    <SettingDrawer :visible="visible" :title="getDisplayTitle()" :icon="headerIconName"
+      :width="`${mainDrawerWidth}px`" :min-width="480" :max-width="1600"
+      storage-key="setting-drawer:width:doc-content-reader" :resizable="false" hide-footer
+      :destroy-on-close="false"
+      :z-index="2000" :class="['doc-main-drawer', { 'doc-main-drawer--resizing': mainDrawerResizing }]"
       @close="handleClose">
-      <template #header>
-        <div class="doc-drawer-header">
-          <div class="doc-drawer-header-icon">
-            <t-icon :name="headerIconName" />
-          </div>
-          <div class="doc-drawer-header-text">
-            <div class="doc-drawer-header-title">{{ getDisplayTitle() }}</div>
-          </div>
-          <div class="header-actions">
-            <t-button v-if="canDownloadKB && (details.type === 'file' || details.type === 'manual')" class="header-action-btn" size="small"
-              variant="text" shape="square" theme="default" :title="$t('common.download') || 'Download'"
-              @click="downloadFile()">
-              <template #icon>
-                <t-icon name="download" size="16px" />
-              </template>
-            </t-button>
-            <t-button v-if="details.id && hasTimelineSpans" class="header-action-btn trace-entry-btn" size="small"
-              variant="text" shape="square" :theme="traceEntryTheme" :title="traceEntryTitle" @click="openTimeline">
-              <template #icon>
-                <t-icon name="chart-line" size="16px" />
-              </template>
-            </t-button>
-          </div>
-        </div>
+      <template #header-actions>
+        <t-button v-if="canDownloadKB && (details.type === 'file' || details.type === 'manual')" class="header-action-btn" size="small"
+          variant="text" shape="square" theme="default" :title="$t('common.download') || 'Download'"
+          @click="downloadFile()">
+          <template #icon>
+            <t-icon name="download" size="16px" />
+          </template>
+        </t-button>
+        <t-button v-if="details.id && hasTimelineSpans" class="header-action-btn trace-entry-btn" size="small"
+          variant="text" shape="square" :theme="traceEntryTheme" :title="traceEntryTitle" @click="openTimeline">
+          <template #icon>
+            <t-icon name="chart-line" size="16px" />
+          </template>
+        </t-button>
       </template>
 
       <!-- Hidden mount: keeps the timeline fetching data so the header
@@ -2560,7 +2554,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
       </div>
 
 
-    </t-drawer>
+    </SettingDrawer>
   </div>
 </template>
 <style scoped lang="less">
@@ -3813,6 +3807,13 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
 
   .t-drawer__body {
     padding: 16px 18px;
+  }
+
+  .setting-drawer__body {
+    height: 100%;
+    gap: 0;
+    min-height: 0;
+    animation: none;
   }
 }
 

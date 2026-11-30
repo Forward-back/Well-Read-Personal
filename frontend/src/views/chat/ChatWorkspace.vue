@@ -73,6 +73,14 @@ onUnmounted(() => {
   background: transparent;
 }
 
+/* 会话栏随中央窗口加宽后保持 296px，不再向左越出窗口。 */
+@media (min-width: 1100px) {
+  .chat-workspace__rail {
+    flex-basis: 296px;
+    width: 296px;
+  }
+}
+
 .chat-workspace__main {
   position: relative;
   flex: 1;
@@ -101,7 +109,7 @@ onUnmounted(() => {
   padding-left: 0;
 }
 
-:global(.app-shell:not(.app-shell--fullscreen) .chat-workspace__main .chat:not(.has-references-panel):not(.has-sandbox-panel)) {
+:global(.app-shell:not(.app-shell--fullscreen) .chat-workspace__main .chat:not(.has-sandbox-panel)) {
   padding-left: 32px;
   padding-right: 32px;
 }

@@ -3170,6 +3170,15 @@ definitions:
         description: Whether the tool executed successfully
         type: boolean
     type: object
+  gaze_internal_types.UpdateUsernameRequest:
+    properties:
+      username:
+        maxLength: 50
+        minLength: 2
+        type: string
+    required:
+    - username
+    type: object
   gaze_internal_types.UsedMemory:
     properties:
       content:
@@ -5024,6 +5033,35 @@ paths:
       summary: 读取上传的背景文件
       tags:
       - 背景
+  /auth/me/username:
+    put:
+      consumes:
+      - application/json
+      description: 修改当前 owner 的展示用户名（2–50 字，唯一）。登录仍使用邮箱，用户名只影响界面与智能体默认称呼。
+      parameters:
+      - description: 用户名修改请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/gaze_internal_types.UpdateUsernameRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 修改成功
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 用户名不合法或已被占用
+          schema:
+            $ref: '#/definitions/gaze_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: 修改用户名
+      tags:
+      - 认证
   /auth/refresh:
     post:
       consumes:

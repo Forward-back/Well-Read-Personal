@@ -539,7 +539,7 @@ onBeforeUnmount(() => {
   height: 100%;
   min-height: 0;
   position: relative;
-  background: #fbfaf8;
+  background: transparent;
   color: #191918;
   font-family: "DM Sans", var(--app-font-family);
   overflow: hidden;
@@ -1650,7 +1650,7 @@ onBeforeUnmount(() => {
 /* Dark theme keeps the landing readable while preserving the light-paper
    structure of the page. */
 :global(html[theme-mode="dark"] .landing) {
-  background: #131413;
+  background: transparent;
   color: #f1f0ea;
 }
 

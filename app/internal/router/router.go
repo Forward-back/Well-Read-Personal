@@ -40,6 +40,7 @@ type RouterParams struct {
 	KBHandler                    *handler.KnowledgeBaseHandler
 	KnowledgeHandler             *handler.KnowledgeHandler
 	SettingsHandler              *handler.SettingsHandler
+	AgentSettingsHandler         *handler.AgentSettingsHandler
 	TenantService                interfaces.TenantService
 	TenantAPIKeyService          interfaces.TenantAPIKeyService
 	AgentRuntimeHandler          *handler.AgentRuntimeHandler
@@ -163,7 +164,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		v1.Use(apiKeyGuards.apiKeyAuthorizer.Middleware())
 
 		RegisterAuthRoutes(v1, params.AuthHandler, params.BackgroundHandler, apiKeyGuards)
-		RegisterSettingsRoutes(v1, params.SettingsHandler)
+		RegisterSettingsRoutes(v1, params.SettingsHandler, params.AgentSettingsHandler)
 		RegisterKnowledgeBaseRoutes(v1, params.KBHandler, apiKeyGuards)
 		RegisterKnowledgeTagRoutes(v1, params.TagHandler, apiKeyGuards)
 		RegisterKnowledgeRoutes(v1, params.KnowledgeHandler, apiKeyGuards)

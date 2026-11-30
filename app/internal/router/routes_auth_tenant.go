@@ -28,6 +28,7 @@ func RegisterAuthRoutes(
 	// declaration, so the API-key gate denies MCP keys while JWT sessions
 	// pass through.
 	r.PUT("/auth/me/avatar", handler.UpdateAvatar)
+	r.PUT("/auth/me/username", handler.UpdateUsername)
 	if backgroundHandler != nil {
 		r.GET("/auth/me/backgrounds", backgroundHandler.ListBackgrounds)
 		r.POST("/auth/me/backgrounds", backgroundHandler.UploadBackground)

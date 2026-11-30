@@ -2,11 +2,10 @@
     <div class="chat" :class="{
         'is-embedded': embeddedMode,
         'is-sidebar-collapsed': uiStore.sidebarCollapsed,
-        'has-references-panel': referencesDrawerVisible,
     }">
         <PageTopbar v-if="!embeddedMode" class="chat-page__topbar">
             <template #lead>
-                <ChatHeader :session="currentSession" :has-references-panel="referencesDrawerVisible" />
+                <ChatHeader :session="currentSession" />
             </template>
         </PageTopbar>
         <div class="chat_thread">
@@ -160,7 +159,6 @@ import { provideChatAttachmentPreviewDrawer } from '@/composables/useChatAttachm
 import { useSessionActivityStore } from '@/stores/sessionActivity';
 const referencesDrawer = provideChatReferencesDrawer();
 provideChatAttachmentPreviewDrawer();
-const { visible: referencesDrawerVisible } = referencesDrawer;
 
 const props = defineProps({
     session_id: { type: String, default: '' },
@@ -1451,41 +1449,11 @@ onBeforeRouteUpdate((to, from, next) => {
         }
     }
 
-    &.has-references-panel:not(.is-embedded) {
-        @media (min-width: 960px) {
-            --chat-right-inset: 420px;
-            padding-right: 420px;
-            box-sizing: border-box;
-
-            .chat_scroll_box {
-                padding-top: 0;
-            }
-
-            .sandbox-header-toggle {
-                right: 432px;
-            }
-        }
-    }
-
-    // 沙箱可视化右侧面板：宽度可拖拽调整（--sandbox-panel-width 由
-    // composable 持久化），聊天区 padding 跟随面板宽度让位。
     &.has-sandbox-panel:not(.is-embedded) {
         @media (min-width: 960px) {
             --chat-right-inset: var(--sandbox-panel-width, 420px);
             padding-right: var(--sandbox-panel-width, 420px);
             box-sizing: border-box;
-        }
-    }
-
-    &.has-sandbox-panel.has-references-panel:not(.is-embedded) {
-        @media (min-width: 1400px) {
-            --chat-right-inset: calc(420px + var(--sandbox-panel-width, 420px));
-            padding-right: calc(420px + var(--sandbox-panel-width, 420px));
-        }
-
-        @media (max-width: 1399.98px) and (min-width: 960px) {
-            --chat-right-inset: var(--sandbox-panel-width, 420px);
-            padding-right: var(--sandbox-panel-width, 420px);
         }
     }
 
@@ -1667,7 +1635,7 @@ onBeforeRouteUpdate((to, from, next) => {
     display: flex;
     flex-direction: column;
     gap: 20px;
-    max-width: 960px;
+    max-width: 1120px;
     padding: 16px 0;
     animation: contentFadeIn 0.3s ease-out;
 }
@@ -1689,7 +1657,7 @@ onBeforeRouteUpdate((to, from, next) => {
     flex-shrink: 0;
     margin: 0 auto;
     width: 100%;
-    max-width: 960px;
+    max-width: 1120px;
     box-sizing: border-box;
     position: relative;
 
@@ -1708,7 +1676,7 @@ onBeforeRouteUpdate((to, from, next) => {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    max-width: 960px;
+    max-width: 1120px;
     flex: 1;
     margin: 0 auto;
     width: 100%;

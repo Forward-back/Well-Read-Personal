@@ -75,15 +75,15 @@ test('Gaze tool results use the right-side references drawer', () => {
 })
 
 test('citation highlighting waits for drawer entry and only scrolls its own body', () => {
-  assert.match(referenceDrawer, /@after-enter="handlePanelAfterEnter"/)
+  assert.match(referenceDrawer, /enterTimer = window\.setTimeout\([\s\S]*?handlePanelAfterEnter\(\)/)
   assert.match(referenceDrawer, /if \(!panelEntered\.value\) return/)
   assert.match(referenceDrawer, /container\.scrollTo\(\{ top: Math\.max\(0, nextTop\), behavior: 'smooth' \}\)/)
   assert.doesNotMatch(referenceDrawer, /el\.scrollIntoView\(/)
 })
 
-test('references drawer smoothly shifts the chat area while opening', () => {
-  assert.match(referenceDrawer, /\.chat-references-panel \{[\s\S]*?position: fixed;/)
-  assert.match(chatView, /'has-references-panel': referencesDrawerVisible/)
-  assert.match(chatView, /transition: padding-right 0\.3s cubic-bezier\(0\.22, 0\.61, 0\.36, 1\)/)
-  assert.match(chatView, /&\.has-references-panel:not\(\.is-embedded\)[\s\S]*?padding-right:\s*420px/)
+test('references drawer uses the shared SettingDrawer overlay without shifting chat', () => {
+  assert.match(referenceDrawer, /<SettingDrawer[\s\S]*?storage-key="setting-drawer:width:chat-references"/)
+  assert.match(referenceDrawer, /:hide-footer="!docItems\.length"/)
+  assert.doesNotMatch(chatView, /has-references-panel/)
+  assert.match(chatView, /&\.has-sandbox-panel:not\(\.is-embedded\)[\s\S]*?padding-right:\s*var\(--sandbox-panel-width/)
 })

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -33,6 +34,10 @@ var (
 	// ErrUserUsernameExists is returned by Register when the target entity's
 	// username already exists.
 	ErrUserUsernameExists = errors.New("user with this username already exists")
+
+	// ErrInvalidUsername is returned when a display-name update falls outside
+	// the 2-50 character contract.
+	ErrInvalidUsername = errors.New("username must be 2-50 characters")
 
 	// ErrPasswordPolicy is returned when a newly chosen password does not
 	// meet the product's public 8-32 character, letter-and-number contract.
@@ -256,6 +261,33 @@ func (s *userService) GetUserByTenantID(ctx context.Context, tenantID uint64) (*
 
 // UpdateUser updates user information
 func (s *userService) UpdateUser(ctx context.Context, user *types.User) error {
+	user.UpdatedAt = time.Now()
+	return s.userRepo.UpdateUser(ctx, user)
+}
+
+// UpdateUsername changes the owner's display name. Login uses email, so this
+// only affects responses and UI labels. Uniqueness is enforced by the users
+// table index; the pre-check gives the API a readable error.
+func (s *userService) UpdateUsername(ctx context.Context, userID, username string) error {
+	username = strings.TrimSpace(username)
+	if runes := utf8.RuneCountInString(username); runes < 2 || runes > 50 {
+		return ErrInvalidUsername
+	}
+	existing, err := s.userRepo.GetUserByUsername(ctx, username)
+	if err == nil && existing != nil {
+		if existing.ID != userID {
+			return ErrUserUsernameExists
+		}
+		return nil
+	}
+	if err != nil && !errors.Is(err, apprepo.ErrUserNotFound) {
+		return err
+	}
+	user, err := s.userRepo.GetUserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	user.Username = username
 	user.UpdatedAt = time.Now()
 	return s.userRepo.UpdateUser(ctx, user)
 }

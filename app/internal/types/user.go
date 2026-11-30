@@ -144,6 +144,12 @@ type AuthToken struct {
 	User *User `json:"user,omitempty" gorm:"foreignKey:UserID"`
 }
 
+// UpdateUsernameRequest is the payload for changing the owner's display name.
+// Email-based login is unaffected.
+type UpdateUsernameRequest struct {
+	Username string `json:"username" binding:"required,min=2,max=50"`
+}
+
 // LoginRequest represents a login request
 type LoginRequest struct {
 	Email    string `json:"email"    binding:"required,email"`

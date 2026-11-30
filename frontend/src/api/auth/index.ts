@@ -239,6 +239,23 @@ export async function updateMyAvatar(
 }
 
 /**
+ * 更新当前用户展示名。登录仍使用邮箱；用户名 2–50 字且唯一。
+ */
+export async function updateMyUsername(
+  username: string,
+): Promise<{ success: boolean; data?: { username: string }; message?: string }> {
+  try {
+    const response = await put('/api/v1/auth/me/username', { username })
+    return response as unknown as { success: boolean; data?: { username: string }; message?: string }
+  } catch (error: any) {
+    return {
+      success: false,
+      message: error.message || t('error.auth.updateUsernameFailed'),
+    }
+  }
+}
+
+/**
  * 获取当前空间信息
  */
 export async function getCurrentTenant(): Promise<{ success: boolean; data?: TenantInfo; message?: string }> {

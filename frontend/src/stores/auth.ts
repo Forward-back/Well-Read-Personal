@@ -54,6 +54,11 @@ export const useAuthStore = defineStore('auth', () => {
     setUser({ ...user.value, avatar })
   }
 
+  const setUsername = (username: string) => {
+    if (!user.value) return
+    setUser({ ...user.value, username })
+  }
+
   const setTenant = (tenantData: TenantInfo | null) => {
     tenant.value = tenantData
     if (tenantData) {
@@ -208,6 +213,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     setUser,
     setAvatar,
+    setUsername,
     setTenant,
     setToken,
     setRefreshToken,

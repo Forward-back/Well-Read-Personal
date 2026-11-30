@@ -469,8 +469,9 @@
 
   <!-- Gaze Page Detail Drawer -->
   <!-- Mount on demand: a hidden TDesign drawer steals focus when each response mounts. -->
-  <t-drawer v-if="gazeDrawerVisible" v-model:visible="gazeDrawerVisible" :header="gazeDrawerPage?.title || ''" size="480px" :footer="false"
-    placement="right" attach="body" :show-overlay="true" :close-btn="true" :close-on-overlay-click="true"
+  <SettingDrawer v-if="gazeDrawerVisible" v-model:visible="gazeDrawerVisible" :title="gazeDrawerPage?.title || ''"
+    icon="file" width="480px" :min-width="480" :max-width="900"
+    storage-key="setting-drawer:width:agent-gaze-page" hide-footer :close-on-overlay-click="true"
     class="gaze-graph-drawer">
     <template v-if="gazeDrawerPage">
       <div class="gaze-reader-meta"
@@ -498,7 +499,7 @@
       <div ref="gazeDrawerBodyRef" class="gaze-reader-body" v-html="gazeDrawerContent" @click="handleGazeDrawerClick">
       </div>
     </template>
-  </t-drawer>
+  </SettingDrawer>
 </template>
 
 <script setup lang="ts">
@@ -511,6 +512,7 @@ import ToolResultRenderer from './ToolResultRenderer.vue';
 import ChatRequestInfoButton from '@/components/ChatRequestInfoButton.vue';
 import ChatCitationFloat from '@/components/ChatCitationFloat.vue';
 import picturePreview from '@/components/picture-preview.vue';
+import SettingDrawer from '@/components/settings/SettingDrawer.vue';
 import { isCollectingSkillArtifacts } from '@/utils/skillArtifacts';
 import { useArtifactArriveMotion } from '@/composables/useArtifactArriveMotion';
 import { persistedAssistantId } from '@/utils/steerStreamFork';
