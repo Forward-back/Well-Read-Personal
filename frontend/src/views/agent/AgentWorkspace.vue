@@ -373,18 +373,28 @@
         </div>
 
         <div class="agent-composer">
-          <textarea
-            v-model="draft"
-            :placeholder="$t('agentWorkspace.composerPlaceholder')"
-            :disabled="!activeSession"
-            @keydown.enter.exact.prevent="send"
-          />
+          <div class="agent-composer__input">
+            <SkillCommandMenu
+              v-if="skillMenuOpen"
+              class="agent-skill-menu"
+              :current-id="activeSession?.skill_id || ''"
+              @select="chooseSkillMenu"
+              @dismiss="closeSkillMenu(true)"
+            />
+            <textarea
+              ref="composerInputRef"
+              v-model="draft"
+              :placeholder="$t('agentWorkspace.composerPlaceholder')"
+              :disabled="!activeSession"
+              @focus="closeSkillMenu()"
+              @keydown="onComposerKeydown"
+            />
+          </div>
           <div class="agent-composer__foot">
             <span class="agent-composer__spacer" />
             <div class="agent-foot-skill">
               <SkillSelector
                 :model-value="activeSession?.skill_id || ''"
-                scope="agent"
                 @update:model-value="changeSessionSkill"
               />
             </div>
@@ -637,6 +647,7 @@ import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue'
 import TraceSourceIcon from '@/views/chat/components/TraceSourceIcon.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
 import SkillSelector from '@/components/SkillSelector.vue'
+import SkillCommandMenu from '@/components/SkillCommandMenu.vue'
 import { loadPreference, savePreference } from '@/composables/preferenceStorage'
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
 import {
@@ -714,6 +725,9 @@ const agentName = computed(() => agentIdentity.agentName)
 const chatCollapsed = ref(false)
 const editorCollapsed = ref(true)
 const draft = ref('')
+
+const composerInputRef = ref<HTMLTextAreaElement | null>(null)
+const skillMenuOpen = ref(false)
 
 const workbenchRef = ref<HTMLElement | null>(null)
 const treeRef = ref<HTMLElement | null>(null)
@@ -1561,6 +1575,51 @@ async function changeSessionSkill(value: string) {
     MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.createFailed'))
   }
 }
+
+// ---- slash skill menu -----------------------------------------------------
+function onComposerKeydown(event: KeyboardEvent) {
+  if (event.isComposing) return
+  if (event.key === '/' && !draft.value) {
+    if (activeSession.value) {
+      event.preventDefault()
+      openSkillMenu()
+    }
+    return
+  }
+  if (event.key === 'Escape' && skillMenuOpen.value) {
+    event.preventDefault()
+    closeSkillMenu(true)
+    return
+  }
+  if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault()
+    void send()
+  }
+}
+
+function openSkillMenu() {
+  if (!activeSession.value) return
+  skillMenuOpen.value = true
+}
+
+function closeSkillMenu(refocusInput = false) {
+  if (!skillMenuOpen.value) return
+  skillMenuOpen.value = false
+  if (refocusInput) void nextTick(() => composerInputRef.value?.focus())
+}
+
+async function chooseSkillMenu(skillId: string) {
+  closeSkillMenu(true)
+  if (!activeSession.value) return
+  await changeSessionSkill(skillId)
+}
+
+// 中文输入法会把 "/" 作为合成文本提交，keydown 被 isComposing 跳过后由这里兜底
+watch(draft, (value) => {
+  if (value !== '/' || skillMenuOpen.value || !activeSession.value) return
+  draft.value = ''
+  openSkillMenu()
+})
 
 // ---- versions -------------------------------------------------------------
 async function openVersionsDialog() {
@@ -3163,9 +3222,32 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-composer {
   flex: none;
-  padding: 10px 12px 12px;
+  padding: 10px 10% 12px;
   border-top: 1px solid var(--ag-border);
   background: var(--ag-raised);
+}
+
+.agent-composer__input {
+  position: relative;
+}
+
+.agent-skill-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  --skill-command-bg: var(--ag-raised);
+  --skill-command-ink: var(--ag-ink);
+  --skill-command-body: var(--ag-body);
+  --skill-command-muted: var(--ag-muted);
+  --skill-command-border: var(--ag-border);
+  --skill-command-accent: var(--ag-accent-emphasis);
+  --skill-command-focus: var(--ag-focus);
+  --skill-command-selection: var(--ag-selection);
+  --skill-command-input-bg: var(--ag-paper);
+  --skill-command-shadow: 0 14px 34px rgb(0 0 0 / 22%);
+  --skill-command-radius: 3px;
 }
 
 .agent-composer textarea {

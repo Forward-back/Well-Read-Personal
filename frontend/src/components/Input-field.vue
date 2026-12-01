@@ -8,13 +8,11 @@ import { useSettingsStore } from '@/stores/settings';
 import { useUIStore } from '@/stores/ui';
 import { useMenuStore } from '@/stores/menu';
 import { listKnowledgeBases, searchKnowledge, batchQueryKnowledge, listKnowledgeTags } from '@/api/knowledge-base';
-import { listSelectableSkills, type SelectableSkill } from '@/api/skill';
 import { stopSession } from '@/api/chat';
 import type { SteerQueueItem } from '@/api/chat/steer';
 import { chatSubmitShortcut } from '@/utils/chatSubmitShortcut';
 import KnowledgeBaseSelector from './KnowledgeBaseSelector.vue';
 import MentionSelector from './MentionSelector.vue';
-import SkillSelector from './SkillSelector.vue';
 import { getCaretCoordinates } from '@/utils/caret';
 import { getRootZoom, rectToCssPx, cssViewportSize } from '@/utils/zoom';
 import { type ModelConfig } from '@/api/model';
@@ -78,26 +76,6 @@ const isTenantDirectWebSearchConfigured = computed(() => {
   }
   return cfg.api_key_configured === true;
 });
-
-const selectableSkills = ref<SelectableSkill[]>([]);
-const selectedSkillId = computed({
-  get: () => settingsStore.settings.selectedSkillId || '',
-  set: (value: string) => {
-    settingsStore.settings.selectedSkillId = value;
-  },
-});
-const loadSelectableSkills = async () => {
-  try {
-    const response = await listSelectableSkills();
-    selectableSkills.value = Array.isArray(response.data) ? response.data : [];
-    const current = settingsStore.settings.selectedSkillId;
-    if (current && !selectableSkills.value.some((skill) => skill.id === current)) {
-      settingsStore.settings.selectedSkillId = '';
-    }
-  } catch {
-    selectableSkills.value = [];
-  }
-};
 
 let query = ref("");
 const showKbSelector = ref(false);
@@ -1724,7 +1702,6 @@ onMounted(() => {
     loadWebSearchConfig(),
     loadChatModels(),
     loadAgents(),
-    loadSelectableSkills(),
   ]);
   window.addEventListener(CHAT_FILE_DROP_EVENT, handleChatFileDrop as EventListener);
 
@@ -2690,9 +2667,6 @@ defineExpose({
               <span v-if="allSelectedItems.length > 0" class="kb-count">{{ allSelectedItems.length }}</span>
             </div>
           </t-tooltip>
-
-          <!-- 技能选择：仅普通知识问答注入；选择本身不改变技能内容 -->
-          <SkillSelector v-if="!settingsStore.settings.isAgentEnabled" v-model="selectedSkillId" />
 
           <!-- 模型显示 -->
           <t-tooltip :content="isModelLockedByAgent ? $t('input.modelLockedByAgent') : ''"

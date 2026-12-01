@@ -17,7 +17,6 @@ interface Settings {
   selectedFileKbMap: Record<string, string>; // 文件ID -> 知识库ID，用于刷新后带 kb_id 拉取共享知识库文件
   selectedTags: Array<{ id: string; name: string; kbId: string; kbName?: string }>;
   selectedSkills: string[];
-  selectedSkillId: string; // 本轮问答注入的租户技能；空 = 不使用
   selectedTools?: string[];
   modelConfig: ModelConfig;  // 模型配置
   ollamaConfig: OllamaConfig;  // Ollama配置
@@ -88,7 +87,6 @@ const defaultSettings: Settings = {
   selectedFileKbMap: {},  // 文件ID -> 知识库ID
   selectedTags: [],
   selectedSkills: [],
-  selectedSkillId: "",
   modelConfig: {
     chatModels: [],
     embeddingModels: [],

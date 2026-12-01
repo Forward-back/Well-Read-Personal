@@ -2,9 +2,9 @@
   <t-popup
     v-model:visible="open"
     trigger="click"
-    placement="top-left"
+    placement="top"
     :show-arrow="false"
-    :overlay-class-name="scope === 'agent' ? 'agent-skill-popover' : 'skp-picker-popover'"
+    overlay-class-name="agent-skill-popover"
   >
     <button type="button" class="skp-picker-trigger" :class="{ 'is-empty': !selected }">
       <t-icon name="book" />
@@ -23,14 +23,6 @@
         </div>
 
         <div class="skp-picker-options">
-          <div v-if="scope !== 'agent'" class="skp-picker-opt is-disabled" :title="$t('skillCatalog.autoDesc')">
-            <div class="skp-picker-r1">
-              <span class="skp-picker-name">{{ $t('skillCatalog.autoMatch') }}</span>
-              <span class="skp-picker-auto">{{ $t('skillCatalog.autoDefault') }}</span>
-            </div>
-            <div class="skp-picker-desc">{{ $t('skillCatalog.autoDesc') }}</div>
-          </div>
-
           <button
             type="button"
             class="skp-picker-opt"
@@ -61,7 +53,7 @@
             </div>
             <div class="skp-picker-desc">{{ skill.description || '—' }}</div>
             <div class="skp-picker-scene">
-              <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeAll') }) }}</span>
+              <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeAgent') }) }}</span>
             </div>
             <div v-if="expandedId === skill.id" class="skp-picker-extra">
               <button
@@ -107,7 +99,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { listSelectableSkills, listSkillCatalog, type SelectableSkill, type SkillCatalogItem } from '@/api/skill'
 
-const props = defineProps<{ modelValue: string; scope?: 'qa' | 'agent' }>()
+const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 
 const open = ref(false)
@@ -344,14 +336,6 @@ onMounted(async () => {
     cursor: default;
   }
 }
-.skp-picker-auto {
-  padding: 1px 8px;
-  border: 1px solid color-mix(in srgb, var(--skp-picker-accent) 30%, var(--td-bg-color-container));
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--skp-picker-accent) 10%, var(--td-bg-color-container));
-  color: var(--skp-picker-accent);
-  font-size: 12px;
-}
 .skp-picker-tag {
   display: inline-flex;
   align-items: center;
@@ -379,7 +363,6 @@ onMounted(async () => {
 </style>
 
 <style lang="less">
-.skp-picker-popover .t-popup__content,
 .agent-skill-popover .t-popup__content {
   padding: 0;
   background: transparent;

@@ -18,7 +18,6 @@ type ReconcilableSettings = {
   selectedTags?: unknown;
   selectedSkills?: unknown;
   selectedTools?: unknown;
-  selectedSkillId?: string;
   selectedFileKbMap?: unknown;
   enableMemory?: unknown;
   isAgentEnabled: boolean;
@@ -28,7 +27,6 @@ type ReconcilableSettings = {
 function reconcileLoadedSettings<T extends ReconcilableSettings>(loaded: T): T {
   loaded.selectedTags ||= [];
   loaded.selectedSkills ||= (loaded.selectedTools as string[] | undefined) || [];
-  loaded.selectedSkillId ||= "";
   loaded.selectedFileKbMap ||= {};
   const removedLegacyMemorySetting = Object.prototype.hasOwnProperty.call(loaded, "enableMemory");
   if (removedLegacyMemorySetting) {

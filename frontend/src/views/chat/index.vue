@@ -1117,7 +1117,6 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         summary_model_id: modelId,
         mcp_service_ids: requestMcpServiceIds,
         skill_names: requestSkillNames,
-        skill_id: agentEnabled ? undefined : (useSettingsStoreInstance.settings.selectedSkillId || undefined),
         tag_ids: tagIds,
         mentioned_items: mentionedItems,
         images: imageAttachments.length > 0 ? imageAttachments : undefined,
