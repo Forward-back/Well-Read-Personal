@@ -134,7 +134,7 @@
                 @contextmenu.prevent="openSessionMenu($event, session)"
               >
                 <button type="button" class="agent-session-item__main" @click="selectSession(session)">
-                  <span class="agent-session-item__title">{{ session.title }}</span>
+                  <span class="agent-session-item__title">{{ session.title || $t('agentWorkspace.untitledSession') }}</span>
                 </button>
                 <PinIcon v-if="session.is_pinned" class="agent-session-item__pin" />
               </div>
@@ -251,7 +251,7 @@
         <div ref="chatBodyRef" class="agent-chat__body">
           <div v-if="!activeSession" class="agent-chat__empty">{{ $t('agentWorkspace.chatEmpty', { name: agentName }) }}</div>
           <div v-else class="agent-timeline">
-            <template v-for="message in historyMessages" :key="message.id">
+            <template v-for="message in visibleHistoryMessages" :key="message.id">
               <section v-if="message.role === 'user'" class="agent-turn is-user">
                 <span class="agent-node is-user" aria-hidden="true" />
                 <div class="agent-turn__content">
@@ -423,6 +423,14 @@
                 @update:selected-model-id="changeSessionModel"
               />
             </div>
+            <button
+              v-if="streaming && liveAssistantMessageId"
+              type="button"
+              class="agent-send is-stop"
+              @click="stopTurn"
+            >
+              {{ $t('agentWorkspace.stop') }}
+            </button>
             <button type="button" class="agent-send" :disabled="!canSend" @click="send">
               {{ streaming ? $t('agentWorkspace.streaming') : $t('agentWorkspace.send') }}
             </button>
@@ -679,12 +687,14 @@ import {
   getAgentPending,
   confirmAgentPending,
   rejectAgentPending,
+  resumeAgentWorkspaceStream,
   type AgentPendingView,
   type AgentWorkspace,
   type AgentWorkspaceMessage,
   type AgentWorkspaceSession,
   type AgentWorkspaceStreamEvent,
 } from '@/api/agent-workspace'
+import { stopSession } from '@/api/chat'
 import { listModels, type ModelConfig } from '@/api/model'
 import { listKnowledgeBases, listKnowledgeFiles, listKnowledgeFolders, type KnowledgeFolderNode, type KnowledgeFolderTree } from '@/api/knowledge-base'
 import {
@@ -741,6 +751,7 @@ const agentName = computed(() => agentIdentity.agentName)
 const chatCollapsed = ref(false)
 const editorCollapsed = ref(true)
 const draft = ref('')
+const liveAssistantMessageId = ref('')
 
 const composerInputRef = ref<HTMLTextAreaElement | null>(null)
 const skillMenuOpen = ref(false)
@@ -861,6 +872,12 @@ const liveThinking = computed(() => {
 const liveToolEvents = computed<WorkspaceToolEvent[]>(() =>
   (liveTurn.value?.events || []).filter((event): event is WorkspaceToolEvent => event.type === 'tool_call'),
 )
+const visibleHistoryMessages = computed(() =>
+  liveTurn.value && liveAssistantMessageId.value
+    ? historyMessages.value.filter((message) => message.id !== liveAssistantMessageId.value)
+    : historyMessages.value,
+)
+
 const liveAnswerHtml = computed(() => renderDocumentPreviewMarkdown(liveTurn.value?.content || ''))
 function toolOutputPreview(toolName: string, output: unknown): string {
   const text = String(output || '')
@@ -1294,6 +1311,7 @@ async function loadMessages() {
     messageEvents.value = map
     await nextTick()
     scrollChatToBottom()
+    maybeResumeTurn()
   } catch (error: unknown) {
     MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.sessionLoadFailed'))
   }
@@ -1915,26 +1933,91 @@ async function send() {
       created_at: new Date().toISOString(),
     },
   ]
+  liveAssistantMessageId.value = ''
   const state = reactive(createWorkspaceTurn()) as WorkspaceTurnState
   liveTurn.value = state
   streaming.value = true
   await nextTick()
   scrollChatToBottom()
   streamHandle = streamAgentWorkspaceMessage(session.id, query, {
-    onEvent(event: AgentWorkspaceStreamEvent) {
-      const effect = applyWorkspaceStreamEvent(state, event)
-      if (effect.documentChange) {
-        documentChangedInTurn = true
-        if (effect.documentChange.data.document_id === currentDocId.value) {
-          void loadDocContent()
-        } else if (effect.documentChange.toolName === 'create_document') {
-          void loadDocuments()
-        }
-      }
-      scrollChatToBottom()
-    },
+    onEvent: (event) => applyTurnEvent(state, event),
     onError(error: Error) {
       MessagePlugin.error(error.message || t('agentWorkspace.sendFailed'))
+      finishTurn()
+    },
+    onClose() {
+      finishTurn()
+    },
+  })
+}
+
+/** Shared by the live POST stream and the resume continue-stream. */
+function applyTurnEvent(state: WorkspaceTurnState, event: AgentWorkspaceStreamEvent) {
+  const type = String(event.type || '')
+  if (type === 'agent_query') {
+    const payload = (event.data || {}) as Record<string, unknown>
+    const messageID = String(payload.assistant_message_id || event.assistant_message_id || '')
+    if (messageID) liveAssistantMessageId.value = messageID
+    return
+  }
+  if (type === 'session_title') {
+    const payload = (event.data || {}) as Record<string, unknown>
+    applySessionTitle(String(payload.session_id || event.session_id || ''), String(payload.title || event.content || ''))
+    return
+  }
+  if (type === 'stop') {
+    // Give the backend goroutine a moment to persist the partial answer.
+    MessagePlugin.info(t('agentWorkspace.turnStopped'))
+    window.setTimeout(() => finishTurn(), 600)
+    return
+  }
+  const effect = applyWorkspaceStreamEvent(state, event)
+  if (effect.documentChange) {
+    documentChangedInTurn = true
+    if (effect.documentChange.data.document_id === currentDocId.value) {
+      void loadDocContent()
+    } else if (effect.documentChange.toolName === 'create_document') {
+      void loadDocuments()
+    }
+  }
+  scrollChatToBottom()
+}
+
+async function stopTurn() {
+  const session = activeSession.value
+  if (!session || !liveAssistantMessageId.value) return
+  try {
+    await stopSession(session.id, liveAssistantMessageId.value)
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : String(error))
+  }
+}
+
+function applySessionTitle(sessionID: string, title: string) {
+  if (!sessionID || !title) return
+  for (const list of Object.values(workspaceSessions.value)) {
+    const target = list.find((item) => item.id === sessionID)
+    if (target) target.title = title
+  }
+  if (activeSession.value?.id === sessionID) {
+    activeSession.value = { ...activeSession.value, title }
+  }
+}
+
+/** Re-attach to a turn that survived a reload (assistant message incomplete). */
+function maybeResumeTurn() {
+  if (streaming.value || !activeSession.value) return
+  const lastAssistant = [...historyMessages.value].reverse().find((message) => message.role === 'assistant')
+  if (!lastAssistant || lastAssistant.is_completed !== false) return
+  liveAssistantMessageId.value = lastAssistant.id
+  documentChangedInTurn = false
+  const state = reactive(createWorkspaceTurn()) as WorkspaceTurnState
+  liveTurn.value = state
+  streaming.value = true
+  void nextTick(() => scrollChatToBottom())
+  streamHandle = resumeAgentWorkspaceStream(activeSession.value.id, lastAssistant.id, {
+    onEvent: (event) => applyTurnEvent(state, event),
+    onError() {
       finishTurn()
     },
     onClose() {
@@ -1949,6 +2032,7 @@ async function finishTurn() {
   finishing = true
   streaming.value = false
   streamHandle = null
+  liveAssistantMessageId.value = ''
   await loadMessages()
   liveTurn.value = null
   if (documentChangedInTurn) {
@@ -3472,6 +3556,17 @@ html[theme-mode="dark"] .agent-page {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.agent-send.is-stop {
+  margin-right: 6px;
+  border-color: var(--ag-danger);
+  background: var(--ag-paper);
+  color: var(--ag-danger);
+}
+
+.agent-send.is-stop:hover {
+  background: var(--ag-danger-soft);
 }
 
 .agent-send:hover {

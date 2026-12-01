@@ -137,6 +137,13 @@ export function loadAgentWorkspaceMessages(id: string, params: { page?: number; 
 }
 
 /** Stream one workspace turn; returns an abort handle. */
+/** The backend emits StreamResponse frames (`response_type`); the turn
+ * reducer expects a normalized `type` field. */
+function toAgentStreamEvent(raw: Record<string, unknown>): AgentWorkspaceStreamEvent {
+  const type = typeof raw.type === 'string' && raw.type ? raw.type : String(raw.response_type || '')
+  return { ...(raw as AgentWorkspaceStreamEvent), type }
+}
+
 export function streamAgentWorkspaceMessage(
   id: string,
   query: string,
@@ -165,8 +172,8 @@ export function streamAgentWorkspaceMessage(
     onmessage: (message) => {
       if (!message.data) return
       try {
-        const event = JSON.parse(message.data) as AgentWorkspaceStreamEvent
-        if (event.type === 'complete') settled = true
+        const event = toAgentStreamEvent(JSON.parse(message.data) as Record<string, unknown>)
+        if (event.type === 'complete' || event.type === 'stop') settled = true
         handlers.onEvent(event)
       } catch (error) {
         fail(error instanceof Error ? error : new Error(String(error)))
@@ -181,6 +188,60 @@ export function streamAgentWorkspaceMessage(
       handlers.onClose?.()
     },
   }).catch((error) => {
+    fail(error instanceof Error ? error : new Error(String(error)))
+  })
+  return {
+    close: () => {
+      settled = true
+      controller.abort()
+    },
+  }
+}
+
+/** Re-attach to a turn that is still running after a reload/refresh. The
+ * backend replays every buffered stream event from offset 0. */
+export function resumeAgentWorkspaceStream(
+  id: string,
+  messageID: string,
+  handlers: AgentWorkspaceStreamHandlers,
+) {
+  const controller = new AbortController()
+  let settled = false
+  const fail = (error: Error) => {
+    if (settled) return
+    settled = true
+    handlers.onError(error)
+  }
+  fetchEventSource(
+    `/api/v1/sessions/continue-stream/${encodeURIComponent(id)}?message_id=${encodeURIComponent(messageID)}`,
+    {
+      method: 'GET',
+      headers: { Accept: 'text/event-stream', ...authHeaders() },
+      signal: controller.signal,
+      openWhenHidden: true,
+      onopen: async (response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      },
+      onmessage: (message) => {
+        if (!message.data) return
+        try {
+          const event = toAgentStreamEvent(JSON.parse(message.data) as Record<string, unknown>)
+          if (event.type === 'complete' || event.type === 'stop') settled = true
+          handlers.onEvent(event)
+        } catch (error) {
+          fail(error instanceof Error ? error : new Error(String(error)))
+        }
+      },
+      onerror: (error) => {
+        fail(error instanceof Error ? error : new Error(String(error)))
+        throw error
+      },
+      onclose: () => {
+        if (!settled) fail(new Error('连接已关闭'))
+        handlers.onClose?.()
+      },
+    },
+  ).catch((error) => {
     fail(error instanceof Error ? error : new Error(String(error)))
   })
   return {

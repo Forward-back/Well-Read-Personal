@@ -309,28 +309,58 @@ func (h *Handler) AgentWorkspaceChat(c *gin.Context) {
 	eventBus := event.NewEventBus()
 	asyncCtx, cancel := context.WithCancel(logger.CloneContext(ctx))
 	receivedAt := time.Now()
-	h.setupStreamHandler(asyncCtx, sessionID, assistantMessage.ID, requestID, session.TenantID, receivedAt, assistantMessage, eventBus)
+	streamHandler := h.setupStreamHandler(asyncCtx, sessionID, assistantMessage.ID, requestID, session.TenantID, receivedAt, assistantMessage, eventBus)
+	// Stop requests only cancel the turn here; persistence happens once the
+	// turn goroutine returns so a stopped/failed turn keeps its partial answer.
+	eventBus.On(event.EventStop, func(context.Context, event.Event) error {
+		cancel()
+		return nil
+	})
+	h.startStopWatcher(logger.CloneContext(context.WithoutCancel(ctx)), sessionID, assistantMessage.ID, eventBus)
 	h.writeAgentQueryEvent(asyncCtx, sessionID, userMessage.ID, userMessage.CreatedAt, assistantMessage)
 
 	go func() {
 		defer cancel()
 		if err := h.agentWorkspaceService.RunTurn(asyncCtx, session, assistantMessage.ID, query, eventBus); err != nil {
 			logger.Errorf(asyncCtx, "agent workspace turn failed: %v", err)
-			_ = eventBus.Emit(asyncCtx, event.Event{
-				Type:      event.EventError,
-				SessionID: sessionID,
-				Data: event.ErrorData{
-					Error:     err.Error(),
-					Stage:     "agent_workspace",
+			if asyncCtx.Err() == nil {
+				_ = eventBus.Emit(asyncCtx, event.Event{
+					Type:      event.EventError,
 					SessionID: sessionID,
-				},
-			})
+					Data: event.ErrorData{
+						Error:     err.Error(),
+						Stage:     "agent_workspace",
+						SessionID: sessionID,
+					},
+				})
+			}
 		}
+		// Persist from the turn goroutine (not the HTTP handler): a client may
+		// disconnect mid-stream while the turn keeps running, and the message
+		// must still be finalized with the full or partial answer.
+		if strings.TrimSpace(assistantMessage.Content) == "" {
+			if streamed := streamHandler.StreamedAnswer(); streamed != "" {
+				assistantMessage.Content = streamed
+			}
+		}
+		h.completeAssistantMessage(context.WithoutCancel(ctx), assistantMessage, "", "")
 	}()
 
+	// New/default-titled sessions get an async LLM title after the first turn,
+	// mirroring the QA chat surface. "新会话" is the legacy default title.
+	needsTitle := strings.TrimSpace(session.Title) == "" || session.Title == "新会话"
+	if needsTitle {
+		titleSession := session
+		if session.Title != "" {
+			clone := *session
+			clone.Title = ""
+			titleSession = &clone
+		}
+		h.sessionService.GenerateTitleAsync(asyncCtx, titleSession, query, session.SummaryModelID, eventBus)
+	}
+
 	setSSEHeaders(c)
-	h.handleAgentEventsForSSE(c.Request.Context(), c, sessionID, assistantMessage.ID, requestID, eventBus, false, nil)
-	h.completeAssistantMessage(context.WithoutCancel(ctx), assistantMessage, "", "")
+	h.handleAgentEventsForSSE(c.Request.Context(), c, sessionID, assistantMessage.ID, requestID, eventBus, needsTitle, nil)
 }
 
 // GetAgentPending returns one L2/L3 dry-run task with its preview.

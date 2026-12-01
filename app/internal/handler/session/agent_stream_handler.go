@@ -774,6 +774,15 @@ func (h *AgentStreamHandler) handleUserMessageInjected(_ context.Context, evt ev
 	return nil
 }
 
+// StreamedAnswer returns the answer content accumulated from streamed answer
+// chunks. Used when a turn is stopped or cancelled before the complete event
+// arrives, so the partial answer can still be persisted.
+func (h *AgentStreamHandler) StreamedAnswer() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.composeFinalAnswer()
+}
+
 // handleComplete handles agent complete events
 func (h *AgentStreamHandler) handleComplete(ctx context.Context, evt event.Event) error {
 	data, ok := evt.Data.(event.AgentCompleteData)

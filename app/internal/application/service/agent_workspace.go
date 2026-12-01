@@ -214,10 +214,9 @@ func (s *agentWorkspaceService) CreateSession(
 	if err != nil {
 		return nil, err
 	}
+	// Leave the title empty when the caller does not supply one so the first
+	// turn can auto-generate a title; the frontend renders a placeholder.
 	title := strings.TrimSpace(req.Title)
-	if title == "" {
-		title = "新会话"
-	}
 	state := &types.SessionLastRequestState{
 		ModelID:          modelID,
 		KnowledgeBaseIDs: workspace.KnowledgeBaseIDs,
