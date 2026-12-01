@@ -260,7 +260,12 @@ export interface AgentPendingView {
   risk_level: 'L2' | 'L3' | string
   status: string
   expires_at: string
-  dry_run?: { tool?: string; plan?: Record<string, unknown>; diff?: string }
+  dry_run?: {
+    tool?: string
+    plan?: Record<string, unknown>
+    diff?: string
+    diff_lines?: Array<{ type: string; text: string }>
+  }
   error?: string
   applied_version_ids?: string[]
 }

@@ -196,6 +196,19 @@
             </button>
           </t-tooltip>
         </div>
+        <div v-if="previewDiff" class="agent-diff-pane">
+          <div class="agent-diff-pane__head">
+            <strong>{{ $t('agentWorkspace.diffPreviewTitle') }}</strong>
+            <span class="agent-diff-pane__title">{{ previewDiff.title }}</span>
+            <span
+              class="agent-diff-pane__close"
+              role="button"
+              :aria-label="$t('common.close')"
+              @click="previewDiff = null"
+            >✕</span>
+          </div>
+          <LineDiffView :lines="previewDiff.lines" class="agent-diff-pane__body" :show-stats="true" />
+        </div>
         <div v-if="!currentDocId" class="agent-editor__empty">
           <p>{{ $t('agentWorkspace.selectDoc') }}</p>
         </div>
@@ -364,11 +377,18 @@
                   </header>
                   <p class="agent-pending__diff">{{ pending.diff }}</p>
                   <div class="agent-pending__meta">
-                    <p><code>pending_task_id</code> {{ pending.id }}</p>
                     <p>{{ pendingExpiresLabel(pending.expires_at) }}</p>
                   </div>
                   <p v-if="pending.error" class="agent-tool-error">{{ pending.error }}</p>
                   <div v-if="pending.status === 'pending'" class="agent-pending__actions">
+                    <button
+                      v-if="pending.diffLines?.length"
+                      type="button"
+                      class="agent-btn"
+                      @click="showPendingDiff(pending)"
+                    >
+                      {{ $t('agentWorkspace.viewDiff') }}
+                    </button>
                     <button
                       type="button"
                       class="agent-btn"
@@ -616,7 +636,7 @@
           </div>
           <div v-if="compareData" class="agent-version-diff">
             <p class="agent-hint">{{ $t('agentWorkspace.compareSummary', { from: compareData.from.version_label, to: compareData.to.version_label }) }}</p>
-            <pre>{{ (compareData.to_markdown || '').slice(0, 4000) }}</pre>
+            <LineDiffView :lines="compareDiffLines" max-height="360px" />
           </div>
         </div>
       </div>
@@ -669,6 +689,8 @@ import { useAgentIdentityStore } from '@/stores/agentIdentity'
 import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue'
 import TraceSourceIcon from '@/views/chat/components/TraceSourceIcon.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
+import LineDiffView, { type LineDiffRow } from '@/components/LineDiffView.vue'
+import { diffGazeLines } from '@/utils/gazeLineDiff'
 import SkillSelector from '@/components/SkillSelector.vue'
 import SkillCommandMenu from '@/components/SkillCommandMenu.vue'
 import { loadPreference, savePreference } from '@/composables/preferenceStorage'
@@ -752,6 +774,7 @@ const chatCollapsed = ref(false)
 const editorCollapsed = ref(true)
 const draft = ref('')
 const liveAssistantMessageId = ref('')
+const previewDiff = ref<{ pendingId: string; title: string; lines: LineDiffRow[] } | null>(null)
 
 const composerInputRef = ref<HTMLTextAreaElement | null>(null)
 const skillMenuOpen = ref(false)
@@ -1849,6 +1872,16 @@ function pendingExpiresLabel(expiresAt: string): string {
   return t('agentWorkspace.pendingExpiresIn', { time: label })
 }
 
+function showPendingDiff(pending: { id: string; tool_name: string; planTitle: string; diffLines: LineDiffRow[] | null }) {
+  if (!pending.diffLines?.length) return
+  editorCollapsed.value = false
+  previewDiff.value = {
+    pendingId: pending.id,
+    title: pending.planTitle || toolLabel(pending.tool_name),
+    lines: pending.diffLines,
+  }
+}
+
 async function refreshAfterPendingChange() {
   documentChangedInTurn = true
   await loadDocuments()
@@ -1867,6 +1900,7 @@ function confirmPending(card: { id: string; tool_name: string; risk_level: strin
       dialog.hide()
       try {
         await confirmAgentPending(card.id)
+        if (previewDiff.value?.pendingId === card.id) previewDiff.value = null
         MessagePlugin.success(t('agentWorkspace.confirmDone'))
         await syncPendingStatuses([card.id])
         await refreshAfterPendingChange()
@@ -1894,6 +1928,7 @@ function rejectPending(card: { id: string }) {
       dialog.hide()
       try {
         await rejectAgentPending(card.id)
+        if (previewDiff.value?.pendingId === card.id) previewDiff.value = null
         MessagePlugin.success(t('agentWorkspace.rejectDone'))
         await syncPendingStatuses([card.id])
       } catch (error: unknown) {
@@ -2061,8 +2096,13 @@ function assistantEvents(message: AgentWorkspaceMessage): WorkspaceStreamItem[] 
   return messageEvents.value.get(message.id) || []
 }
 
+const compareDiffLines = computed<LineDiffRow[]>(() => {
+  if (!compareData.value) return []
+  return diffGazeLines(compareData.value.from_markdown || '', compareData.value.to_markdown || '')
+})
+
 const pendingCards = computed(() => {
-  const cards: Array<{ id: string; tool_name: string; risk_level: string; status: string; diff: string; expires_at: string; error?: string }> = []
+  const cards: Array<{ id: string; tool_name: string; risk_level: string; status: string; diff: string; diffLines: LineDiffRow[] | null; planTitle: string; expires_at: string; error?: string }> = []
   const seen = new Set<string>()
   const pushFromEvents = (events: WorkspaceStreamItem[]) => {
     for (const event of events) {
@@ -2078,6 +2118,8 @@ const pendingCards = computed(() => {
         risk_level: String(data.risk_level || live?.risk_level || 'L2'),
         status: live?.status || String(data.status || 'pending'),
         diff: String((live?.dry_run?.diff) || data.diff || event.output || ''),
+        diffLines: ((live?.dry_run?.diff_lines || (data.dry_run as Record<string, unknown> | undefined)?.diff_lines) as LineDiffRow[] | undefined) || null,
+        planTitle: String(((live?.dry_run?.plan || (data.dry_run as Record<string, unknown> | undefined)?.plan) as Record<string, unknown> | undefined)?.title || ''),
         expires_at: String(live?.expires_at || data.expires_at || ''),
         error: live?.error,
       })
@@ -3556,6 +3598,74 @@ html[theme-mode="dark"] .agent-page {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.agent-pending__diff {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.agent-diff-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: var(--ag-paper);
+}
+
+.agent-diff-pane__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ag-body);
+}
+
+.agent-diff-pane__head strong {
+  color: var(--ag-ink);
+}
+
+.agent-diff-pane__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-diff-pane__close {
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 3px;
+  color: var(--ag-muted);
+  cursor: pointer;
+}
+
+.agent-diff-pane__close:hover {
+  background: var(--ag-selection);
+  color: var(--ag-ink);
+}
+
+.agent-diff-pane__body {
+  flex: 1;
+  min-height: 0;
+}
+
+.agent-diff-pane__body :deep(.line-diff) {
+  height: 100%;
+}
+
+.agent-diff-pane__body :deep(.line-diff__body) {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
 }
 
 .agent-send.is-stop {

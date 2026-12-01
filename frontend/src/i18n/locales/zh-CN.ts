@@ -6589,6 +6589,8 @@ export default {
     streaming: '运行中',
     stop: '停止',
     turnStopped: '已停止生成',
+    viewDiff: '查看差异',
+    diffPreviewTitle: '变更预览',
     untitledSession: '未命名会话',
     thinking: '思考过程',
     syncPending: '正在入库',

@@ -459,6 +459,8 @@ export default {
   "reading.clickToOpen": "Click to locate in the document",
   "reading.legacyNoEvidence": "Migrated legacy note; no structured source",
   "agentWorkspace.stop": "Stop",
+  "agentWorkspace.viewDiff": "View diff",
+  "agentWorkspace.diffPreviewTitle": "Change preview",
   "agentWorkspace.turnStopped": "Generation stopped",
   "agentWorkspace.untitledSession": "Untitled session",
   "agentWorkspace.title": "Agent",
