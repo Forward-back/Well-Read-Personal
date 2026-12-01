@@ -179,15 +179,10 @@ func (s *EngineSyncService) drainScheduledSync(ctx context.Context, key, knowled
 	}
 }
 
-// engineSyncPublishWait bounds how long a publish (merge/rollback) waits for
-// the engine to catch up. Finishing inside the window gives read-your-writes;
-// larger documents keep syncing in the background.
-const engineSyncPublishWait = 5 * time.Second
-
-// PublishKnowledgeChange re-syncs a document after a content change and waits
-// briefly so the just-published version is visible to the next query. The
-// remaining sync work (if any) continues in the background; status still lands
-// on engine_sync_status so failures can be retried.
+// PublishKnowledgeChange re-syncs a document after a content change. The sync
+// runs entirely in the background: confirm/submit requests return as soon as
+// the DB transaction commits, and engine_sync_status stays "pending" until the
+// background sync finishes (failures keep the existing retry/reconcile paths).
 func (s *EngineSyncService) PublishKnowledgeChange(ctx context.Context, tenantID uint64, knowledgeID string) {
 	if s == nil || knowledgeID == "" {
 		return
@@ -202,17 +197,11 @@ func (s *EngineSyncService) PublishKnowledgeChange(ctx context.Context, tenantID
 		return
 	}
 	baseCtx := context.WithoutCancel(ctx)
-	done := make(chan error, 1)
-	go func() { done <- s.syncOne(baseCtx, knowledge) }()
-	select {
-	case err := <-done:
-		if err != nil {
+	go func() {
+		if err := s.syncOne(baseCtx, knowledge); err != nil {
 			logger.Warnf(baseCtx, "[EngineSync] publish resync knowledge %s failed: %v", knowledgeID, err)
 		}
-	case <-time.After(engineSyncPublishWait):
-		logger.Infof(baseCtx, "[EngineSync] knowledge %s still syncing after %s; continuing in background",
-			knowledgeID, engineSyncPublishWait)
-	}
+	}()
 }
 
 // Start registers the daily index resync sweep. Kill switch:
