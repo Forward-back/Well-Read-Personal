@@ -164,6 +164,7 @@ func (s *knowledgeService) CommitAgentEdit(
 	}
 
 	s.publishKnowledgeChange(ctx, tenantID, knowledge.ID)
+	s.enqueueQuestionRegenerationAfterEdit(ctx, kb, knowledge)
 	added, removed := estimateChangedLines(markdown, updated)
 	syncStatus := knowledge.EngineSyncStatus
 	if refreshed, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledge.ID); err == nil && refreshed != nil {

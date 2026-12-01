@@ -77,6 +77,7 @@ func (s *knowledgeService) CommitAgentMarkdown(
 		return nil, err
 	}
 	s.publishKnowledgeChange(ctx, tenantID, knowledge.ID)
+	s.enqueueQuestionRegenerationAfterEdit(ctx, kb, knowledge)
 	return version, nil
 }
 

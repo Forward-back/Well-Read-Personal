@@ -179,6 +179,14 @@ func (r *documentVersionRepository) ApplyDocContentReplace(
 			Updates(map[string]interface{}{"deleted_at": now, "updated_at": now}).Error; err != nil {
 			return err
 		}
+		// A full-text replace rebuilds every chunk with new IDs, so the old
+		// per-chunk edit revisions could never be queried again; drop them in
+		// the same transaction instead of leaving orphans behind.
+		if err := tx.Where("tenant_id = ? AND knowledge_id = ?",
+			payload.TenantID, payload.KnowledgeID).
+			Delete(&types.ChunkRevision{}).Error; err != nil {
+			return err
+		}
 		if len(payload.NewChunks) > 0 {
 			if tx.Dialector.Name() == "sqlite" {
 				if err := types.AssignChunkSeqIDs(tx, payload.NewChunks); err != nil {

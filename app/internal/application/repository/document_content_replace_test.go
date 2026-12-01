@@ -34,6 +34,7 @@ func newDocContentReplaceFixture(t *testing.T) (*documentVersionRepository, *gor
 		&types.Chunk{},
 		&types.DocVersion{},
 		&types.DocVersionChunk{},
+		&types.ChunkRevision{},
 	))
 	return &documentVersionRepository{db: db}, db
 }
@@ -151,4 +152,57 @@ func TestApplyDocContentReplaceRollsBackOnChunkInsertError(t *testing.T) {
 	var versions int64
 	require.NoError(t, db.Model(&types.DocVersion{}).Where("knowledge_id = ?", knowledgeID).Count(&versions).Error)
 	require.Zero(t, versions)
+}
+
+// Full-text replaces rebuild chunks with new IDs; the old per-chunk edit
+// revisions must be dropped in the same transaction, and revisions belonging
+// to other documents must survive.
+func TestApplyDocContentReplaceDropsChunkRevisions(t *testing.T) {
+	repo, db := newDocContentReplaceFixture(t)
+	ctx := context.Background()
+	now := time.Now()
+	tenant := uint64(1)
+
+	old := &types.Chunk{
+		ID: "old-chunk", TenantID: tenant, KnowledgeBaseID: "kb-1", KnowledgeID: "doc-1",
+		Content: "old body", ChunkIndex: 0, IsEnabled: true, ChunkType: types.ChunkTypeText,
+	}
+	require.NoError(t, db.Create(old).Error)
+	require.NoError(t, db.Create(&types.ChunkRevision{
+		ID: "rev-1", TenantID: tenant, KnowledgeBaseID: "kb-1", KnowledgeID: "doc-1",
+		ChunkID: "old-chunk", Revision: 1, Content: "edited once", IsEnabled: true,
+		EditedAt: now, CreatedAt: now,
+	}).Error)
+	require.NoError(t, db.Create(&types.ChunkRevision{
+		ID: "rev-2", TenantID: tenant, KnowledgeBaseID: "kb-1", KnowledgeID: "doc-1",
+		ChunkID: "old-chunk", Revision: 2, Content: "edited twice", IsEnabled: true,
+		EditedAt: now, CreatedAt: now,
+	}).Error)
+	require.NoError(t, db.Create(&types.ChunkRevision{
+		ID: "rev-other", TenantID: tenant, KnowledgeBaseID: "kb-1", KnowledgeID: "doc-2",
+		ChunkID: "other-chunk", Revision: 1, Content: "other doc", IsEnabled: true,
+		EditedAt: now, CreatedAt: now,
+	}).Error)
+
+	err := repo.ApplyDocContentReplace(ctx, &types.DocContentReplaceTx{
+		TenantID: tenant, KnowledgeID: "doc-1", Now: now,
+		NewChunks: []*types.Chunk{{
+			ID: "new-chunk", TenantID: tenant, KnowledgeBaseID: "kb-1", KnowledgeID: "doc-1",
+			Content: "new body", ChunkIndex: 0, IsEnabled: true,
+			ChunkType: types.ChunkTypeText, IndexStatus: "ready",
+		}},
+	})
+	require.NoError(t, err)
+
+	var remaining int64
+	require.NoError(t, db.Model(&types.ChunkRevision{}).
+		Where("tenant_id = ? AND knowledge_id = ?", tenant, "doc-1").
+		Count(&remaining).Error)
+	require.Zero(t, remaining)
+
+	var otherCount int64
+	require.NoError(t, db.Model(&types.ChunkRevision{}).
+		Where("tenant_id = ? AND knowledge_id = ?", tenant, "doc-2").
+		Count(&otherCount).Error)
+	require.EqualValues(t, 1, otherCount)
 }
