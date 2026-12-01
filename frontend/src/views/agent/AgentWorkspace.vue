@@ -160,11 +160,26 @@
 
       <section v-show="!editorCollapsed" class="agent-pane agent-editor" :aria-label="$t('agentWorkspace.editorAria')">
         <div class="agent-tabs">
-          <button type="button" class="agent-tab is-active">
-            <FileIcon />
-            <span>{{ currentDocTitle || $t('agentWorkspace.selectDoc') }}</span>
-            <i v-if="syncStatus === 'pending' || hasDraftChanges" class="agent-tab__dirty" />
-          </button>
+          <div ref="tabsScrollRef" class="agent-tabs__scroll" @wheel="onTabsWheel">
+            <button
+              v-for="tab in docTabs"
+              :key="tab.id"
+              type="button"
+              class="agent-tab"
+              :class="{ 'is-active': tab.id === currentDocId }"
+              :title="tab.title"
+              @click="activateTab(tab.id)"
+            >
+              <FileIcon />
+              <span class="agent-tab__label">{{ tab.title }}</span>
+              <i v-if="tab.dirty || (tab.id === currentDocId && syncStatus === 'pending')" class="agent-tab__dirty" />
+              <span class="agent-tab__close" role="button" :aria-label="$t('common.close')" @click.stop="closeTab(tab.id)">✕</span>
+            </button>
+            <button v-if="!docTabs.length" type="button" class="agent-tab is-placeholder" tabindex="-1">
+              <FileIcon />
+              <span class="agent-tab__label">{{ $t('agentWorkspace.selectDoc') }}</span>
+            </button>
+          </div>
           <span class="agent-tabs__spacer" />
           <button
             v-if="currentDocId"
@@ -708,6 +723,7 @@ type DocRow = {
   syncStatus: string
 }
 type KnowledgeBaseOption = { id: string; name: string; type: string }
+type DocTab = { id: string; title: string; dirty: boolean }
 type TreeRow = {
   key: string
   kind: 'kb' | 'folder' | 'doc'
@@ -737,7 +753,7 @@ const MIN_CHAT_WIDTH = 280
 const DEFAULT_CHAT_WIDTH = 392
 const MIN_TREE_WIDTH = 200
 const DEFAULT_TREE_WIDTH = 250
-const DIVIDER_WIDTH = 7
+const DIVIDER_WIDTH = 1
 
 const workbenchWidth = ref(0)
 const initialChatPreference = Number(loadPreference('agent_chat_width'))
@@ -766,6 +782,8 @@ const activeSession = ref<AgentWorkspaceSession | null>(null)
 const knowledgeBases = ref<KnowledgeBaseOption[]>([])
 const documents = ref<DocRow[]>([])
 const currentDocId = ref('')
+const docTabs = ref<DocTab[]>([])
+const tabsScrollRef = ref<HTMLElement | null>(null)
 const currentDoc = ref<DocumentContentView | null>(null)
 const currentVersions = ref<DocVersion[]>([])
 const editorContent = ref('')
@@ -831,7 +849,6 @@ const highlightedWorkspaceId = computed(() =>
 const historySessions = computed(() =>
   activeWorkspaceId.value ? workspaceSessions.value[activeWorkspaceId.value] || [] : [],
 )
-const currentDocTitle = computed(() => currentDoc.value?.title || '')
 const syncStatus = computed(() => currentDoc.value?.engine_sync_status || '')
 const liveThinking = computed(() => {
   const events = liveTurn.value?.events || []
@@ -1084,6 +1101,10 @@ async function loadDocuments() {
   }
   folderTrees.value = trees
   documents.value = rows.filter((row) => row.id)
+  for (const tab of docTabs.value) {
+    const row = documents.value.find((doc) => doc.id === tab.id)
+    if (row) tab.title = row.title || row.fileName
+  }
 }
 
 async function loadDocContent() {
@@ -1102,6 +1123,8 @@ async function loadDocContent() {
     draftSaveState.value = 'saved'
     hasDraftChanges.value = false
     await Promise.all([loadVersions(), loadDocDraft(docID)])
+    const tab = docTabs.value.find((item) => item.id === docID)
+    if (tab) tab.dirty = hasDraftChanges.value
   } catch (error: unknown) {
     currentDoc.value = null
     MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.loadDocFailed'))
@@ -1135,6 +1158,8 @@ function onEditorChange(value: string) {
   editorContent.value = value
   if (!currentDocId.value) return
   hasDraftChanges.value = true
+  const tab = docTabs.value.find((item) => item.id === currentDocId.value)
+  if (tab) tab.dirty = true
   scheduleDraftSave()
 }
 
@@ -1285,6 +1310,7 @@ async function selectSession(session: AgentWorkspaceSession) {
   currentDocId.value = ''
   currentDoc.value = null
   currentVersions.value = []
+  docTabs.value = []
   liveTurn.value = null
   await Promise.all([loadDocuments(), loadMessages()])
 }
@@ -1295,11 +1321,70 @@ async function openSessionFromHistory(session: AgentWorkspaceSession) {
 }
 
 async function selectDoc(docId: string) {
-  if (!docId || docId === currentDocId.value) return
+  if (!docId) return
+  editorCollapsed.value = false
+  if (!docTabs.value.some((tab) => tab.id === docId)) {
+    const row = documents.value.find((doc) => doc.id === docId)
+    docTabs.value.push({ id: docId, title: row?.title || row?.fileName || docId, dirty: false })
+  }
+  await activateTab(docId)
+}
+
+// ---- multi-document editor tabs ------------------------------------------
+async function activateTab(docId: string) {
+  if (!docId) return
+  editorCollapsed.value = false
+  if (docId === currentDocId.value) {
+    void scrollActiveTabIntoView()
+    return
+  }
   if (currentDocId.value && hasDraftChanges.value) await flushDraft()
   currentDocId.value = docId
-  editorCollapsed.value = false
   await loadDocContent()
+  void scrollActiveTabIntoView()
+}
+
+async function closeTab(docId: string) {
+  const index = docTabs.value.findIndex((tab) => tab.id === docId)
+  if (index < 0) return
+  const wasActive = docId === currentDocId.value
+  if (wasActive && hasDraftChanges.value) await flushDraft()
+  docTabs.value.splice(index, 1)
+  if (!wasActive) return
+  const next = docTabs.value[Math.min(index, docTabs.value.length - 1)]
+  if (next) {
+    currentDocId.value = next.id
+    await loadDocContent()
+    void scrollActiveTabIntoView()
+    return
+  }
+  currentDocId.value = ''
+  currentDoc.value = null
+  currentVersions.value = []
+  editorContent.value = ''
+  draftBaseVersionId.value = ''
+  draftSaveState.value = 'saved'
+  hasDraftChanges.value = false
+}
+
+function onTabsWheel(event: WheelEvent) {
+  const container = tabsScrollRef.value
+  if (!container || container.scrollWidth <= container.clientWidth) return
+  const delta = Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX
+  container.scrollLeft += delta
+  event.preventDefault()
+}
+
+async function scrollActiveTabIntoView() {
+  await nextTick()
+  const container = tabsScrollRef.value
+  if (!container) return
+  const active = container.querySelector('.agent-tab.is-active') as HTMLElement | null
+  if (!active) return
+  const left = active.offsetLeft
+  const right = left + active.offsetWidth
+  if (left < container.scrollLeft) container.scrollLeft = left
+  else if (right > container.scrollLeft + container.clientWidth) container.scrollLeft = right - container.clientWidth
 }
 
 // ---- workspace / session dialogs -----------------------------------------
@@ -2250,6 +2335,15 @@ html[theme-mode="dark"] .agent-page {
   --ag-add: #2bd853;
   --ag-add-soft: #0ac74026;
   --ag-code-bg: #151b23;
+
+  :deep(.md-editor) {
+    --md-ed-paper: var(--ag-paper);
+    --md-ed-body: var(--ag-body);
+    --md-ed-muted: var(--ag-muted);
+    --md-ed-line: var(--ag-border);
+    --md-ed-soft-line: var(--ag-border-soft);
+    --md-ed-code-bg: var(--ag-raised);
+  }
 }
 
 .agent-page.is-resizing {
@@ -2309,18 +2403,18 @@ html[theme-mode="dark"] .agent-page {
   min-height: 0;
   display: grid;
   grid-template-columns:
-    var(--agent-tree-width, 250px) 7px minmax(0, 1fr) 7px
+    var(--agent-tree-width, 250px) 1px minmax(0, 1fr) 1px
     var(--agent-chat-width, 392px);
   overflow: hidden;
   background: var(--ag-paper);
 }
 
 .agent-page.is-chat-collapsed .agent-workbench {
-  grid-template-columns: var(--agent-tree-width, 250px) 7px minmax(0, 1fr);
+  grid-template-columns: var(--agent-tree-width, 250px) 1px minmax(0, 1fr);
 }
 
 .agent-page.is-editor-collapsed .agent-workbench {
-  grid-template-columns: var(--agent-tree-width, 250px) 7px minmax(0, 1fr);
+  grid-template-columns: var(--agent-tree-width, 250px) 1px minmax(0, 1fr);
 }
 
 .agent-page.is-editor-collapsed.is-chat-collapsed .agent-workbench {
@@ -2378,8 +2472,8 @@ html[theme-mode="dark"] .agent-page {
 .agent-tree__split::after {
   content: "";
   position: absolute;
-  left: 10px;
-  right: 10px;
+  left: 0;
+  right: 0;
   top: 3px;
   height: 1px;
   background: var(--ag-border-soft);
@@ -2674,13 +2768,52 @@ html[theme-mode="dark"] .agent-page {
   background: var(--ag-paper);
 }
 
+.agent-tabs__scroll {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.agent-tabs__scroll::-webkit-scrollbar {
+  height: 3px;
+}
+
+.agent-tabs__scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.agent-tabs__scroll::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: transparent;
+}
+
+/* Slider stays hidden until the pointer is over the tab strip. */
+.agent-tabs:hover .agent-tabs__scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ag-border-soft) transparent;
+}
+
+.agent-tabs:hover .agent-tabs__scroll::-webkit-scrollbar-thumb {
+  background: var(--ag-border-soft);
+}
+
+.agent-tabs:hover .agent-tabs__scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--ag-accent);
+}
+
 .agent-tab {
   max-width: 280px;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   overflow: hidden;
-  padding: 0 12px;
+  padding: 0 8px 0 12px;
   border: 0;
   border-right: 1px solid var(--ag-border-soft);
   background: transparent;
@@ -2691,7 +2824,7 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-tab > span {
+.agent-tab__label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -2700,6 +2833,38 @@ html[theme-mode="dark"] .agent-page {
   background: var(--ag-paper);
   box-shadow: inset 0 2px 0 var(--ag-accent);
   color: var(--ag-ink);
+}
+
+.agent-tab.is-placeholder {
+  padding-right: 12px;
+  cursor: default;
+  color: var(--ag-muted);
+}
+
+.agent-tab__close {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  margin-left: 2px;
+  border-radius: 2px;
+  color: var(--ag-muted);
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.1s ease, background 0.1s ease;
+}
+
+.agent-tab:hover .agent-tab__close,
+.agent-tab.is-active .agent-tab__close {
+  opacity: 0.75;
+}
+
+.agent-tab__close:hover {
+  background: var(--ag-selection);
+  color: var(--ag-ink);
+  opacity: 1;
 }
 
 .agent-tab__dirty {
@@ -2711,7 +2876,10 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-tabs__spacer {
-  flex: 1;
+  /* Invisible reserved gap: tabs never slide under 提交/版本, even when
+     the tab strip overflows. */
+  flex: 1 1 8px;
+  min-width: 8px;
 }
 
 .agent-tabs .agent-icon-btn {
@@ -2724,6 +2892,7 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-submit-btn {
+  flex: none;
   align-self: center;
   margin-right: 4px;
   padding: 4px 10px;
@@ -2836,7 +3005,7 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-divider {
   position: relative;
-  width: 7px;
+  width: 1px;
   min-height: 0;
   cursor: col-resize;
   background: transparent;
@@ -2844,19 +3013,29 @@ html[theme-mode="dark"] .agent-page {
   z-index: 4;
 }
 
+/* Invisible hit extender keeps the old 7px drag target on a 1px line. */
+.agent-divider::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  right: -3px;
+}
+
 .agent-divider::after {
   content: "";
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 3px;
+  left: 0;
   width: 1px;
   background: var(--ag-border);
 }
 
 .agent-divider:hover::after,
 .agent-divider:focus-visible::after {
-  left: 2px;
+  left: -1px;
   width: 3px;
   background: var(--ag-accent);
 }
@@ -3742,16 +3921,16 @@ html[theme-mode="dark"] .agent-page {
 @media (max-width: 1100px) {
   .agent-workbench {
     grid-template-columns:
-      var(--agent-tree-width, 250px) 7px minmax(0, 1fr) 7px
+      var(--agent-tree-width, 250px) 1px minmax(0, 1fr) 1px
       var(--agent-chat-width, 392px);
   }
 
   .agent-page.is-chat-collapsed .agent-workbench {
-    grid-template-columns: var(--agent-tree-width, 250px) 7px minmax(0, 1fr);
+    grid-template-columns: var(--agent-tree-width, 250px) 1px minmax(0, 1fr);
   }
 
   .agent-page.is-editor-collapsed .agent-workbench {
-    grid-template-columns: var(--agent-tree-width, 250px) 7px minmax(0, 1fr);
+    grid-template-columns: var(--agent-tree-width, 250px) 1px minmax(0, 1fr);
   }
 
   .agent-page.is-editor-collapsed.is-chat-collapsed .agent-workbench {
@@ -3775,7 +3954,7 @@ html[theme-mode="dark"] .agent-page {
   }
 
   .agent-workbench {
-    grid-template-columns: minmax(0, 1fr) 7px var(--agent-chat-width, 392px);
+    grid-template-columns: minmax(0, 1fr) 1px var(--agent-chat-width, 392px);
   }
 
   .agent-page.is-chat-collapsed .agent-workbench,
