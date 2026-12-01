@@ -78,7 +78,7 @@ func (s *agentPendingService) Plan(
 		if err != nil {
 			return nil, err
 		}
-		task.DryRun = types.EncodePlan(req.ToolName, plan, composeSplitDiff(plan))
+		task.DryRun = types.EncodePlan(req.ToolName, plan, composeSplitDiff(plan), nil)
 		task.BaseVersionID = plan.BaseVersionID
 		targets = []string{plan.SourceID}
 		diff = composeSplitDiff(plan)
@@ -87,7 +87,7 @@ func (s *agentPendingService) Plan(
 		if err != nil {
 			return nil, err
 		}
-		task.DryRun = types.EncodePlan(req.ToolName, plan, composeMergeDiff(plan))
+		task.DryRun = types.EncodePlan(req.ToolName, plan, composeMergeDiff(plan), nil)
 		if len(plan.BaseVersions) > 0 {
 			task.BaseVersionID = plan.BaseVersions[0]
 		}
@@ -98,7 +98,7 @@ func (s *agentPendingService) Plan(
 		if err != nil {
 			return nil, err
 		}
-		task.DryRun = types.EncodePlan(req.ToolName, plan, composeTrashDiff("移入回收站", plan.Documents))
+		task.DryRun = types.EncodePlan(req.ToolName, plan, composeTrashDiff("移入回收站", plan.Documents), nil)
 		targets = trashPlanIDs(plan.Documents)
 		diff = composeTrashDiff("移入回收站", plan.Documents)
 	case types.AgentToolRestoreDocument:
@@ -106,7 +106,7 @@ func (s *agentPendingService) Plan(
 		if err != nil {
 			return nil, err
 		}
-		task.DryRun = types.EncodePlan(req.ToolName, plan, composeTrashDiff("从回收站恢复", plan.Documents))
+		task.DryRun = types.EncodePlan(req.ToolName, plan, composeTrashDiff("从回收站恢复", plan.Documents), nil)
 		targets = trashPlanIDs(plan.Documents)
 		diff = composeTrashDiff("从回收站恢复", plan.Documents)
 	case types.AgentToolOverwriteDocument:
@@ -114,7 +114,7 @@ func (s *agentPendingService) Plan(
 		if err != nil {
 			return nil, err
 		}
-		task.DryRun = types.EncodePlan(req.ToolName, plan, composeOverwriteDiff(plan))
+		task.DryRun = types.EncodePlan(req.ToolName, plan, composeOverwriteDiff(plan), plan.DiffLines)
 		task.BaseVersionID = plan.BaseVersionID
 		targets = []string{plan.KnowledgeID}
 		diff = composeOverwriteDiff(plan)
@@ -123,7 +123,7 @@ func (s *agentPendingService) Plan(
 		if err != nil {
 			return nil, err
 		}
-		task.DryRun = types.EncodePlan(req.ToolName, plan, composeRevertDiff(plan))
+		task.DryRun = types.EncodePlan(req.ToolName, plan, composeRevertDiff(plan), plan.DiffLines)
 		targets = []string{plan.KnowledgeID}
 		diff = composeRevertDiff(plan)
 	default:
@@ -609,12 +609,14 @@ func (s *agentPendingService) planOverwrite(
 		baseID = view.Version.ID
 		baseLabel = view.Version.VersionLabel
 	}
-	return &types.OverwritePlan{
+	plan := &types.OverwritePlan{
 		KnowledgeID: knowledge.ID, Title: knowledge.Title,
 		NewMarkdown: finalizeMarkdown(content),
 		BaseVersionID: baseID, BaseVersionLabel: baseLabel,
 		AddedLines: added, RemovedLines: removed,
-	}, nil
+	}
+	plan.DiffLines = buildLineDiff(view.Markdown, plan.NewMarkdown)
+	return plan, nil
 }
 
 func (s *agentPendingService) planRevert(

@@ -160,6 +160,12 @@ type RevertDocumentArgs struct {
 
 // ---- plan payloads stored in dry_run -------------------------------------
 
+// DiffLine is one row of a line-level diff attached to a pending plan.
+type DiffLine struct {
+	Type string `json:"type"` // same | add | del | skip
+	Text string `json:"text"`
+}
+
 type SplitPlan struct {
 	SourceID          string `json:"source_id"`
 	SourceTitle       string `json:"source_title"`
@@ -197,6 +203,7 @@ type OverwritePlan struct {
 	KnowledgeID      string `json:"knowledge_id"`
 	Title            string `json:"title"`
 	NewMarkdown      string `json:"new_markdown"`
+	DiffLines        []DiffLine `json:"-"`
 	BaseVersionID    string `json:"base_version_id"`
 	BaseVersionLabel string `json:"base_version_label"`
 	AddedLines       int    `json:"added_lines"`
@@ -209,6 +216,7 @@ type RevertPlan struct {
 	TargetVersionID  string `json:"target_version_id"`
 	TargetVersionLabel string `json:"target_version_label"`
 	TargetMarkdown   string `json:"target_markdown"`
+	DiffLines        []DiffLine `json:"-"`
 }
 
 // AgentMarkdownCommitRequest replaces a document's full markdown and records
@@ -241,12 +249,17 @@ type AgentPendingPlanRequest struct {
 	Revert    *RevertDocumentArgs
 }
 
-// EncodePlan stores a plan into the DryRun JSON column.
-func EncodePlan(toolName string, plan interface{}, diff string) JSON {
-	raw, _ := json.Marshal(map[string]interface{}{
+// EncodePlan stores a plan into the DryRun JSON column. diffLines (optional)
+// carries the structured line diff for the confirm card.
+func EncodePlan(toolName string, plan interface{}, diff string, diffLines []DiffLine) JSON {
+	payload := map[string]interface{}{
 		"tool": toolName,
 		"plan": plan,
 		"diff": diff,
-	})
+	}
+	if len(diffLines) > 0 {
+		payload["diff_lines"] = diffLines
+	}
+	raw, _ := json.Marshal(payload)
 	return JSON(raw)
 }
