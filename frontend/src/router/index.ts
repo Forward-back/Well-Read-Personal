@@ -126,6 +126,11 @@ const router = createRouter({
       name: 'markdownTest',
       component: () => import('../views/dev/MarkdownTestPage.vue'),
       meta: { requiresAuth: false },
+    }, {
+      path: '/platform/dev/editor',
+      name: 'markdownEditorTest',
+      component: () => import('../views/dev/MarkdownEditorTestPage.vue'),
+      meta: { requiresAuth: false },
     }] : []),
   ],
 })

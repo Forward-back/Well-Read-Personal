@@ -63,6 +63,15 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return
+          if (
+            id.includes('@codemirror') ||
+            id.includes('@lezer') ||
+            id.includes('style-mod') ||
+            id.includes('w3c-keyname') ||
+            id.includes('crelt')
+          ) {
+            return 'vendor-editor'
+          }
           if (id.includes('mermaid') || id.includes('/dagre') || id.includes('cytoscape')) {
             return 'vendor-mermaid'
           }

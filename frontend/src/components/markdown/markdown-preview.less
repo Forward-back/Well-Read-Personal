@@ -1,0 +1,567 @@
+// Obsidian-style reading view for the MarkdownEditor preview pane.
+// Scoped to .md-editor__preview so other .markdown-body surfaces are untouched.
+
+// Dark defaults for the whole editor (global: a scoped :global() rule compiles
+// to the html root and loses against .md-editor's own declarations).
+html[theme-mode='dark'] .md-editor {
+  --md-ed-paper: #151b23;
+  --md-ed-ink: #ffffff;
+  --md-ed-body: #d1d7e0;
+  --md-ed-muted: #b7bdc8;
+  --md-ed-line: #b7bdc8;
+  --md-ed-soft-line: color-mix(in srgb, #b7bdc8 45%, transparent);
+  --md-ed-code-bg: rgba(116, 185, 255, 0.16);
+}
+
+.md-editor__preview {
+  font-size: 15px;
+  line-height: 1.65;
+  padding: 16px 22px 40vh;
+  color: var(--md-ed-ink);
+
+  .md-editor__preview-body > :first-child {
+    margin-top: 0;
+  }
+
+  .md-editor__preview-body > :last-child {
+    margin-bottom: 0;
+  }
+
+  p {
+    margin: 0.9em 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 1.7em 0 0.65em;
+    font-weight: 600;
+    line-height: 1.3;
+    // Icons in headings must keep their own colours: try the colour emoji
+    // fonts first (CJK/verse fonts fall through) and force emoji presentation
+    // so text-variant glyphs like ⚠ do not inherit the heading colour.
+    font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', var(--app-font-family, system-ui);
+    font-variant-emoji: emoji;
+    color: var(--md-ed-ink);
+  }
+
+  h1 {
+    font-size: 1.802em;
+    font-weight: 700;
+    color: var(--md-ed-accent);
+  }
+
+  h2 {
+    font-size: 1.602em;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--md-ed-accent) 70%, var(--md-ed-ink));
+    padding-bottom: 0.25em;
+    border-bottom: 1px solid var(--md-ed-soft-line);
+  }
+
+  h3 {
+    font-size: 1.424em;
+    color: #53707f;
+  }
+
+  h4 {
+    font-size: 1.266em;
+  }
+
+  h5 {
+    font-size: 1.125em;
+    color: var(--md-ed-muted);
+  }
+
+  h6 {
+    font-size: 1em;
+    color: var(--md-ed-muted);
+    font-style: italic;
+  }
+
+  strong {
+    font-weight: 700;
+    color: var(--md-ed-ink);
+  }
+
+  em {
+    font-style: italic;
+  }
+
+  del {
+    color: var(--md-ed-muted);
+  }
+
+  mark {
+    padding: 0 0.15em;
+    border-radius: 2px;
+    background: var(--md-ed-accent-soft);
+    color: inherit;
+  }
+
+  a {
+    color: var(--md-ed-accent);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+
+  a:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  ul,
+  ol {
+    margin: 0.9em 0;
+    padding-left: 1.6em;
+  }
+
+  li {
+    margin: 0.3em 0;
+  }
+
+  li > ul,
+  li > ol {
+    margin: 0.3em 0;
+  }
+
+  li::marker {
+    color: var(--md-ed-muted);
+  }
+
+  // Obsidian task items drop the bullet marker in favour of the checkbox.
+  li:has(> .md-task) {
+    margin-left: -1.35em;
+    list-style: none;
+  }
+
+  .md-task {
+    position: relative;
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin-right: 7px;
+    vertical-align: -2px;
+    border: 1.5px solid var(--md-ed-muted);
+    border-radius: 3px;
+    background: transparent;
+  }
+
+  .md-task.is-checked {
+    border-color: var(--md-ed-accent);
+    background: var(--md-ed-accent);
+  }
+
+  .md-task.is-checked::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 1px;
+    width: 4px;
+    height: 8px;
+    border: solid var(--md-ed-paper);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+
+  blockquote {
+    margin: 1em 0;
+    padding: 0.1em 0 0.1em 14px;
+    border-left: 2px solid color-mix(in srgb, var(--md-ed-accent) 50%, var(--md-ed-line));
+    color: var(--md-ed-body);
+
+    p {
+      margin: 0.5em 0;
+    }
+  }
+
+  hr {
+    margin: 2em 0;
+    border: 0;
+    border-top: 1px solid var(--md-ed-soft-line);
+  }
+
+  .md-table-wrapper {
+    margin: 1.2em 0;
+    overflow-x: auto;
+  }
+
+  table {
+    border-collapse: collapse;
+    // Tables always span the full reading column regardless of content width.
+    width: 100%;
+    max-width: 100%;
+    font-size: 0.93em;
+  }
+
+  th,
+  td {
+    padding: 6px 13px;
+    border: 1px solid var(--md-ed-line);
+    vertical-align: top;
+  }
+
+  th {
+    font-weight: 600;
+    text-align: left;
+    // Header highlight follows the page's feature accent/highlight colour
+    // (UI 设置 → 功能主操作色 → --w-page-accent → --md-ed-accent).
+    background: color-mix(in srgb, var(--md-ed-accent) 12%, var(--md-ed-paper));
+  }
+
+  th[align='center'],
+  td[align='center'] {
+    text-align: center;
+  }
+
+  th[align='right'],
+  td[align='right'] {
+    text-align: right;
+  }
+
+  code {
+    padding: 0.15em 0.4em;
+    border-radius: 4px;
+    background: var(--md-ed-code-bg);
+    font-family: var(--app-font-family-mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
+    font-size: 0.875em;
+  }
+
+  pre {
+    margin: 1.1em 0;
+    padding: 12px 15px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--md-ed-ink) 6%, var(--md-ed-paper));
+    line-height: 1.55;
+    overflow-x: auto;
+
+    code {
+      padding: 0;
+      border-radius: 0;
+      background: none;
+      font-size: 0.88em;
+    }
+  }
+
+  img {
+    max-width: 100%;
+    border-radius: 4px;
+  }
+
+  .markdown-image {
+    display: block;
+    margin: 1em 0;
+  }
+
+  kbd {
+    padding: 0.1em 0.45em;
+    border: 1px solid var(--md-ed-line);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--md-ed-paper);
+    font-family: var(--app-font-family-mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
+    font-size: 0.85em;
+  }
+
+  details {
+    margin: 1em 0;
+    padding: 0.5em 0.75em;
+    border: 1px solid var(--md-ed-soft-line);
+    border-radius: 6px;
+  }
+
+  summary {
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  // Transient flash on the heading reached via an outline jump (1s).
+  h1.is-jump-target,
+  h2.is-jump-target,
+  h3.is-jump-target,
+  h4.is-jump-target,
+  h5.is-jump-target,
+  h6.is-jump-target {
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--md-ed-accent) 14%, transparent);
+    transition: background-color 0.25s ease;
+  }
+
+  // Obsidian callouts (> [!note] ...)
+  .md-callout {
+    --md-callout-accent: #53707f;
+    margin: 1.1em 0;
+    padding: 10px 14px;
+    border: 1px solid var(--md-ed-soft-line);
+    border-left: 4px solid var(--md-callout-accent);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--md-callout-accent) 7%, var(--md-ed-paper));
+  }
+
+  .md-callout__title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: var(--md-callout-accent);
+  }
+
+  .md-callout__body {
+    > :first-child {
+      margin-top: 0.35em;
+    }
+
+    > :last-child {
+      margin-bottom: 0.15em;
+    }
+  }
+
+  .md-callout--note,
+  .md-callout--info {
+    --md-callout-accent: #4a6fa5;
+  }
+
+  .md-callout--tip {
+    --md-callout-accent: #0f8a5f;
+  }
+
+  .md-callout--success {
+    --md-callout-accent: #2e7d4f;
+  }
+
+  .md-callout--question {
+    --md-callout-accent: #7a5fa0;
+  }
+
+  .md-callout--warning {
+    --md-callout-accent: #a8761c;
+  }
+
+  .md-callout--danger {
+    --md-callout-accent: #b23b3b;
+  }
+
+  .md-callout--example {
+    --md-callout-accent: #5a7688;
+  }
+
+  .md-callout--quote {
+    --md-callout-accent: #8a8f99;
+  }
+
+  // [[wiki]] links and ![[embed]] chips
+  .md-wiki {
+    padding: 0 2px;
+    border-radius: 3px;
+    color: var(--md-ed-accent);
+    background: var(--md-ed-accent-soft);
+    border-bottom: 1px dashed var(--md-ed-accent);
+  }
+
+  .md-wiki.is-embed {
+    border-bottom-style: solid;
+  }
+
+  // Mermaid code fences render client-side into SVG.
+  pre.md-mermaid {
+    background: color-mix(in srgb, var(--md-ed-ink) 4%, var(--md-ed-paper));
+    text-align: center;
+
+    code {
+      padding: 0;
+      background: none;
+    }
+
+    svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin: 0 auto;
+    }
+  }
+
+  .katex-display {
+    margin: 1.1em 0;
+    padding: 0.4em 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  // highlight.js tokens (GitHub light), same palette as chat code blocks.
+  .hljs {
+    color: #24292e;
+    background: transparent;
+  }
+
+  .hljs-doctag,
+  .hljs-keyword,
+  .hljs-meta .hljs-keyword,
+  .hljs-template-tag,
+  .hljs-template-variable,
+  .hljs-type,
+  .hljs-variable.language_ {
+    color: #d73a49;
+  }
+
+  .hljs-title,
+  .hljs-title.class_,
+  .hljs-title.class_.inherited__,
+  .hljs-title.function_ {
+    color: #6f42c1;
+  }
+
+  .hljs-attr,
+  .hljs-attribute,
+  .hljs-literal,
+  .hljs-meta,
+  .hljs-number,
+  .hljs-operator,
+  .hljs-variable,
+  .hljs-selector-attr,
+  .hljs-selector-class,
+  .hljs-selector-id {
+    color: #005cc5;
+  }
+
+  .hljs-regexp,
+  .hljs-string,
+  .hljs-meta .hljs-string {
+    color: #032f62;
+  }
+
+  .hljs-built_in,
+  .hljs-symbol {
+    color: #e36209;
+  }
+
+  .hljs-comment,
+  .hljs-code,
+  .hljs-formula {
+    color: #6a737d;
+  }
+
+  .hljs-name,
+  .hljs-quote,
+  .hljs-selector-tag,
+  .hljs-selector-pseudo {
+    color: #22863a;
+  }
+
+  .hljs-subst {
+    color: #24292e;
+  }
+
+  .hljs-section {
+    color: #005cc5;
+    font-weight: 700;
+  }
+}
+
+html[theme-mode='dark'] .md-editor__preview {
+  h3 {
+    color: #9fb6c4;
+  }
+
+  .md-callout--note,
+  .md-callout--info {
+    --md-callout-accent: #79a7d9;
+  }
+
+  .md-callout--tip {
+    --md-callout-accent: #4cc38a;
+  }
+
+  .md-callout--success {
+    --md-callout-accent: #63c58c;
+  }
+
+  .md-callout--question {
+    --md-callout-accent: #b39ddb;
+  }
+
+  .md-callout--warning {
+    --md-callout-accent: #f0b72f;
+  }
+
+  .md-callout--danger {
+    --md-callout-accent: #ff9492;
+  }
+
+  .md-callout--example {
+    --md-callout-accent: #9fb6c4;
+  }
+
+  .md-callout--quote {
+    --md-callout-accent: #b7bdc8;
+  }
+
+  .hljs {
+    color: #c9d1d9;
+  }
+
+  .hljs-doctag,
+  .hljs-keyword,
+  .hljs-meta .hljs-keyword,
+  .hljs-template-tag,
+  .hljs-template-variable,
+  .hljs-type,
+  .hljs-variable.language_ {
+    color: #ff7b72;
+  }
+
+  .hljs-title,
+  .hljs-title.class_,
+  .hljs-title.class_.inherited__,
+  .hljs-title.function_ {
+    color: #d2a8ff;
+  }
+
+  .hljs-attr,
+  .hljs-attribute,
+  .hljs-literal,
+  .hljs-meta,
+  .hljs-number,
+  .hljs-operator,
+  .hljs-variable,
+  .hljs-selector-attr,
+  .hljs-selector-class,
+  .hljs-selector-id {
+    color: #79c0ff;
+  }
+
+  .hljs-regexp,
+  .hljs-string,
+  .hljs-meta .hljs-string {
+    color: #a5d6ff;
+  }
+
+  .hljs-built_in,
+  .hljs-symbol {
+    color: #ffa657;
+  }
+
+  .hljs-comment,
+  .hljs-code,
+  .hljs-formula {
+    color: #8b949e;
+  }
+
+  .hljs-name,
+  .hljs-quote,
+  .hljs-selector-tag,
+  .hljs-selector-pseudo {
+    color: #7ee787;
+  }
+
+  .hljs-subst {
+    color: #c9d1d9;
+  }
+
+  .hljs-section {
+    color: #1f6feb;
+    font-weight: 700;
+  }
+}
