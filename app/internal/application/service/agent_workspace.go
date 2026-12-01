@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	agentWorkspaceMaxEditsPerTurn = 3
 	agentWorkspaceHistoryTurns    = 8
 	agentWorkspaceToolOutputChars = 60000
 )

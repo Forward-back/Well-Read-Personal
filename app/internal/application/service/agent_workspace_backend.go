@@ -308,9 +308,7 @@ func (b *workspaceTurnBackend) reserveEdit() error {
 	if b.turn == nil {
 		return fmt.Errorf("缺少回合上下文")
 	}
-	if b.turn.EditCount >= agentWorkspaceMaxEditsPerTurn {
-		return fmt.Errorf("本回合已达到 %d 次编辑上限，请分多轮继续", agentWorkspaceMaxEditsPerTurn)
-	}
+	// No per-turn edit cap: the engine's MaxIterations bounds runaway loops.
 	b.turn.EditCount++
 	return nil
 }
