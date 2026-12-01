@@ -151,7 +151,9 @@ Diff 卡使用行级增删、上下文折叠与统计；点击行可定位编辑
 
 1. 会话与消息：复用 chat `sessions`/`messages` + `surface='agent'`（migration 11），问答/阅读列表排除 agent 会话；会话可选模型（KnowledgeQA，存 `summary_model_id`）。
 2. SSE：`POST /api/v1/agent-workspace/sessions/:id/messages` 复用 ReAct 引擎与 AgentStreamHandler 事件（agent_query/thinking/tool_call/tool_result/answer/complete/error）。
-3. 工具：L0 `list_documents`/`get_document`/`search_documents`/`extract_knowledge_points`；L1 `edit_document_section`（replace/append/prepend/delete，自动提交版本）与 `create_document`；每回合最多 3 次 L1。
+3. 工具：L0 `list_documents`/`get_document`/`search_documents`/`extract_knowledge_points`；L1 `edit_document_section`（replace/append/prepend/delete，自动提交版本）与 `create_document`；不再限制每回合 L1 编辑次数（2026-12-01），失控循环由引擎 MaxIterations 上限兜底。
+4. 写入模式（2026-12-01 owner 对齐，规划）：设置 → 智能体新增「写入模式」两档——**写入前确认（默认）**：所有写操作（含 L1 编辑/新建）先弹确认卡，编辑器面板展示行级 diff；**完全权限**：L1 直接执行，L2/L3 仍确认。**当前实现仍为 L1 自动应用**，两档模式待排期实现。
+5. 已知差距（2026-12-01，待修复）：Agent 编辑当前打开的文档后，编辑器未实时刷新（刷新浏览器后才显示新内容）；实时 SSE 数据链路已排查正常，疑点在前端刷新分支与用户草稿覆盖，修复方案见[阶段记录](../../03-进度与交接/阶段记录/2026-12-01-Agent行级diff展示.md) §5.2。
 4. 版本：扩展 `doc_versions` 快照链（migration 11 审计列 `session_id/message_id/tool_name`），新增内容替换事务、`/knowledge/:id/content`、`/versions`、`/versions/:id`、`/versions/compare`、`/versions/:id/rollback`；版本对话框支持列表、对比与任意版本回滚，工具卡支持「撤销本次修改」。
 5. 写后索引：每次 L1 全文重切分、单事务替换 chunk 集与快照，`PublishKnowledgeChange` 等待 ≤5s 转后台，入库状态在工具卡与编辑器可见。
 6. 前端：任务新建/历史/删除、文档树、编辑器真实内容、消息与工具卡回放、编辑结果条、版本对话框、会话级模型选择均接真实接口。
