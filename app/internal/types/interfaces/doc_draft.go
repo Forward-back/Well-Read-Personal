@@ -23,4 +23,5 @@ type DocumentDraftService interface {
 	Save(ctx context.Context, knowledgeID string, req *types.SaveDocDraftRequest) (*types.DocDraftView, error)
 	Delete(ctx context.Context, knowledgeID string) error
 	Commit(ctx context.Context, knowledgeID string, req *types.CommitDocDraftRequest) (*types.DocDraftCommitResult, error)
+	ActivateConflict(ctx context.Context, knowledgeID string, req *types.ActivateDocDraftConflictRequest) (*types.DocDraftConflictActivation, error)
 }

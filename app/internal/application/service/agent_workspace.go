@@ -40,6 +40,8 @@ type agentWorkspaceService struct {
 	docVersions   interfaces.DocumentVersionService
 	agentSettings interfaces.AgentSettingsService
 	tenantSkills  repository.TenantSkillRepository
+	plans         interfaces.AgentPlanService
+	drafts        interfaces.DocumentDraftService
 }
 
 // NewAgentWorkspaceService creates the Agent-workspace session and run service.
@@ -57,6 +59,8 @@ func NewAgentWorkspaceService(
 	docVersions interfaces.DocumentVersionService,
 	agentSettings interfaces.AgentSettingsService,
 	tenantSkills repository.TenantSkillRepository,
+	plans interfaces.AgentPlanService,
+	drafts interfaces.DocumentDraftService,
 ) interfaces.AgentWorkspaceService {
 	return &agentWorkspaceService{
 		cfg:           cfg,
@@ -72,6 +76,8 @@ func NewAgentWorkspaceService(
 		docVersions:   docVersions,
 		agentSettings: agentSettings,
 		tenantSkills:  tenantSkills,
+		plans:         plans,
+		drafts:        drafts,
 	}
 }
 
@@ -173,8 +179,29 @@ func (s *agentWorkspaceService) DeleteWorkspace(ctx context.Context, id string) 
 		return err
 	}
 	tenantID, userID, _ := workspaceCaller(ctx)
+	var sessionIDs []string
+	if s.plans != nil {
+		items, _, listErr := s.sessionRepo.QueryPaged(ctx, &types.SessionListQuery{
+			TenantID: tenantID, UserID: userID, Surface: types.AgentWorkspaceSurface,
+			WorkspaceID: workspace.ID, Page: 1, PageSize: 1000,
+		})
+		if listErr != nil {
+			logger.Warnf(ctx, "agent workspace: list sessions before delete failed: %v", listErr)
+		} else {
+			for _, item := range items {
+				sessionIDs = append(sessionIDs, item.Session.ID)
+			}
+		}
+	}
 	if err := s.workspaceRepo.DeleteCascade(ctx, tenantID, userID, workspace.ID); err != nil {
 		return werrors.NewNotFoundError("工作区不存在")
+	}
+	// Plan files are only removed after the cascade commits; a failed cascade
+	// must not leave the workspace alive with its artifacts already gone.
+	for _, sessionID := range sessionIDs {
+		if err := s.plans.DeleteBySession(ctx, sessionID); err != nil {
+			logger.Warnf(ctx, "agent workspace: delete plan artifacts for session %s failed: %v", sessionID, err)
+		}
 	}
 	return nil
 }
@@ -213,6 +240,10 @@ func (s *agentWorkspaceService) CreateSession(
 	if err != nil {
 		return nil, err
 	}
+	writeMode := strings.TrimSpace(req.WriteMode)
+	if writeMode != "" && !types.IsValidAgentWriteMode(writeMode) {
+		return nil, werrors.NewValidationError("未知的写入模式")
+	}
 	// Leave the title empty when the caller does not supply one so the first
 	// turn can auto-generate a title; the frontend renders a placeholder.
 	title := strings.TrimSpace(req.Title)
@@ -229,6 +260,7 @@ func (s *agentWorkspaceService) CreateSession(
 		Surface:          types.AgentWorkspaceSurface,
 		WorkspaceID:      workspace.ID,
 		AgentSkillID:     skillID,
+		AgentWriteMode:   writeMode,
 		SummaryModelID:   modelID,
 		LastRequestState: state,
 		CreatedAt:        time.Now(),
@@ -329,7 +361,15 @@ func (s *agentWorkspaceService) UpdateSession(
 		}
 		skillID = &validated
 	}
-	if _, err := s.sessionRepo.UpdateAgentWorkspace(ctx, tenantID, userID, id, title, modelID, skillID, state); err != nil {
+	var writeMode *string
+	if req.WriteMode != nil {
+		value := strings.TrimSpace(*req.WriteMode)
+		if value != "" && !types.IsValidAgentWriteMode(value) {
+			return nil, werrors.NewValidationError("未知的写入模式")
+		}
+		writeMode = &value
+	}
+	if _, err := s.sessionRepo.UpdateAgentWorkspace(ctx, tenantID, userID, id, title, modelID, skillID, writeMode, state); err != nil {
 		return nil, err
 	}
 	if req.IsPinned != nil {
@@ -353,7 +393,13 @@ func (s *agentWorkspaceService) DeleteSession(ctx context.Context, id string) er
 	}
 	tenantID, userID, _ := workspaceCaller(ctx)
 	_, err := s.sessionRepo.Delete(ctx, tenantID, userID, id)
-	return err
+	if err != nil {
+		return err
+	}
+	if s.plans != nil {
+		_ = s.plans.DeleteBySession(ctx, id)
+	}
+	return nil
 }
 
 func (s *agentWorkspaceService) ListMessages(
@@ -373,7 +419,7 @@ func (s *agentWorkspaceService) ListMessages(
 
 // RunTurn drives one workspace conversation turn on the shared agent runtime.
 func (s *agentWorkspaceService) RunTurn(
-	ctx context.Context, session *types.Session, assistantMessageID, query string, bus *event.EventBus,
+	ctx context.Context, session *types.Session, assistantMessageID, query, planID, draftKnowledgeID string, bus *event.EventBus,
 ) error {
 	if session == nil || session.Surface != types.AgentWorkspaceSurface {
 		return werrors.NewNotFoundError("会话不存在")
@@ -427,7 +473,26 @@ func (s *agentWorkspaceService) RunTurn(
 			Capabilities: []string{"chunks"},
 		})
 	}
-	systemPrompt, err := s.agentSettings.BuildAgentSystemPrompt(ctx, session.TenantID, session.UserID)
+	writeMode, err := s.agentSettings.EffectiveWriteMode(ctx, session.TenantID, session.UserID, session.AgentWriteMode)
+	if err != nil {
+		return fmt.Errorf("加载写入模式失败：%w", err)
+	}
+	var planView *types.AgentPlanView
+	if strings.TrimSpace(planID) != "" {
+		if s.plans == nil {
+			return werrors.NewValidationError("计划服务未配置")
+		}
+		planView, err = s.plans.GetForExecution(ctx, session.ID, planID)
+		if err != nil {
+			return err
+		}
+		if types.IsValidAgentWriteMode(planView.ExecutionMode) {
+			writeMode = planView.ExecutionMode
+		}
+	}
+	// The prompt is built after the approved plan resolves the effective mode,
+	// so the write rules it states match the tools actually registered below.
+	systemPrompt, err := s.agentSettings.BuildAgentSystemPromptForMode(ctx, session.TenantID, session.UserID, writeMode)
 	if err != nil {
 		return fmt.Errorf("加载智能体设置失败：%w", err)
 	}
@@ -440,10 +505,34 @@ func (s *agentWorkspaceService) RunTurn(
 			systemPrompt = strings.TrimSpace(systemPrompt + "\n\n" + skillBlock)
 		}
 	}
+	if planView != nil {
+		systemPrompt = strings.TrimSpace(systemPrompt + "\n\n" + buildPlanExecutionPrompt(planView))
+	}
+	resolvedDraftKnowledgeID := ""
+	if draftKnowledgeID = strings.TrimSpace(draftKnowledgeID); draftKnowledgeID != "" && s.drafts != nil {
+		draft, draftErr := s.drafts.Get(ctx, draftKnowledgeID)
+		if draftErr != nil {
+			return werrors.NewValidationError("草稿不可用，请刷新后重试：" + draftErr.Error())
+		}
+		if draft == nil {
+			return werrors.NewValidationError("草稿不存在，请刷新后重试")
+		}
+		content := draft.Content
+		if draft.Conflict != nil && draft.Conflict.Content != "" {
+			content = draft.Conflict.Content
+		}
+		systemPrompt = strings.TrimSpace(systemPrompt + "\n\n" + buildDraftMergePrompt(draftKnowledgeID))
+		systemPrompt += "\n\n## 草稿内容（旧版）\n" + content
+		resolvedDraftKnowledgeID = draftKnowledgeID
+	}
 	citationDisabled := false
+	allowedTools := types.AgentWorkspaceToolNames
+	if writeMode == types.AgentWriteModePlan {
+		allowedTools = types.AgentWorkspaceReadOnlyToolNames
+	}
 	agentCfg := &types.AgentConfig{
 		MaxIterations:         12,
-		AllowedTools:          types.AgentWorkspaceToolNames,
+		AllowedTools:          allowedTools,
 		Temperature:           0.2,
 		KnowledgeBases:        kbIDs,
 		KnowledgeIDs:          knowledgeIDs,
@@ -457,20 +546,31 @@ func (s *agentWorkspaceService) RunTurn(
 	}
 
 	turn := &types.AgentWorkspaceTurnContext{
-		SessionID:   session.ID,
-		MessageID:   assistantMessageID,
-		ChatModelID: modelID,
+		SessionID:               session.ID,
+		MessageID:               assistantMessageID,
+		ChatModelID:             modelID,
+		WriteMode:               writeMode,
+		ResolveDraftKnowledgeID: resolvedDraftKnowledgeID,
+	}
+	if planView != nil {
+		turn.PlanID = planView.ID
+		for _, step := range planView.Steps {
+			if step.Status != types.AgentPlanStepDone {
+				turn.PlanStepIndexes = append(turn.PlanStepIndexes, step.Index)
+			}
+		}
 	}
 	scope := types.AgentWorkspaceScope{
 		TenantID:         session.TenantID,
 		UserID:           session.UserID,
+		WorkspaceID:      session.WorkspaceID,
 		KnowledgeBaseIDs: kbIDs,
 		KnowledgeIDs:     knowledgeIDs,
 	}
 	backend := &workspaceTurnBackend{svc: s, scope: scope, turn: turn, chatModel: chatModel}
 	registry := agenttools.NewToolRegistry()
 	registry.SetMaxToolOutputSize(agentWorkspaceToolOutputChars)
-	agenttools.RegisterWorkspaceTools(registry, agenttools.NewWorkspaceTools(backend, scope, turn))
+	agenttools.RegisterWorkspaceTools(registry, agenttools.NewWorkspaceTools(backend, scope, turn), allowedTools...)
 
 	engineInstance := agent.NewAgentEngine(
 		agentCfg, chatModel, registry, bus, kbInfos, nil, session.ID, systemPrompt,
@@ -485,10 +585,35 @@ func (s *agentWorkspaceService) RunTurn(
 		logger.Warnf(ctx, "agent workspace: load history failed: %v", err)
 		history = []chat.Message{}
 	}
+	history = append(history, s.systemEventHistory(ctx, session.ID)...)
 	if _, err := engineInstance.Execute(ctx, session.ID, assistantMessageID, query, history); err != nil {
 		return err
 	}
 	return nil
+}
+
+// systemEventHistory surfaces recent pending-terminal system messages to the
+// model as user-role context. They stay system rows in storage/UI, but some
+// providers reject mid-conversation system messages.
+func (s *agentWorkspaceService) systemEventHistory(ctx context.Context, sessionID string) []chat.Message {
+	rows, err := s.messageRepo.GetRecentMessagesBySession(ctx, sessionID, 20)
+	if err != nil {
+		return nil
+	}
+	events := make([]chat.Message, 0, 5)
+	for index := len(rows) - 1; index >= 0 && len(events) < 5; index-- {
+		message := rows[index]
+		if message.Role != "system" || strings.TrimSpace(message.Content) == "" {
+			continue
+		}
+		events = append(events, chat.Message{
+			Role: "user", Content: "[系统事件] " + message.Content,
+		})
+	}
+	for left, right := 0, len(events)-1; left < right; left, right = left+1, right-1 {
+		events[left], events[right] = events[right], events[left]
+	}
+	return events
 }
 
 // useWorkspaceSkill backs the read-only use_skill tool. It resolves enabled
@@ -775,6 +900,7 @@ func sessionView(session *types.Session, workspace *types.AgentWorkspace) *types
 		Surface:     session.Surface,
 		ModelID:     session.SummaryModelID,
 		SkillID:     session.AgentSkillID,
+		WriteMode:   session.AgentWriteMode,
 		IsPinned:    session.IsPinned,
 		PinnedAt:    session.PinnedAt,
 		CreatedAt:   session.CreatedAt,
@@ -808,6 +934,15 @@ func wsUniqueStrings(values []string) []string {
 }
 
 func wsContainsString(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
+
+func wsContainsInt(values []int, target int) bool {
 	for _, value := range values {
 		if value == target {
 			return true

@@ -97,6 +97,9 @@ type Session struct {
 	// are injected into the Agent system prompt. Empty means no skill. The row
 	// is resolved on every turn so a disabled or deleted skill fails closed.
 	AgentSkillID string `json:"agent_skill_id,omitempty" gorm:"type:varchar(36);not null;default:''"`
+	// AgentWriteMode overrides the owner's default Agent write mode for this
+	// session. Empty follows agent_settings.write_mode.
+	AgentWriteMode string `json:"agent_write_mode,omitempty" gorm:"type:varchar(16);not null;default:''"`
 	// SummaryModelID is the chat model chosen for this session.
 	SummaryModelID string `json:"summary_model_id,omitempty" gorm:"type:varchar(64)"`
 	// IsPinned indicates whether the session is pinned in the list.

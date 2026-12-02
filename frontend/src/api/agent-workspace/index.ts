@@ -19,6 +19,7 @@ export interface AgentWorkspaceSession {
   model_id: string
   skill_id: string
   skill_name?: string
+  write_mode?: 'plan' | 'approve' | 'full' | ''
   knowledge_base_ids: string[]
   knowledge_ids?: string[]
   is_pinned: boolean
@@ -30,7 +31,7 @@ export interface AgentWorkspaceSession {
 export interface AgentWorkspaceMessage {
   id: string
   session_id: string
-  role: 'user' | 'assistant'
+  role: 'user' | 'assistant' | 'system'
   content: string
   agent_steps?: unknown[]
   is_completed?: boolean
@@ -82,7 +83,7 @@ export function deleteAgentWorkspace(id: string) {
 
 export function createAgentWorkspaceSessionInWorkspace(
   workspaceId: string,
-  payload: { title?: string; model_id?: string; skill_id?: string } = {},
+  payload: { title?: string; model_id?: string; skill_id?: string; write_mode?: string } = {},
 ) {
   return post<{ data: AgentWorkspaceSession }>(
     `/api/v1/agent-workspace/workspaces/${encodeURIComponent(workspaceId)}/sessions`,
@@ -94,6 +95,7 @@ export function createAgentWorkspaceSession(payload: {
   title?: string
   model_id?: string
   skill_id?: string
+  write_mode?: string
   knowledge_base_ids?: string[]
   knowledge_ids?: string[]
 }) {
@@ -118,7 +120,7 @@ export function getAgentWorkspaceSession(id: string) {
 
 export function updateAgentWorkspaceSession(
   id: string,
-  payload: { title?: string; model_id?: string; skill_id?: string; is_pinned?: boolean },
+  payload: { title?: string; model_id?: string; skill_id?: string; write_mode?: string; is_pinned?: boolean },
 ) {
   return put<{ data: AgentWorkspaceSession }>(`/api/v1/agent-workspace/sessions/${encodeURIComponent(id)}`, payload)
 }
@@ -148,6 +150,7 @@ export function streamAgentWorkspaceMessage(
   id: string,
   query: string,
   handlers: AgentWorkspaceStreamHandlers,
+  options: { planID?: string; draftKnowledgeID?: string } = {},
 ) {
   const controller = new AbortController()
   let settled = false
@@ -163,7 +166,7 @@ export function streamAgentWorkspaceMessage(
       Accept: 'text/event-stream',
       ...authHeaders(),
     },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query, plan_id: options.planID || '', draft_knowledge_id: options.draftKnowledgeID || '' }),
     signal: controller.signal,
     openWhenHidden: true,
     onopen: async (response) => {
@@ -293,4 +296,55 @@ export function rejectAgentPending(id: string, comment = '') {
     `/api/v1/agent-workspace/pending/${encodeURIComponent(id)}/reject`,
     { comment },
   )
+}
+
+export interface AgentPlanStep {
+  index: number
+  title: string
+  status: 'pending' | 'in_progress' | 'waiting_confirm' | 'done' | 'blocked'
+}
+
+export interface AgentPlan {
+  id: string
+  session_id: string
+  message_id?: string
+  title: string
+  status: 'draft' | 'approved' | 'executing' | 'paused' | 'executed' | 'failed' | 'rejected'
+  steps: AgentPlanStep[]
+  base_documents?: Array<{ knowledge_id: string; title?: string; version_id: string }>
+  revision: number
+  execution_mode?: 'approve' | 'full' | ''
+  content: string
+  read_only: boolean
+  stale_documents?: Array<{ knowledge_id: string; title?: string; version_id: string }>
+  approved_at?: string
+  executed_at?: string
+  created_at: string
+  updated_at: string
+}
+
+export function listAgentPlans(sessionID: string) {
+  return get<{ data: AgentPlan[] }>(`/api/v1/agent-workspace/plans?session_id=${encodeURIComponent(sessionID)}`)
+}
+
+export function getAgentPlan(id: string) {
+  return get<{ data: AgentPlan }>(`/api/v1/agent-workspace/plans/${encodeURIComponent(id)}`)
+}
+
+export function updateAgentPlan(id: string, content: string) {
+  return put<{ data: AgentPlan }>(`/api/v1/agent-workspace/plans/${encodeURIComponent(id)}`, { content })
+}
+
+export function saveAgentPlanRevision(id: string) {
+  return post<{ data: AgentPlan }>(`/api/v1/agent-workspace/plans/${encodeURIComponent(id)}/revision`, {})
+}
+
+export function approveAgentPlan(id: string, executionMode: 'approve' | 'full') {
+  return post<{ data: AgentPlan }>(`/api/v1/agent-workspace/plans/${encodeURIComponent(id)}/approve`, {
+    execution_mode: executionMode,
+  })
+}
+
+export function rejectAgentPlan(id: string) {
+  return post<{ data: AgentPlan }>(`/api/v1/agent-workspace/plans/${encodeURIComponent(id)}/reject`, {})
 }

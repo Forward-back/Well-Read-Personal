@@ -99,10 +99,13 @@ export interface AgentStyleView {
   customized: boolean
 }
 
+export type AgentWriteMode = 'plan' | 'approve' | 'full'
+
 export interface AgentSettingsView {
   nickname: string
   agent_name: string
   reply_style: string
+  write_mode: AgentWriteMode
   global_instruction: string
   persona: string
   username: string
@@ -113,6 +116,7 @@ export interface AgentSettingsPayload {
   nickname: string
   agent_name: string
   reply_style: string
+  write_mode: AgentWriteMode
   global_instruction: string
   persona: string
 }

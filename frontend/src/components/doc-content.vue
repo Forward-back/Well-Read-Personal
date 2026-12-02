@@ -25,7 +25,8 @@ import DocumentPreview from '@/components/document-preview.vue';
 import SettingDrawer from '@/components/settings/SettingDrawer.vue';
 import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue';
 import { getKnowledgeContent } from '@/api/knowledge-base/versions';
-import { commitDocDraft, deleteDocDraft, getDocDraft, saveDocDraft } from '@/api/knowledge-base/drafts';
+import { activateDocDraftConflict, commitDocDraft, deleteDocDraft, getDocDraft, saveDocDraft, type DocDraft } from '@/api/knowledge-base/drafts';
+import LineDiffView from '@/components/LineDiffView.vue';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { useRouter } from 'vue-router';
 import { resolveKnowledgeDownloadFileName } from '@/views/knowledge/knowledgeDownloadFileName';
@@ -544,6 +545,21 @@ let url = ref('')
 // file 类型默认「预览」，URL / 手动创建 默认「全文」
 const viewMode = ref<'chunks' | 'merged' | 'preview'>('merged');
 const editorMode = ref(false);
+const editorLocked = ref(false);
+const editorConflict = ref<DocDraft['conflict'] | null>(null);
+const editorLatestLabel = ref('');
+const editorMergeMode = ref(false);
+const editorMergeSaving = ref(false);
+const editorConflictDiff = ref<GazeDiffLine[]>([]);
+
+function resetEditorDraftState() {
+  editorLocked.value = false;
+  editorConflict.value = null;
+  editorLatestLabel.value = '';
+  editorMergeMode.value = false;
+  editorMergeSaving.value = false;
+  editorConflictDiff.value = [];
+}
 const editorLoading = ref(false);
 const editorContent = ref('');
 const editorBaseVersionId = ref('');
@@ -1007,6 +1023,7 @@ async function openDocEditor() {
   if (!props.details?.id) return
   editorMode.value = true
   editorLoading.value = true
+  resetEditorDraftState()
   try {
     const response = await getKnowledgeContent(props.details.id)
     const doc = response.data
@@ -1019,7 +1036,14 @@ async function openDocEditor() {
       if (draft.data?.content) {
         editorContent.value = draft.data.content
         editorBaseVersionId.value = draft.data.base_version_id || editorBaseVersionId.value
-        hasEditorChanges.value = draft.data.content !== (doc?.markdown || '')
+        editorLocked.value = draft.data.locked === true
+        editorConflict.value = draft.data.conflict || null
+        editorLatestLabel.value =
+          draft.data.latest_version_label || doc?.version?.version_label || ''
+        // A locked draft is read-only until the merge is activated, so its
+        // stale base must not be flushed as if it were a fresh local edit.
+        hasEditorChanges.value =
+          !editorLocked.value && draft.data.content !== (doc?.markdown || '')
       }
     } catch (error: any) {
       const status = error?.status ?? error?.$httpStatus
@@ -1079,6 +1103,93 @@ async function flushDocDraft() {
 async function closeDocEditor() {
   await flushDocDraft()
   editorMode.value = false
+  resetEditorDraftState()
+}
+
+async function activateEditorMerge() {
+  const docId = props.details?.id
+  if (!docId) return
+  try {
+    editorMergeSaving.value = true
+    const response = await activateDocDraftConflict(docId)
+    editorContent.value = response.data.draft.content
+    editorBaseVersionId.value = response.data.draft.base_version_id
+    editorConflict.value = response.data.conflict || response.data.draft.conflict || null
+    editorLatestLabel.value =
+      response.data.latest_version?.version_label || response.data.draft.latest_version_label || ''
+    editorConflictDiff.value = editorConflict.value
+      ? diffGazeLines(editorConflict.value.content, response.data.latest_content ?? editorContent.value)
+      : []
+    editorLocked.value = false
+    editorMergeMode.value = Boolean(editorConflict.value)
+    hasEditorChanges.value = false
+    editorSaveState.value = 'saved'
+  } catch (error: any) {
+    MessagePlugin.error(error?.message || t('agentWorkspace.draftMergeFailed'))
+  } finally {
+    editorMergeSaving.value = false
+  }
+}
+
+async function submitEditorMerge() {
+  const docId = props.details?.id
+  if (!docId) return
+  try {
+    editorMergeSaving.value = true
+    if (editorSaveTimer) {
+      clearTimeout(editorSaveTimer)
+      editorSaveTimer = null
+    }
+    if (hasEditorChanges.value) {
+      await commitDocDraft(docId, {
+        content: editorContent.value,
+        base_version_id: editorBaseVersionId.value,
+        message: t('agentWorkspace.manualEditMessage'),
+      })
+    } else {
+      await deleteDocDraft(docId)
+    }
+    hasEditorChanges.value = false
+    editorSaveState.value = 'saved'
+    resetEditorDraftState()
+    editorMode.value = false
+    viewMode.value = 'preview'
+    emit('contentCommitted', docId)
+    MessagePlugin.success(t('agentWorkspace.submitDraftSuccess'))
+  } catch (error: any) {
+    MessagePlugin.error(error?.message || t('agentWorkspace.submitDraftFailed'))
+  } finally {
+    editorMergeSaving.value = false
+  }
+}
+
+function discardEditorConflict() {
+  const docId = props.details?.id
+  if (!docId) return
+  const dialog = DialogPlugin.confirm({
+    header: t('agentWorkspace.draftDiscardConfirmTitle'),
+    body: t('agentWorkspace.draftDiscardConfirmBody'),
+    theme: 'warning',
+    confirmBtn: t('agentWorkspace.draftDiscard'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      dialog.hide()
+      try {
+        await deleteDocDraft(docId)
+      } catch (error: any) {
+        MessagePlugin.error(error?.message || t('agentWorkspace.draftDiscardFailed'))
+        return
+      }
+      await openDocEditor()
+    },
+  })
+}
+
+async function askGazeMergeFromDoc() {
+  const docId = props.details?.id
+  if (!docId) return
+  if (!(await saveDocDraftNow())) return
+  void router.push({ path: '/platform/agent', query: { mergeDraftDoc: docId } })
 }
 
 async function submitDocDraft() {
@@ -2279,12 +2390,53 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
           </div>
 
           <div v-if="editorMode" class="doc-content-editor">
-            <div v-if="editorLoading" class="chunk-page-loading"><t-loading size="small" /><span>{{ t('common.loading') }}</span></div>
+            <div v-if="(editorLocked || editorConflict) && !editorMergeMode" class="doc-draft-banner">
+              <span>{{ t('agentWorkspace.draftLockedBanner', { version: editorLatestLabel || editorConflict?.version_id || '' }) }}</span>
+              <t-button size="small" variant="text" :loading="editorMergeSaving" @click="activateEditorMerge">{{ t('agentWorkspace.draftViewDiff') }}</t-button>
+              <t-button size="small" variant="text" theme="danger" @click="discardEditorConflict">{{ t('agentWorkspace.draftDiscard') }}</t-button>
+            </div>
+            <div v-if="editorMergeMode" class="doc-merge-pane">
+              <div class="doc-merge-pane__head">
+                <strong>{{ t('agentWorkspace.draftMergeTitle') }}</strong>
+                <span class="doc-merge-pane__hint">{{ t('agentWorkspace.draftMergeHint') }}</span>
+                <div class="doc-merge-pane__actions">
+                  <t-button size="small" theme="primary" :loading="editorMergeSaving" @click="submitEditorMerge">
+                    {{ t('agentWorkspace.draftMergeSubmit') }}
+                  </t-button>
+                  <t-button size="small" variant="outline" @click="askGazeMergeFromDoc">
+                    {{ t('agentWorkspace.draftMergeGaze') }}
+                  </t-button>
+                  <t-button size="small" variant="text" theme="danger" @click="discardEditorConflict">
+                    {{ t('agentWorkspace.draftDiscard') }}
+                  </t-button>
+                  <t-button size="small" variant="text" @click="editorMergeMode = false">
+                    {{ t('agentWorkspace.draftLater') }}
+                  </t-button>
+                </div>
+              </div>
+              <div class="doc-merge-pane__body">
+                <div class="doc-merge-pane__left">
+                  <div class="doc-merge-pane__title">{{ t('agentWorkspace.draftColumn') }}</div>
+                  <LineDiffView :lines="editorConflictDiff" :show-stats="true" />
+                </div>
+                <div class="doc-merge-pane__right">
+                  <div class="doc-merge-pane__title">{{ t('agentWorkspace.latestColumn') }}</div>
+                  <MarkdownEditor
+                    :model-value="editorContent"
+                    default-mode="split"
+                    :save-state="editorSaveState"
+                    @update:model-value="onDocEditorChange"
+                  />
+                </div>
+              </div>
+            </div>
+            <div v-else-if="editorLoading" class="chunk-page-loading"><t-loading size="small" /><span>{{ t('common.loading') }}</span></div>
             <MarkdownEditor
               v-else
               :model-value="editorContent"
               default-mode="split"
               :save-state="editorSaveState"
+              :readonly="editorLocked && !editorMergeMode"
               @update:model-value="onDocEditorChange"
             />
           </div>
@@ -2567,6 +2719,81 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
 }
 
 .doc-content-editor :deep(.md-editor) {
+  flex: 1;
+  min-height: 0;
+}
+
+.doc-draft-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--td-warning-color-3, #f6d9a0);
+  border-radius: 4px;
+  color: var(--td-warning-color-7, #8a5a00);
+  font-size: 13px;
+}
+
+.doc-draft-banner span {
+  flex: 1;
+  min-width: 0;
+}
+
+.doc-merge-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.doc-merge-pane__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  flex-wrap: wrap;
+}
+
+.doc-merge-pane__hint {
+  color: var(--td-text-color-secondary, #666);
+  font-size: 12px;
+}
+
+.doc-merge-pane__actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.doc-merge-pane__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+  flex: 1;
+}
+
+.doc-merge-pane__left,
+.doc-merge-pane__right {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border: 1px solid var(--td-component-stroke, #e0e0e0);
+  border-radius: 4px;
+  overflow: auto;
+}
+
+.doc-merge-pane__title {
+  padding: 6px 10px;
+  color: var(--td-text-color-secondary, #666);
+  font-size: 12px;
+  border-bottom: 1px solid var(--td-component-stroke, #e0e0e0);
+}
+
+.doc-merge-pane__right :deep(.md-editor),
+.doc-merge-pane__left :deep(.line-diff) {
   flex: 1;
   min-height: 0;
 }

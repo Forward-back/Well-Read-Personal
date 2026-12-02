@@ -11,7 +11,11 @@ set -e
 # Directories that may be bind-mounted and need appuser access
 MOUNT_DIRS=(
     /data/files
+    /app/.gaze
 )
+if [ -n "${GAZE_HOME:-}" ] && [ "$GAZE_HOME" != "/app/.gaze" ]; then
+    MOUNT_DIRS+=("$GAZE_HOME")
+fi
 
 for dir in "${MOUNT_DIRS[@]}"; do
     if [ -d "$dir" ]; then

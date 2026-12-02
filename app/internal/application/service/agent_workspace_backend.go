@@ -298,6 +298,97 @@ func (b *workspaceTurnBackend) CreateWorkspacePending(
 	return b.svc.pending.Plan(ctx, req)
 }
 
+func (b *workspaceTurnBackend) WorkspaceWriteMode() string {
+	if b.turn == nil || strings.TrimSpace(b.turn.WriteMode) == "" {
+		return types.AgentWriteModeApprove
+	}
+	return types.NormalizeAgentWriteMode(b.turn.WriteMode)
+}
+
+func (b *workspaceTurnBackend) PlanWorkspaceEdit(
+	ctx context.Context, req *types.AgentDocumentEditRequest,
+) (*types.AgentPendingTask, error) {
+	if b.svc.pending == nil {
+		return nil, fmt.Errorf("确认链未配置")
+	}
+	if req == nil || !b.docInScopeByID(req.KnowledgeID) {
+		return nil, fmt.Errorf("文档不在会话范围内")
+	}
+	planReq := &types.AgentPendingPlanRequest{
+		ToolName:      types.AgentToolEditDocumentSection,
+		RiskLevel:     "L1",
+		Scope:         b.scope,
+		PlanStepIndex: req.PlanStepIndex,
+		Edit: &types.EditDocumentSectionArgs{
+			KnowledgeID:       req.KnowledgeID,
+			Heading:           req.Heading,
+			HeadingLevel:      req.HeadingLevel,
+			Occurrence:        req.Occurrence,
+			Action:            req.Action,
+			Content:           req.Content,
+			ExpectedVersionID: req.ExpectedVersionID,
+			ToolSummary:       req.Summary,
+			PlanStepIndex:     req.PlanStepIndex,
+		},
+	}
+	if b.turn != nil {
+		planReq.Turn = *b.turn
+	}
+	return b.svc.pending.Plan(ctx, planReq)
+}
+
+func (b *workspaceTurnBackend) PlanWorkspaceCreate(
+	ctx context.Context, req *types.AgentDocumentCreateRequest,
+) (*types.AgentPendingTask, error) {
+	if b.svc.pending == nil {
+		return nil, fmt.Errorf("确认链未配置")
+	}
+	if req == nil {
+		return nil, fmt.Errorf("缺少文档内容")
+	}
+	planReq := &types.AgentPendingPlanRequest{
+		ToolName:      types.AgentToolCreateDocument,
+		RiskLevel:     "L1",
+		Scope:         b.scope,
+		PlanStepIndex: req.PlanStepIndex,
+		Create: &types.CreateDocumentArgs{
+			KnowledgeBaseID: req.KnowledgeBaseID,
+			FolderID:        req.FolderID,
+			Title:           req.Title,
+			Content:         req.Content,
+			PlanStepIndex:   req.PlanStepIndex,
+		},
+	}
+	if b.turn != nil {
+		planReq.Turn = *b.turn
+	}
+	return b.svc.pending.Plan(ctx, planReq)
+}
+
+func (b *workspaceTurnBackend) SubmitWorkspacePlan(
+	ctx context.Context, req *types.SubmitPlanRequest,
+) (*types.AgentPlanView, error) {
+	if b.svc.plans == nil {
+		return nil, fmt.Errorf("计划服务未配置")
+	}
+	if b.turn == nil {
+		return nil, fmt.Errorf("缺少回合上下文")
+	}
+	return b.svc.plans.Submit(ctx, b.scope, *b.turn, req)
+}
+
+func (b *workspaceTurnBackend) UpdateWorkspacePlanProgress(
+	ctx context.Context, req *types.UpdatePlanProgressRequest,
+) (*types.AgentPlanView, error) {
+	if b.svc.plans == nil {
+		return nil, fmt.Errorf("计划服务未配置")
+	}
+	if b.turn == nil || strings.TrimSpace(b.turn.PlanID) == "" {
+		return nil, fmt.Errorf("当前回合没有执行中的计划")
+	}
+	return b.svc.plans.UpdateProgress(ctx, b.turn.PlanID, req)
+}
+
 func (b *workspaceTurnBackend) UseWorkspaceSkill(
 	ctx context.Context, req types.UseSkillRequest,
 ) (*types.UseSkillResult, error) {

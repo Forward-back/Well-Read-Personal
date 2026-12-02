@@ -133,12 +133,11 @@ export function applyWorkspaceStreamEvent(
       toolEvent.error = asString(payload.error) || undefined
       const duration = Number(payload.duration_ms)
       if (Number.isFinite(duration) && duration > 0) toolEvent.duration_ms = duration
-      const data = payload.data as Record<string, unknown> | undefined
-      if (data) toolEvent.tool_data = data
+      const data = (payload.data as Record<string, unknown> | undefined) || payload
+      toolEvent.tool_data = data
       state.pendingTools.delete(toolEvent.tool_call_id)
       if (
         toolEvent.success &&
-        data &&
         (toolEvent.tool_name === 'edit_document_section' || toolEvent.tool_name === 'create_document')
       ) {
         return { documentChange: { toolName: toolEvent.tool_name, data } }

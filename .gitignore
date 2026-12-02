@@ -28,6 +28,8 @@ app/web/
 # RAG local data (inside repo, not versioned)
 /data/
 /backups/
+# Agent plan/memory/temp artifacts (file-authoritative, database only indexes)
+/.gaze/
 rag/data/
 rag/models/
 rag/faiss_index.bin

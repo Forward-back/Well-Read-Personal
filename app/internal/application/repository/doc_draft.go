@@ -62,9 +62,13 @@ func (r *docDraftRepository) Upsert(
 		if err := tx.Model(&types.DocDraft{}).
 			Where("id = ?", existing.ID).
 			Updates(map[string]interface{}{
-				"content":         draft.Content,
-				"base_version_id": draft.BaseVersionID,
-				"updated_at":      now,
+				"content":                  draft.Content,
+				"base_version_id":          draft.BaseVersionID,
+				"conflict_content":         draft.ConflictContent,
+				"conflict_base_version_id": draft.ConflictBaseVersionID,
+				"conflict_version_id":      draft.ConflictVersionID,
+				"conflict_created_at":      draft.ConflictCreatedAt,
+				"updated_at":               now,
 			}).Error; err != nil {
 			return err
 		}

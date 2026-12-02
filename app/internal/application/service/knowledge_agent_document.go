@@ -66,11 +66,24 @@ func (s *knowledgeService) GetDocumentContent(
 	return view, nil
 }
 
-// CommitAgentEdit applies one heading-scoped L1 edit: re-chunk the full
-// markdown, replace the chunk set, snapshot the new version and trigger ingest.
-func (s *knowledgeService) CommitAgentEdit(
+// preparedAgentEdit is the shared validation/proposal stage of a section edit.
+// Commit and dry-run use the same computation so the pending preview matches
+// what confirmation will write.
+type preparedAgentEdit struct {
+	tenantID uint64
+	knowledge *types.Knowledge
+	kb        *types.KnowledgeBase
+	markdown  string
+	updated   string
+	section   *markdownSection
+	previous  *types.DocVersion
+	added     int
+	removed   int
+}
+
+func (s *knowledgeService) prepareAgentEdit(
 	ctx context.Context, req *types.AgentDocumentEditRequest,
-) (*types.AgentDocumentEditResult, error) {
+) (*preparedAgentEdit, error) {
 	if req == nil || strings.TrimSpace(req.KnowledgeID) == "" {
 		return nil, werrors.NewValidationError("缺少 knowledge_id")
 	}
@@ -133,6 +146,55 @@ func (s *knowledgeService) CommitAgentEdit(
 	if strings.TrimSpace(updated) == "" {
 		return nil, werrors.NewValidationError("编辑后文档不能为空")
 	}
+	added, removed := estimateChangedLines(markdown, updated)
+	return &preparedAgentEdit{
+		tenantID: tenantID, knowledge: knowledge, kb: kb,
+		markdown: markdown, updated: updated, section: section,
+		previous: previous, added: added, removed: removed,
+	}, nil
+}
+
+// PreviewAgentEdit computes the proposed full markdown without writing.
+func (s *knowledgeService) PreviewAgentEdit(
+	ctx context.Context, req *types.AgentDocumentEditRequest,
+) (*types.AgentDocumentEditPreview, error) {
+	prep, err := s.prepareAgentEdit(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	preview := &types.AgentDocumentEditPreview{
+		DocumentID:          prep.knowledge.ID,
+		Title:               prep.knowledge.Title,
+		SectionHeading:      prep.section.Title,
+		Action:              req.Action,
+		NewMarkdown:         prep.updated,
+		ChangedLinesAdded:   prep.added,
+		ChangedLinesRemoved: prep.removed,
+	}
+	if prep.previous != nil {
+		preview.BaseVersionID = prep.previous.ID
+		preview.BaseVersionLabel = prep.previous.VersionLabel
+	}
+	return preview, nil
+}
+
+// CommitAgentEdit applies one heading-scoped L1 edit: re-chunk the full
+// markdown, replace the chunk set, snapshot the new version and trigger ingest.
+func (s *knowledgeService) CommitAgentEdit(
+	ctx context.Context, req *types.AgentDocumentEditRequest,
+) (*types.AgentDocumentEditResult, error) {
+	prep, err := s.prepareAgentEdit(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	tenantID := prep.tenantID
+	knowledge := prep.knowledge
+	kb := prep.kb
+	updated := prep.updated
+	section := prep.section
+	previous := prep.previous
+	added := prep.added
+	removed := prep.removed
 
 	parsed, parents := splitAgentMarkdown(kb, knowledge, updated)
 	now := time.Now()
@@ -165,7 +227,6 @@ func (s *knowledgeService) CommitAgentEdit(
 
 	s.publishKnowledgeChange(ctx, tenantID, knowledge.ID)
 	s.enqueueQuestionRegenerationAfterEdit(ctx, kb, knowledge)
-	added, removed := estimateChangedLines(markdown, updated)
 	syncStatus := knowledge.EngineSyncStatus
 	if refreshed, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledge.ID); err == nil && refreshed != nil {
 		syncStatus = refreshed.EngineSyncStatus

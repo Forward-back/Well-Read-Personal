@@ -53,6 +53,8 @@ type Handler struct {
 	agentWorkspaceService interfaces.AgentWorkspaceService
 	// agentPendingService owns L2/L3 dry-run confirmation tasks.
 	agentPendingService interfaces.AgentPendingService
+	// agentPlanService owns .gaze plan documents.
+	agentPlanService interfaces.AgentPlanService
 }
 
 // NewHandler creates a new instance of Handler with all necessary dependencies
@@ -80,6 +82,7 @@ func NewHandler(
 	docVersions interfaces.DocumentVersionService,
 	agentWorkspaceService interfaces.AgentWorkspaceService,
 	agentPendingService interfaces.AgentPendingService,
+	agentPlanService interfaces.AgentPlanService,
 ) *Handler {
 	return &Handler{
 		sessionService:       sessionService,
@@ -103,6 +106,7 @@ func NewHandler(
 		docVersions:          docVersions,
 		agentWorkspaceService: agentWorkspaceService,
 		agentPendingService:  agentPendingService,
+		agentPlanService:     agentPlanService,
 		attachmentProcessor: NewAttachmentProcessor(
 			fileService,
 			documentReader,

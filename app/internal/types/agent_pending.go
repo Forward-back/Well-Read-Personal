@@ -51,10 +51,16 @@ type AgentPendingTask struct {
 	TokenConsumedAt    *time.Time      `json:"token_consumed_at,omitempty"`
 	ConfirmComment     string          `json:"confirm_comment,omitempty"`
 	AppliedVersionIDs  JSON            `json:"applied_version_ids"  gorm:"type:jsonb"`
-	Error              string          `json:"error,omitempty"`
-	ExpiresAt          time.Time       `json:"expires_at"`
-	CreatedAt          time.Time       `json:"created_at"`
-	UpdatedAt          time.Time       `json:"updated_at"`
+	// ResolveDraftKnowledgeID marks a confirmed merge that should delete the
+	// owner's draft for this document after the version is applied.
+	ResolveDraftKnowledgeID string `json:"resolve_draft_knowledge_id,omitempty" gorm:"type:varchar(36);not null;default:''"`
+	// PlanID/PlanStepIndexes bind this pending to an approved plan's steps.
+	PlanID          string `json:"plan_id,omitempty"          gorm:"type:varchar(36);not null;default:''"`
+	PlanStepIndexes JSON   `json:"plan_step_indexes,omitempty" gorm:"type:jsonb;not null;default:'[]'::jsonb"`
+	Error           string `json:"error,omitempty"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 // Pending task views expose dry-run diffs without secrets.
@@ -69,6 +75,9 @@ type AgentPendingView struct {
 	DryRun        map[string]interface{}     `json:"dry_run"`
 	Error         string                     `json:"error,omitempty"`
 	AppliedVersions []string                 `json:"applied_version_ids,omitempty"`
+	PlanID          string                   `json:"plan_id,omitempty"`
+	PlanStepIndexes []int                    `json:"plan_step_indexes,omitempty"`
+	ResolveDraftKnowledgeID string           `json:"resolve_draft_knowledge_id,omitempty"`
 }
 
 // AgentConfirmRequest confirms or rejects a pending task.
@@ -219,6 +228,38 @@ type RevertPlan struct {
 	DiffLines        []DiffLine `json:"-"`
 }
 
+// EditSectionEdit records one aggregated section edit in an approve-mode plan.
+type EditSectionEdit struct {
+	Heading      string `json:"heading"`
+	HeadingLevel int    `json:"heading_level,omitempty"`
+	Occurrence   int    `json:"occurrence,omitempty"`
+	Action       string `json:"action"`
+	Summary      string `json:"summary,omitempty"`
+}
+
+// EditDocumentPlan is the approve-mode dry-run for edit_document_section.
+type EditDocumentPlan struct {
+	KnowledgeID      string            `json:"knowledge_id"`
+	Title            string            `json:"title"`
+	NewMarkdown      string            `json:"new_markdown"`
+	BaseVersionID    string            `json:"base_version_id"`
+	BaseVersionLabel string            `json:"base_version_label"`
+	DiffLines        []DiffLine        `json:"-"`
+	AddedLines       int               `json:"added_lines"`
+	RemovedLines     int               `json:"removed_lines"`
+	Edits            []EditSectionEdit `json:"edits"`
+}
+
+// CreateDocumentPlan is the approve-mode dry-run for create_document.
+type CreateDocumentPlan struct {
+	KnowledgeBaseID string     `json:"knowledge_base_id"`
+	FolderID        string     `json:"folder_id"`
+	Title           string     `json:"title"`
+	Markdown        string     `json:"markdown"`
+	DiffLines       []DiffLine `json:"-"`
+	AddedLines      int        `json:"added_lines"`
+}
+
 // AgentMarkdownCommitRequest replaces a document's full markdown and records
 // an audited version (used by confirmed L2/L3 plans).
 type AgentMarkdownCommitRequest struct {
@@ -247,6 +288,12 @@ type AgentPendingPlanRequest struct {
 	Restore   *RestoreDocumentsArgs
 	Overwrite *OverwriteDocumentArgs
 	Revert    *RevertDocumentArgs
+	Edit      *EditDocumentSectionArgs
+	Create    *CreateDocumentArgs
+	// PendingID updates an existing aggregated L1 pending in the same turn.
+	PendingID string
+	// PlanStepIndex is set when the write executes an approved plan step.
+	PlanStepIndex *int
 }
 
 // EncodePlan stores a plan into the DryRun JSON column. diffLines (optional)

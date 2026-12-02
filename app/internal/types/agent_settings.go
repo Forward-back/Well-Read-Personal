@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -61,6 +62,35 @@ func (p *AgentStylePrompts) Scan(value interface{}) error {
 	return json.Unmarshal(data, p)
 }
 
+// Agent write-mode keys. Empty session values follow the settings default.
+const (
+	AgentWriteModePlan    = "plan"
+	AgentWriteModeApprove = "approve"
+	AgentWriteModeFull    = "full"
+)
+
+// AgentWriteModes is the fixed order surfaced to the settings/session UI.
+var AgentWriteModes = []string{AgentWriteModePlan, AgentWriteModeApprove, AgentWriteModeFull}
+
+// IsValidAgentWriteMode reports whether key is a supported write mode.
+func IsValidAgentWriteMode(key string) bool {
+	switch strings.TrimSpace(key) {
+	case AgentWriteModePlan, AgentWriteModeApprove, AgentWriteModeFull:
+		return true
+	default:
+		return false
+	}
+}
+
+// NormalizeAgentWriteMode returns a valid mode, defaulting to approve.
+func NormalizeAgentWriteMode(key string) string {
+	key = strings.TrimSpace(key)
+	if IsValidAgentWriteMode(key) {
+		return key
+	}
+	return AgentWriteModeApprove
+}
+
 // AgentSettings is the owner's Agent-workspace personalisation. One row per
 // user; an absent row means "all defaults".
 type AgentSettings struct {
@@ -69,6 +99,7 @@ type AgentSettings struct {
 	Nickname          string            `json:"nickname"           gorm:"type:varchar(100);not null;default:''"`
 	AgentName         string            `json:"agent_name"         gorm:"type:varchar(100);not null;default:''"`
 	ReplyStyle        string            `json:"reply_style"        gorm:"type:varchar(50);not null;default:'default'"`
+	WriteMode         string            `json:"write_mode"         gorm:"type:varchar(16);not null;default:'approve'"`
 	StylePrompts      AgentStylePrompts `json:"style_prompts"      gorm:"type:text;not null"`
 	GlobalInstruction string            `json:"global_instruction" gorm:"type:text;not null;default:''"`
 	Persona           string            `json:"persona"            gorm:"type:text;not null;default:''"`
@@ -125,6 +156,7 @@ type UpdateAgentSettingsRequest struct {
 	Nickname          string `json:"nickname"`
 	AgentName         string `json:"agent_name"`
 	ReplyStyle        string `json:"reply_style"`
+	WriteMode         string `json:"write_mode"`
 	GlobalInstruction string `json:"global_instruction"`
 	Persona           string `json:"persona"`
 }
@@ -148,6 +180,7 @@ type AgentSettingsView struct {
 	Nickname          string           `json:"nickname"`
 	AgentName         string           `json:"agent_name"`
 	ReplyStyle        string           `json:"reply_style"`
+	WriteMode         string           `json:"write_mode"`
 	GlobalInstruction string           `json:"global_instruction"`
 	Persona           string           `json:"persona"`
 	Username          string           `json:"username"`
@@ -158,12 +191,13 @@ type AgentSettingsView struct {
 // API view. username is the owner's display-name fallback.
 func NewAgentSettingsView(settings *AgentSettings, username string) *AgentSettingsView {
 	if settings == nil {
-		settings = &AgentSettings{ReplyStyle: AgentReplyStyleDefault}
+		settings = &AgentSettings{ReplyStyle: AgentReplyStyleDefault, WriteMode: AgentWriteModeApprove}
 	}
 	view := &AgentSettingsView{
 		Nickname:          settings.Nickname,
 		AgentName:         settings.AgentName,
 		ReplyStyle:        settings.ReplyStyle,
+		WriteMode:         NormalizeAgentWriteMode(settings.WriteMode),
 		GlobalInstruction: settings.GlobalInstruction,
 		Persona:           settings.Persona,
 		Username:          username,

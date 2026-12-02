@@ -24,6 +24,7 @@ services:
         - GOPROXY_ARG=${GOPROXY_ARG:-https://goproxy.cn,direct}
     volumes:
       - ../app:/app
+      - ../.gaze:/app/.gaze
       - anydoc-lib:/app/third_party/anydoc-go/lib
       - go-build-cache:/root/.cache/go-build
       - go-mod-cache:/go/pkg/mod

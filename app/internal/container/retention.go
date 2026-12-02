@@ -4,18 +4,20 @@ import (
 	"context"
 	"time"
 
+	"gaze/internal/agenthome"
 	"gaze/internal/logger"
 	"gaze/internal/types"
 	"gaze/internal/types/interfaces"
 )
 
 // startRetentionService runs daily housekeeping for the Agent workspace: it
-// expires stale confirmation tasks and purges recycle-bin documents older than
-// the 30-day retention window.
+// expires stale confirmation tasks, purges recycle-bin documents older than
+// the 30-day retention window, and trims .gaze scripts/temp after 7 days.
 func startRetentionService(
 	docs interfaces.AgentDocumentService,
 	pending interfaces.AgentPendingService,
 	tenantRepo interfaces.TenantRepository,
+	home *agenthome.Home,
 ) {
 	if docs == nil || pending == nil || tenantRepo == nil {
 		return
@@ -24,6 +26,13 @@ func startRetentionService(
 		run := func() {
 			ctx := logger.CloneContext(context.Background())
 			now := time.Now()
+			if home != nil {
+				if count, err := home.CleanupTemps(7 * 24 * time.Hour); err != nil {
+					logger.Warnf(ctx, "[retention] clean .gaze temp failed: %v", err)
+				} else if count > 0 {
+					logger.Infof(ctx, "[retention] removed %d stale .gaze temp group(s)", count)
+				}
+			}
 			if count, err := pending.PurgeExpired(ctx, now); err != nil {
 				logger.Warnf(ctx, "[retention] expire pending tasks failed: %v", err)
 			} else if count > 0 {

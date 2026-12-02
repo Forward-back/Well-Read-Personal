@@ -108,3 +108,6 @@ make health
 - [部署手册](deployments/README.md)
 - [RAG 文档](rag/README.md)、[MCP 文档](mcp/README.md)
 - [app/README](app/README.md)、[frontend/README](frontend/README.md)
+- [OCR 使用约束](.claude/ocr-usage-policy.md)：Agent 使用 open-code-review 技能前必读
+
+@.claude/ocr-usage-policy.md

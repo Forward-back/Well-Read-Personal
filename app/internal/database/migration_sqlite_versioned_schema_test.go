@@ -67,6 +67,7 @@ var baselineSQLiteTables = []string{
 	"doc_lineage",
 	"agent_workspaces",
 	"doc_drafts",
+	"agent_plans",
 	"doc_version_chunks",
 	"chunk_citation_daily",
 	"knowledge_folders",
@@ -101,8 +102,11 @@ var baselineSQLiteColumns = map[string][]string{
 	"embed_channels":        {"allow_memory"},
 	"mcp_oauth_tokens":      {"principal_type", "principal_id"},
 	"mcp_tool_approvals":    {"enabled"},
-	"sessions":              {"reading_run_id", "surface", "workspace_id"},
+	"sessions":              {"reading_run_id", "surface", "workspace_id", "agent_write_mode"},
 	"doc_versions":          {"session_id", "message_id", "tool_name", "pending_task_id"},
+	"doc_drafts":            {"conflict_content", "conflict_base_version_id", "conflict_version_id", "conflict_created_at"},
+	"agent_pending_tasks":   {"resolve_draft_knowledge_id", "plan_id", "plan_step_indexes"},
+	"agent_settings":        {"write_mode"},
 	"reading_report_drafts": {"version"},
 	"reading_questions":     {"kind", "gap_type", "options", "judgment", "judgment_reason", "judged_at"},
 	"reading_terms":         {"round"},
@@ -123,7 +127,7 @@ func TestSQLiteMigrationsCreateBaselineSchema(t *testing.T) {
 
 	db := openSQLiteDB(t, dbPath)
 	version, dirty := sqliteMigrationState(t, db)
-	require.Equal(t, 14, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces and document drafts")
+	require.Equal(t, 17, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes and plans")
 	require.False(t, dirty)
 
 	for _, table := range baselineSQLiteTables {

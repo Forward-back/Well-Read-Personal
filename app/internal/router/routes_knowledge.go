@@ -89,6 +89,7 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 	kgrp.PUT("/:id/draft", handler.SaveKnowledgeDraft)
 	kgrp.DELETE("/:id/draft", handler.DeleteKnowledgeDraft)
 	kgrp.POST("/:id/draft/commit", handler.CommitKnowledgeDraft)
+	kgrp.POST("/:id/draft/conflict", handler.ActivateKnowledgeDraftConflict)
 }
 
 // RegisterKnowledgeBaseRoutes 注册知识库相关的路由

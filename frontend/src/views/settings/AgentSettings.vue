@@ -38,6 +38,23 @@
     <section class="block">
       <header class="block__header">
         <div>
+          <h3>{{ $t('settingsPages.agentSettings.writeMode.title') }}</h3>
+          <p>{{ $t('settingsPages.agentSettings.writeMode.desc') }}</p>
+        </div>
+      </header>
+      <div class="field">
+        <t-radio-group v-model="form.write_mode" :disabled="loading || saving" @change="saveIdentity">
+          <t-radio value="plan">{{ $t('settingsPages.agentSettings.writeMode.plan') }}</t-radio>
+          <t-radio value="approve">{{ $t('settingsPages.agentSettings.writeMode.approve') }}</t-radio>
+          <t-radio value="full">{{ $t('settingsPages.agentSettings.writeMode.full') }}</t-radio>
+        </t-radio-group>
+        <p class="hint">{{ $t('settingsPages.agentSettings.writeMode.hint') }}</p>
+      </div>
+    </section>
+
+    <section class="block">
+      <header class="block__header">
+        <div>
           <h3>{{ $t('settingsPages.agentSettings.style.title') }}</h3>
           <p>{{ $t('settingsPages.agentSettings.style.desc') }}</p>
         </div>
@@ -185,6 +202,7 @@ const form = reactive<AgentSettingsPayload>({
   nickname: '',
   agent_name: '',
   reply_style: 'default',
+  write_mode: 'approve',
   global_instruction: '',
   persona: '',
 })
@@ -205,6 +223,7 @@ function fill(view: AgentSettingsView) {
   form.nickname = view.nickname
   form.agent_name = view.agent_name
   form.reply_style = view.reply_style || 'default'
+  form.write_mode = view.write_mode || 'approve'
   form.global_instruction = view.global_instruction
   form.persona = view.persona
 }
@@ -214,6 +233,7 @@ function payload(): AgentSettingsPayload {
     nickname: form.nickname,
     agent_name: form.agent_name,
     reply_style: form.reply_style,
+    write_mode: form.write_mode,
     global_instruction: form.global_instruction,
     persona: form.persona,
   }
@@ -246,6 +266,9 @@ async function persist(successMessage?: string) {
     }
     if (successMessage) MessagePlugin.success(successMessage)
   } catch (error: any) {
+    // Roll the optimistic form back to the last saved settings so controls
+    // like write mode do not claim a value the server rejected.
+    if (store.settings) fill(store.settings)
     MessagePlugin.error(error?.message || t('settingsPages.agentSettings.saveFailed'))
   } finally {
     saving.value = false
@@ -258,6 +281,7 @@ function unchanged(): boolean {
   return view.nickname === form.nickname
     && view.agent_name === form.agent_name
     && view.reply_style === form.reply_style
+    && view.write_mode === form.write_mode
     && view.global_instruction === form.global_instruction
     && view.persona === form.persona
 }

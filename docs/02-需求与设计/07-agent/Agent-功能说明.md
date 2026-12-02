@@ -1,7 +1,7 @@
 # Agent：功能说明
 
 > 状态：当前
-> 最后更新：2026-11-30
+> 最后更新：2026-12-02
 > 目标读者：产品、后端、前端、Agent / RAG 开发者
 > 关联：[Agent 原型](Agent插件VSCode原型.html)、[Agent 版本控制技术方案](Agent-版本控制技术方案.md)、[系统总览](../../01-项目总览/系统总览.md)
 
@@ -47,9 +47,11 @@ Agent 页面使用独立工作台，不套 1200px 内容容器；外层仍用共
 | 级别 | 场景 | 执行方式 |
 |---|---|---|
 | L0 只读 | 列出文档、读取结构、读取分块、检索、提炼知识点 | 直接执行，不落版本 |
-| L1 局部编辑 | 编辑某段落、插入摘要、创建 Markdown 文档 | 执行后自动 commit；通知卡提供撤销（前向 revert） |
+| L1 局部编辑 | 编辑某段落、插入摘要、创建 Markdown 文档 | 按会话写入模式：计划模式不写入；写入前确认先生成待确认卡；完全权限直接 commit |
 | L2 结构变更 | 拆分/合并文档、前向回滚；跨文档回链/批量改写未开放 | `dry_run` 返回 Diff + `pending_task_id`；用户确认后签发 `confirm_token`，`apply_change` 成功才 commit |
 | L3 高风险 | 删除、覆盖全文、恢复；彻底删除仅回收站人工操作 | 同 L2，且需二次确认并明确影响范围 |
+
+写入模式（2026-12-02 对齐，未实现）：会话级三档——计划模式（只读 + 可编辑执行计划）、写入前确认（默认，所有写入先确认）、完全权限（L1 直接执行，L2/L3 仍确认）；详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
 
 确认规则：
 
@@ -79,6 +81,8 @@ Agent 页面使用独立工作台，不套 1200px 内容容器；外层仍用共
 | `create_document` | L1 | 在指定知识库/文件夹创建 Markdown |
 | `preview_change` | L1/L2 辅助 | 不落库 Diff 预览 |
 | `revert_document` | L2 | 前向 revert 到指定版本（用户确认） |
+| `submit_plan` | L0（规划，未实现） | 计划模式提交可编辑执行计划；不写文档 |
+| `update_plan_progress` | L0（规划，未实现） | 执行计划时按步骤更新计划复选框与状态 |
 
 P1 已落地（2026-11-28）：`split_document`、`merge_documents`、`revert_document`（L2）与 `delete_document`、`restore_document`、`overwrite_document`（L3，均 dry-run + 用户确认）；跨文档批量改写不在当前工具面。
 
@@ -152,8 +156,8 @@ Diff 卡使用行级增删、上下文折叠与统计；点击行可定位编辑
 1. 会话与消息：复用 chat `sessions`/`messages` + `surface='agent'`（migration 11），问答/阅读列表排除 agent 会话；会话可选模型（KnowledgeQA，存 `summary_model_id`）。
 2. SSE：`POST /api/v1/agent-workspace/sessions/:id/messages` 复用 ReAct 引擎与 AgentStreamHandler 事件（agent_query/thinking/tool_call/tool_result/answer/complete/error）。
 3. 工具：L0 `list_documents`/`get_document`/`search_documents`/`extract_knowledge_points`；L1 `edit_document_section`（replace/append/prepend/delete，自动提交版本）与 `create_document`；不再限制每回合 L1 编辑次数（2026-12-01），失控循环由引擎 MaxIterations 上限兜底。
-4. 写入模式（2026-12-01 owner 对齐，规划）：设置 → 智能体新增「写入模式」两档——**写入前确认（默认）**：所有写操作（含 L1 编辑/新建）先弹确认卡，编辑器面板展示行级 diff；**完全权限**：L1 直接执行，L2/L3 仍确认。**当前实现仍为 L1 自动应用**，两档模式待排期实现。
-5. 已知差距（2026-12-01，待修复）：Agent 编辑当前打开的文档后，编辑器未实时刷新（刷新浏览器后才显示新内容）；实时 SSE 数据链路已排查正常，疑点在前端刷新分支与用户草稿覆盖，修复方案见[阶段记录](../../03-进度与交接/阶段记录/2026-12-01-Agent行级diff展示.md) §5.2。
+4. 写入模式（2026-12-02 owner 对齐，规划）：会话级三档——**计划模式**（只读 + 可编辑执行计划，批准后选执行模式）、**写入前确认（默认）**（所有写入先确认，同文档同回合合并为一张累计 diff 卡）、**完全权限**（L1 直接执行，L2/L3 仍确认）。设置页存新会话默认，输入栏切换并随会话持久化。**当前实现仍为 L1 自动应用**，三档待实现；详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
+5. 已知差距（2026-12-02 对齐，待实现）：① Agent 编辑当前打开的文档后编辑器未实时刷新；② 草稿与外部改动冲突只在提交时报 409 并删除草稿，没有服务端锁定、冲突快照与分屏合并；③ 其他文档变更无 toast、窗口焦点不校验。修复方案：SSE + 焦点校验、当前文档无草稿重载/有草稿进冲突合并、其他文档 toast；冲突面板支持提交合并版本/让 Gaze 合并/放弃/暂不处理。详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md) §5–§6。
 4. 版本：扩展 `doc_versions` 快照链（migration 11 审计列 `session_id/message_id/tool_name`），新增内容替换事务、`/knowledge/:id/content`、`/versions`、`/versions/:id`、`/versions/compare`、`/versions/:id/rollback`；版本对话框支持列表、对比与任意版本回滚，工具卡支持「撤销本次修改」。
 5. 写后索引：每次 L1 全文重切分、单事务替换 chunk 集与快照，`PublishKnowledgeChange` 等待 ≤5s 转后台，入库状态在工具卡与编辑器可见。
 6. 前端：任务新建/历史/删除、文档树、编辑器真实内容、消息与工具卡回放、编辑结果条、版本对话框、会话级模型选择均接真实接口。
@@ -209,9 +213,10 @@ L2/L3 与回收站（2026-11-28）：
 
 ## 9.2 后续批次规划（未实现）
 
-1. **镜像重建与部署验收**：前端镜像重建、部署与 owner 视觉签收（P0-C）。
-2. **技能脚本执行（P2）**：依赖沙箱，本批不做；执行面与提示词注入面分离。
-3. **Markdown 编辑器内核升级（进行中，2026-11-30）**：现有全局 `MarkdownEditor` 仍是 textarea + 高亮覆盖层，点击/光标定位、加粗二次点击持续追加 `**`、折叠错位与撤销失效等问题待修；选定 CodeMirror 6（[ADR 0013](../../06-架构决策/0013-Markdown编辑器内核改用CodeMirror6.md)），依赖、`vendor-editor` 分包、纯函数命令层与单测文件已完成，测试与扩展/`useCodeMirror`/组件接线、5173 验收待续；完成前不进入 P0-C 镜像重建。详见[阶段记录](../../03-进度与交接/阶段记录/2026-11-30-Markdown编辑器CodeMirror内核.md)。
+1. **写入模式、计划文档与草稿冲突（P1-A，2026-12-02 对齐）**：会话级三档写入模式；`.gaze` 计划文件仓与 `submit_plan`/`update_plan_progress`；待确认卡按文档聚合；草稿服务端锁定、冲突快照、分屏合并与让 Gaze 合并；SSE + 焦点刷新。详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
+2. **镜像重建与部署验收**：前端镜像重建、部署与 owner 视觉签收（P0-C 主体已完成，剩余批次签收随 P1-A 一起走）。
+3. **技能脚本执行（P2）**：依赖沙箱，本批不做；执行面与提示词注入面分离。
+4. **Markdown 编辑器内核升级（2026-12-01 已完成）**：全局 `MarkdownEditor` 已切换 CodeMirror 6 并提交、重建前端镜像；后续只按真实输入体验修手感。详见[ADR 0013](../../06-架构决策/0013-Markdown编辑器内核改用CodeMirror6.md)。
 
 ## 10. 非目标
 

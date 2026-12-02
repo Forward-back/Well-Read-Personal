@@ -293,6 +293,15 @@ func (h *Handler) StopSession(c *gin.Context) {
 		return
 	}
 
+	if session.Surface == types.AgentWorkspaceSurface && h.agentPlanService != nil {
+		if _, err := h.agentPlanService.PauseBySession(ctx, sessionID); err != nil {
+			logger.ErrorWithFields(ctx, err, map[string]interface{}{
+				"session_id": sessionID,
+				"stage":      "pause_plan",
+			})
+		}
+	}
+
 	// Write stop event to StreamManager for distributed support
 	stopEvent := interfaces.StreamEvent{
 		ID:        fmt.Sprintf("stop-%d", time.Now().UnixNano()),

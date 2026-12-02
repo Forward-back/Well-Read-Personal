@@ -16,6 +16,10 @@ type AgentPendingRepository interface {
 	ListLineageByDestination(ctx context.Context, tenantID uint64, knowledgeID string) ([]*types.DocLineage, error)
 	// ListExpired returns pending tasks past their expires_at.
 	ListExpired(ctx context.Context, before time.Time, limit int) ([]*types.AgentPendingTask, error)
+	// ListOpenBySession returns still-pending tasks for one session. The Agent
+	// uses it to aggregate L1 edits per document and to block new writes while
+	// a document already has an open confirmation card.
+	ListOpenBySession(ctx context.Context, tenantID uint64, sessionID string) ([]*types.AgentPendingTask, error)
 }
 
 // AgentPendingService plans and executes confirmed structural changes.

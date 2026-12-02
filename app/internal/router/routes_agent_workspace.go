@@ -31,5 +31,11 @@ func RegisterAgentWorkspaceRoutes(r *gin.RouterGroup, h *session.Handler) {
 		workspace.GET("/pending/:id", h.GetAgentPending)
 		workspace.POST("/pending/:id/confirm", h.ConfirmAgentPending)
 		workspace.POST("/pending/:id/reject", h.RejectAgentPending)
+		workspace.GET("/plans", h.ListAgentPlans)
+		workspace.GET("/plans/:id", h.GetAgentPlan)
+		workspace.PUT("/plans/:id", h.UpdateAgentPlanContent)
+		workspace.POST("/plans/:id/revision", h.SaveAgentPlanRevision)
+		workspace.POST("/plans/:id/approve", h.ApproveAgentPlan)
+		workspace.POST("/plans/:id/reject", h.RejectAgentPlan)
 	}
 }

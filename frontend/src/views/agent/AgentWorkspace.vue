@@ -179,6 +179,18 @@
               <FileIcon />
               <span class="agent-tab__label">{{ $t('agentWorkspace.selectDoc') }}</span>
             </button>
+            <button
+              v-if="activePlan"
+              type="button"
+              class="agent-tab is-plan"
+              :class="{ 'is-active': planTabActive }"
+              :title="activePlan.title"
+              @click="planTabActive = true; mergeMode = false"
+            >
+              <GitBranchIcon />
+              <span class="agent-tab__label">{{ $t('agentWorkspace.planTab') }}</span>
+              <span class="agent-tab__close" role="button" :aria-label="$t('common.close')" @click.stop="planTabActive = false">✕</span>
+            </button>
           </div>
           <span class="agent-tabs__spacer" />
           <button
@@ -196,6 +208,11 @@
             </button>
           </t-tooltip>
         </div>
+        <div v-if="(draftLocked || draftConflict) && !mergeMode" class="agent-draft-banner">
+          <span>{{ $t('agentWorkspace.draftLockedBanner', { version: draftLatestLabel || currentDoc?.version?.version_label || '' }) }}</span>
+          <button type="button" class="agent-text-btn" @click="activateDraftMerge">{{ $t('agentWorkspace.draftViewDiff') }}</button>
+          <button type="button" class="agent-text-btn is-danger" @click="discardDraftConflict">{{ $t('agentWorkspace.draftDiscard') }}</button>
+        </div>
         <div v-if="previewDiff" class="agent-diff-pane">
           <div class="agent-diff-pane__head">
             <strong>{{ $t('agentWorkspace.diffPreviewTitle') }}</strong>
@@ -209,7 +226,97 @@
           </div>
           <LineDiffView :lines="previewDiff.lines" class="agent-diff-pane__body" :show-stats="true" />
         </div>
-        <div v-if="!currentDocId" class="agent-editor__empty">
+        <div v-if="mergeMode" class="agent-merge-pane">
+          <div class="agent-merge-pane__head">
+            <strong>{{ $t('agentWorkspace.draftMergeTitle') }}</strong>
+            <span class="agent-hint">{{ $t('agentWorkspace.draftMergeHint') }}</span>
+            <div class="agent-merge-pane__actions">
+              <button type="button" class="agent-text-btn" :disabled="mergeSaving" @click="submitMergedDraft">
+                {{ $t('agentWorkspace.draftMergeSubmit') }}
+              </button>
+              <button type="button" class="agent-text-btn" :disabled="mergeSaving || streaming || !activeSession" @click="askGazeMerge">
+                {{ $t('agentWorkspace.draftMergeGaze') }}
+              </button>
+              <button type="button" class="agent-text-btn is-danger" :disabled="mergeSaving" @click="discardDraftConflict">
+                {{ $t('agentWorkspace.draftDiscard') }}
+              </button>
+              <button type="button" class="agent-text-btn" @click="mergeMode = false">{{ $t('agentWorkspace.draftLater') }}</button>
+            </div>
+          </div>
+          <div class="agent-merge-pane__body">
+            <div class="agent-merge-pane__left">
+              <div class="agent-merge-pane__col-title">{{ $t('agentWorkspace.draftColumn') }}</div>
+              <LineDiffView :lines="draftConflictDiff" class="agent-merge-pane__diff" :show-stats="true" />
+            </div>
+            <div class="agent-merge-pane__right">
+              <div class="agent-merge-pane__col-title">{{ $t('agentWorkspace.latestColumn') }}</div>
+              <MarkdownEditor
+                class="agent-merge-pane__editor"
+                :model-value="editorContent"
+                default-mode="edit"
+                :show-outline="false"
+                :save-state="draftSaveState"
+                @update:model-value="onEditorChange"
+              />
+            </div>
+          </div>
+        </div>
+        <div v-else-if="planTabActive && activePlan" class="agent-plan-pane">
+          <div class="agent-plan-pane__head">
+            <div class="agent-plan-pane__title">
+              <strong>{{ activePlan.title }}</strong>
+              <span class="agent-state" :class="{ 'is-done': activePlan.status === 'executed', 'is-warn': ['rejected', 'failed'].includes(activePlan.status) }">
+                {{ planStatusLabel(activePlan.status) }}
+              </span>
+              <span class="agent-plan-pane__rev">v{{ activePlan.revision }}</span>
+            </div>
+            <div class="agent-plan-pane__actions">
+              <template v-if="activePlan.status === 'draft'">
+                <button type="button" class="agent-text-btn" :disabled="planSaving" @click="savePlanVersion">
+                  {{ $t('agentWorkspace.planSaveVersion') }}
+                </button>
+                <button type="button" class="agent-text-btn" @click="requestPlanRevision">
+                  {{ $t('agentWorkspace.planRequestRevision') }}
+                </button>
+                <button type="button" class="agent-btn is-primary" :disabled="planSaving" @click="requestPlanApproval">
+                  {{ $t('agentWorkspace.planApprove') }}
+                </button>
+                <button type="button" class="agent-text-btn is-danger" @click="rejectPlan">
+                  {{ $t('agentWorkspace.planReject') }}
+                </button>
+              </template>
+              <button
+                v-else-if="['approved', 'paused', 'executing'].includes(activePlan.status)"
+                type="button"
+                class="agent-btn is-primary"
+                :disabled="streaming"
+                @click="continuePlan"
+              >
+                {{ activePlan.status === 'paused' ? $t('agentWorkspace.planContinue') : $t('agentWorkspace.planExecute') }}
+              </button>
+            </div>
+          </div>
+          <div v-if="activePlan.stale_documents?.length" class="agent-plan-pane__stale">
+            {{ $t('agentWorkspace.planStale', { count: activePlan.stale_documents.length }) }}
+          </div>
+          <div v-if="activePlan.steps.length" class="agent-plan-steps">
+            <div v-for="step in activePlan.steps" :key="step.index" class="agent-plan-step" :class="`is-${step.status}`">
+              <span class="agent-plan-step__mark">{{ step.status === 'done' ? '✓' : step.status === 'blocked' ? '!' : step.status === 'waiting_confirm' ? '…' : String(step.index + 1) }}</span>
+              <span class="agent-plan-step__title">{{ step.title }}</span>
+              <span v-if="step.status === 'waiting_confirm'" class="agent-plan-step__hint">{{ $t('agentWorkspace.planStepWaiting') }}</span>
+              <span v-else-if="step.status === 'blocked'" class="agent-plan-step__hint">{{ $t('agentWorkspace.planStepBlocked') }}</span>
+            </div>
+          </div>
+          <MarkdownEditor
+            class="agent-plan-pane__editor"
+            :model-value="planContent"
+            default-mode="edit"
+            :readonly="planReadOnly"
+            :show-outline="false"
+            @update:model-value="onPlanContentChange"
+          />
+        </div>
+        <div v-else-if="!currentDocId" class="agent-editor__empty">
           <p>{{ $t('agentWorkspace.selectDoc') }}</p>
         </div>
         <MarkdownEditor
@@ -220,6 +327,7 @@
           default-mode="edit"
           :show-outline="false"
           :save-state="draftSaveState"
+          :readonly="draftLocked && !mergeMode"
           show-ask-gaze
           @update:model-value="onEditorChange"
           @ask-gaze="handleAskGaze"
@@ -271,6 +379,10 @@
                   <div class="agent-turn__meta">{{ $t('agentWorkspace.you') }} · {{ formatTime(message.created_at) }}</div>
                   <div class="agent-user-box">{{ message.content }}</div>
                 </div>
+              </section>
+              <section v-else-if="message.role === 'system'" class="agent-system-line">
+                <span class="agent-node is-agent" aria-hidden="true" />
+                <span>{{ message.content }}</span>
               </section>
               <template v-else>
                 <section v-if="assistantEvents(message).length" class="agent-turn">
@@ -404,6 +516,25 @@
                 </article>
               </div>
             </section>
+
+            <section v-if="activePlan" class="agent-turn">
+              <span class="agent-node is-agent" aria-hidden="true" />
+              <div class="agent-turn__content">
+                <article class="agent-plan-card">
+                  <header>
+                    <strong>{{ activePlan.title }}</strong>
+                    <span class="agent-state" :class="{ 'is-done': activePlan.status === 'executed', 'is-warn': ['rejected', 'failed'].includes(activePlan.status) }">
+                      {{ planStatusLabel(activePlan.status) }}
+                    </span>
+                    <span class="agent-plan-card__progress">{{ planDoneCount }}/{{ activePlan.steps.length }}</span>
+                  </header>
+                  <p class="agent-plan-card__hint">{{ $t('agentWorkspace.planCardHint') }}</p>
+                  <button type="button" class="agent-btn" @click="planTabActive = true">
+                    {{ $t('agentWorkspace.planOpen') }}
+                  </button>
+                </article>
+              </div>
+            </section>
           </div>
         </div>
 
@@ -427,6 +558,19 @@
           </div>
           <div class="agent-composer__foot">
             <span class="agent-composer__spacer" />
+            <div class="agent-foot-mode">
+              <select
+                :key="writeModeKey"
+                :value="effectiveWriteMode"
+                :disabled="streaming || !activeSession"
+                :aria-label="$t('agentWorkspace.writeModeLabel')"
+                @change="changeSessionWriteMode(($event.target as HTMLSelectElement).value)"
+              >
+                <option value="plan">{{ $t('agentWorkspace.writeModePlan') }}</option>
+                <option value="approve">{{ $t('agentWorkspace.writeModeApprove') }}</option>
+                <option value="full">{{ $t('agentWorkspace.writeModeFull') }}</option>
+              </select>
+            </div>
             <div class="agent-foot-skill">
               <SkillSelector
                 :model-value="activeSession?.skill_id || ''"
@@ -451,7 +595,7 @@
             >
               {{ $t('agentWorkspace.stop') }}
             </button>
-            <button type="button" class="agent-send" :disabled="!canSend" @click="send">
+            <button type="button" class="agent-send" :disabled="!canSend" @click="send()">
               {{ streaming ? $t('agentWorkspace.streaming') : $t('agentWorkspace.send') }}
             </button>
           </div>
@@ -642,6 +786,30 @@
       </div>
     </t-dialog>
 
+    <t-dialog
+      v-model:visible="planApproveVisible"
+      :header="$t('agentWorkspace.planApproveTitle')"
+      width="480px"
+      :footer="false"
+    >
+      <div class="agent-dialog">
+        <p class="agent-hint">{{ $t('agentWorkspace.planApproveHint') }}</p>
+        <div v-if="activePlan?.stale_documents?.length" class="agent-plan-pane__stale">
+          {{ $t('agentWorkspace.planStale', { count: activePlan.stale_documents.length }) }}
+        </div>
+        <t-radio-group v-model="planExecutionMode">
+          <t-radio value="approve">{{ $t('agentWorkspace.writeModeApprove') }}</t-radio>
+          <t-radio value="full">{{ $t('agentWorkspace.writeModeFull') }}</t-radio>
+        </t-radio-group>
+        <div class="agent-dialog__actions">
+          <button type="button" class="agent-btn" @click="planApproveVisible = false">{{ $t('common.cancel') }}</button>
+          <button type="button" class="agent-btn is-primary" :disabled="planSaving" @click="approvePlan">
+            {{ $t('agentWorkspace.planApproveStart') }}
+          </button>
+        </div>
+      </div>
+    </t-dialog>
+
     <Teleport to="body">
       <div
         v-if="sessionMenu.visible"
@@ -669,6 +837,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import {
   AddIcon,
@@ -710,7 +879,14 @@ import {
   confirmAgentPending,
   rejectAgentPending,
   resumeAgentWorkspaceStream,
+  approveAgentPlan,
+  getAgentPlan,
+  listAgentPlans,
+  rejectAgentPlan,
+  saveAgentPlanRevision,
+  updateAgentPlan,
   type AgentPendingView,
+  type AgentPlan,
   type AgentWorkspace,
   type AgentWorkspaceMessage,
   type AgentWorkspaceSession,
@@ -729,10 +905,12 @@ import {
   type DocumentContentView,
 } from '@/api/knowledge-base/versions'
 import {
+  activateDocDraftConflict,
   commitDocDraft,
   deleteDocDraft,
   getDocDraft,
   saveDocDraft,
+  type DocDraft,
 } from '@/api/knowledge-base/drafts'
 import {
   applyWorkspaceStreamEvent,
@@ -768,11 +946,33 @@ type TreeRow = {
 }
 
 const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
 const agentIdentity = useAgentIdentityStore()
 const agentName = computed(() => agentIdentity.agentName)
+const effectiveWriteMode = computed<'plan' | 'approve' | 'full'>(() => {
+  const sessionMode = activeSession.value?.write_mode
+  if (sessionMode === 'plan' || sessionMode === 'approve' || sessionMode === 'full') return sessionMode
+  const fallback = agentIdentity.settings?.write_mode
+  return fallback === 'plan' || fallback === 'full' ? fallback : 'approve'
+})
 const chatCollapsed = ref(false)
 const editorCollapsed = ref(true)
 const draft = ref('')
+const activePlan = ref<AgentPlan | null>(null)
+const planContent = ref('')
+const planTabActive = ref(false)
+const planSaving = ref(false)
+const planApproveVisible = ref(false)
+const planExecutionMode = ref<'approve' | 'full'>('approve')
+let planSaveTimer: ReturnType<typeof setTimeout> | null = null
+const draftLocked = ref(false)
+const draftConflict = ref<DocDraft['conflict'] | null>(null)
+const draftLatestLabel = ref('')
+const mergeMode = ref(false)
+const mergeSaving = ref(false)
+const draftConflictDiff = ref<LineDiffRow[]>([])
+const writeModeKey = ref(0)
 const liveAssistantMessageId = ref('')
 const previewDiff = ref<{ pendingId: string; title: string; lines: LineDiffRow[] } | null>(null)
 
@@ -1147,6 +1347,20 @@ async function loadDocuments() {
   }
 }
 
+let lastFocusRefresh = 0
+async function onWindowFocus() {
+  if (Date.now() - lastFocusRefresh < 2000) return
+  lastFocusRefresh = Date.now()
+  if (!activeSession.value || streaming.value) return
+  try {
+    await loadDocuments()
+    const editorBusy = hasDraftChanges.value || draftSaveState.value === 'saving'
+    if (currentDocId.value && !editorBusy) await loadDocContent()
+  } catch {
+    // focus refresh is best-effort
+  }
+}
+
 async function loadDocContent() {
   if (!currentDocId.value) {
     currentDoc.value = null
@@ -1174,13 +1388,19 @@ async function loadDocContent() {
 async function loadDocDraft(docID: string) {
   try {
     const response = await getDocDraft(docID)
-    if (currentDocId.value !== docID || !response.data) return
-    if (response.data.content) {
+    if (currentDocId.value !== docID) return
+    if (response.data?.content) {
       editorContent.value = response.data.content
       draftBaseVersionId.value =
         response.data.base_version_id || currentDoc.value?.version?.id || ''
       hasDraftChanges.value = response.data.content !== (currentDoc.value?.markdown || '')
       draftSaveState.value = 'saved'
+      draftLocked.value = response.data.locked === true
+      draftConflict.value = response.data.conflict || null
+      draftLatestLabel.value =
+        response.data.latest_version_label || currentDoc.value?.version?.version_label || ''
+    } else {
+      resetMergeState()
     }
   } catch (error: unknown) {
     const status = (error as { status?: number; $httpStatus?: number })?.status ??
@@ -1273,6 +1493,116 @@ async function submitDraft() {
   }
 }
 
+function resetMergeState() {
+  mergeMode.value = false
+  mergeSaving.value = false
+  draftLocked.value = false
+  draftConflict.value = null
+  draftLatestLabel.value = ''
+  draftConflictDiff.value = []
+}
+
+async function activateDraftMerge() {
+  const docID = currentDocId.value
+  if (!docID) return
+  try {
+    mergeSaving.value = true
+    const response = await activateDocDraftConflict(docID)
+    editorContent.value = response.data.draft.content
+    draftBaseVersionId.value = response.data.draft.base_version_id
+    draftConflict.value = response.data.conflict || response.data.draft.conflict || null
+    draftLatestLabel.value =
+      response.data.latest_version?.version_label || response.data.draft.latest_version_label || ''
+    draftConflictDiff.value = draftConflict.value
+      ? diffGazeLines(draftConflict.value.content, response.data.latest_content ?? editorContent.value)
+      : []
+    draftLocked.value = false
+    mergeMode.value = Boolean(draftConflict.value)
+    hasDraftChanges.value = false
+    draftSaveState.value = 'saved'
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.draftMergeFailed'))
+  } finally {
+    mergeSaving.value = false
+  }
+}
+
+async function submitMergedDraft() {
+  const docID = currentDocId.value
+  if (!docID) return
+  try {
+    mergeSaving.value = true
+    if (hasDraftChanges.value) {
+      const saved = await saveDraftNow()
+      if (!saved) return
+      await commitDocDraft(docID, {
+        content: editorContent.value,
+        base_version_id: draftBaseVersionId.value,
+        message: t('agentWorkspace.manualEditMessage'),
+      })
+    } else {
+      await deleteDocDraft(docID)
+    }
+    resetMergeState()
+    await loadDocContent()
+    MessagePlugin.success(t('agentWorkspace.submitDraftSuccess'))
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.submitDraftFailed'))
+  } finally {
+    mergeSaving.value = false
+  }
+}
+
+function discardDraftConflict() {
+  const docID = currentDocId.value
+  if (!docID) return
+  const dialog = DialogPlugin.confirm({
+    header: t('agentWorkspace.draftDiscardConfirmTitle'),
+    body: t('agentWorkspace.draftDiscardConfirmBody'),
+    theme: 'warning',
+    confirmBtn: t('agentWorkspace.draftDiscard'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      dialog.hide()
+      try {
+        await deleteDocDraft(docID)
+      } catch (error: unknown) {
+        MessagePlugin.error(
+          error instanceof Error ? error.message : t('agentWorkspace.draftDiscardFailed'),
+        )
+        return
+      }
+      resetMergeState()
+      await loadDocContent()
+    },
+  })
+}
+
+async function askGazeMerge() {
+  const docID = currentDocId.value
+  if (!docID) return
+  if (effectiveWriteMode.value === 'plan') {
+    planExecutionMode.value = 'approve'
+    const confirmed = await new Promise<boolean>((resolve) => {
+      const dialog = DialogPlugin.confirm({
+        header: t('agentWorkspace.planModeMergeTitle'),
+        body: t('agentWorkspace.planModeMergeBody'),
+        theme: 'warning',
+        confirmBtn: t('common.confirm'),
+        cancelBtn: t('common.cancel'),
+        onConfirm: () => { dialog.hide(); resolve(true) },
+        onCancel: () => { dialog.hide(); resolve(false) },
+        onClose: () => resolve(false),
+      })
+    })
+    if (!confirmed) return
+    await changeSessionWriteMode('approve')
+  }
+  if (!(await saveDraftNow())) return
+  mergeMode.value = false
+  await send(t('agentWorkspace.gazeMergeQuery'), undefined, docID)
+}
+
 function showDraftConflict(message: string) {
   const dialog = DialogPlugin.confirm({
     header: t('agentWorkspace.draftConflict'),
@@ -1353,6 +1683,12 @@ async function selectSession(session: AgentWorkspaceSession) {
   currentVersions.value = []
   docTabs.value = []
   liveTurn.value = null
+  resetMergeState()
+  editorContent.value = ''
+  draftBaseVersionId.value = ''
+  draftSaveState.value = 'saved'
+  hasDraftChanges.value = false
+  previewDiff.value = null
   await Promise.all([loadDocuments(), loadMessages()])
 }
 
@@ -1375,11 +1711,17 @@ async function selectDoc(docId: string) {
 async function activateTab(docId: string) {
   if (!docId) return
   editorCollapsed.value = false
+  planTabActive.value = false
   if (docId === currentDocId.value) {
     void scrollActiveTabIntoView()
     return
   }
   if (currentDocId.value && hasDraftChanges.value) await flushDraft()
+  resetMergeState()
+  editorContent.value = ''
+  draftBaseVersionId.value = ''
+  draftSaveState.value = 'saved'
+  hasDraftChanges.value = false
   currentDocId.value = docId
   await loadDocContent()
   void scrollActiveTabIntoView()
@@ -1406,6 +1748,7 @@ async function closeTab(docId: string) {
   draftBaseVersionId.value = ''
   draftSaveState.value = 'saved'
   hasDraftChanges.value = false
+  resetMergeState()
 }
 
 function onTabsWheel(event: WheelEvent) {
@@ -1702,6 +2045,183 @@ async function changeSessionSkill(value: string) {
   }
 }
 
+async function changeSessionWriteMode(value: string) {
+  const session = activeSession.value
+  if (!session || !['plan', 'approve', 'full'].includes(value) || value === (session.write_mode || '')) return
+  try {
+    const response = await updateAgentWorkspaceSession(session.id, { write_mode: value })
+    activeSession.value = response.data
+    mergeSession(workspaceSessions.value[session.workspace_id] || [], response.data)
+  } catch (error: unknown) {
+    writeModeKey.value++
+    MessagePlugin.error(
+      error instanceof Error ? error.message : t('agentWorkspace.writeModeChangeFailed'),
+    )
+  }
+}
+
+// ---- plan mode ------------------------------------------------------------
+const planReadOnly = computed(() => {
+  const status = activePlan.value?.status
+  return status !== 'draft'
+})
+const planDoneCount = computed(
+  () => activePlan.value?.steps.filter((step) => step.status === 'done').length || 0,
+)
+
+function applyPlan(view: AgentPlan | undefined | null) {
+  if (!view) return
+  activePlan.value = view
+  planContent.value = view.content || ''
+}
+
+let planLoadSeq = 0
+
+async function loadSessionPlan(sessionID: string) {
+  const seq = ++planLoadSeq
+  activePlan.value = null
+  planContent.value = ''
+  if (!sessionID) {
+    planTabActive.value = false
+    return
+  }
+  try {
+    const response = await listAgentPlans(sessionID)
+    if (seq !== planLoadSeq) return
+    const first = response.data?.[0]
+    if (!first) {
+      planTabActive.value = false
+      return
+    }
+    const detail = await getAgentPlan(first.id)
+    if (seq !== planLoadSeq) return
+    applyPlan(detail.data)
+  } catch {
+    // keep the cleared state; the plan tab is optional
+  }
+}
+
+function onPlanContentChange(value: string) {
+  if (planReadOnly.value) return
+  planContent.value = value
+  if (planSaveTimer) clearTimeout(planSaveTimer)
+  planSaveTimer = setTimeout(() => {
+    planSaveTimer = null
+    void savePlanContent()
+  }, 800)
+}
+
+async function savePlanContent(): Promise<boolean> {
+  if (planSaveTimer) {
+    clearTimeout(planSaveTimer)
+    planSaveTimer = null
+  }
+  const plan = activePlan.value
+  if (!plan || planReadOnly.value) return true
+  const content = planContent.value
+  try {
+    planSaving.value = true
+    const response = await updateAgentPlan(plan.id, content)
+    if (activePlan.value?.id !== plan.id) return true
+    if (planContent.value === content) {
+      applyPlan(response.data)
+    } else {
+      // Newer keystrokes landed while the request was in flight; keep them.
+      activePlan.value = { ...response.data, content: planContent.value }
+    }
+    return true
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.planSaveFailed'))
+    return false
+  } finally {
+    planSaving.value = false
+  }
+}
+
+async function savePlanVersion() {
+  const plan = activePlan.value
+  if (!plan || planReadOnly.value) return
+  if (!(await savePlanContent())) return
+  try {
+    planSaving.value = true
+    const response = await saveAgentPlanRevision(plan.id)
+    if (activePlan.value?.id !== plan.id) return
+    applyPlan(response.data)
+    MessagePlugin.success(t('agentWorkspace.planRevisionSaved'))
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.planSaveFailed'))
+  } finally {
+    planSaving.value = false
+  }
+}
+
+function requestPlanApproval() {
+  if (!activePlan.value || activePlan.value.status !== 'draft') return
+  planExecutionMode.value = 'approve'
+  planApproveVisible.value = true
+}
+
+async function approvePlan() {
+  const plan = activePlan.value
+  if (!plan) return
+  if (!(await savePlanContent())) return
+  try {
+    planSaving.value = true
+    const response = await approveAgentPlan(plan.id, planExecutionMode.value)
+    applyPlan(response.data)
+    planApproveVisible.value = false
+    planTabActive.value = true
+    await changeSessionWriteMode(planExecutionMode.value)
+    await send(t('agentWorkspace.planExecuteQuery'), plan.id)
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.planApproveFailed'))
+  } finally {
+    planSaving.value = false
+  }
+}
+
+async function continuePlan() {
+  const plan = activePlan.value
+  if (!plan) return
+  planTabActive.value = true
+  await send(t('agentWorkspace.planContinueQuery'), plan.id)
+}
+
+async function rejectPlan() {
+  const plan = activePlan.value
+  if (!plan) return
+  try {
+    const response = await rejectAgentPlan(plan.id)
+    applyPlan(response.data)
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.planRejectFailed'))
+  }
+}
+
+function requestPlanRevision() {
+  if (!activePlan.value) return
+  draft.value = t('agentWorkspace.planRevisionPrompt', { title: activePlan.value.title })
+  composerInputRef.value?.focus?.()
+}
+
+async function refreshActivePlan() {
+  if (!activePlan.value) return
+  try {
+    const response = await getAgentPlan(activePlan.value.id)
+    applyPlan(response.data)
+  } catch {
+    // keep the previous view
+  }
+}
+
+watch(
+  () => activeSession.value?.id,
+  (sessionID) => {
+    planTabActive.value = false
+    void loadSessionPlan(sessionID || '')
+  },
+)
+
 // ---- slash skill menu -----------------------------------------------------
 function onComposerKeydown(event: KeyboardEvent) {
   if (event.isComposing) return
@@ -1887,6 +2407,7 @@ async function refreshAfterPendingChange() {
   await loadDocuments()
   if (currentDocId.value) await loadDocContent()
   await loadVersions()
+  if (activePlan.value) await refreshActivePlan()
 }
 
 function confirmPending(card: { id: string; tool_name: string; risk_level: string; diff: string }) {
@@ -1931,6 +2452,7 @@ function rejectPending(card: { id: string }) {
         if (previewDiff.value?.pendingId === card.id) previewDiff.value = null
         MessagePlugin.success(t('agentWorkspace.rejectDone'))
         await syncPendingStatuses([card.id])
+        if (activePlan.value) await refreshActivePlan()
       } catch (error: unknown) {
         MessagePlugin.error(error instanceof Error ? error.message : String(error))
       }
@@ -1947,14 +2469,48 @@ function cancelStream() {
   documentChangedInTurn = false
 }
 
-async function send() {
+async function prepareMergeFromRoute() {
+  const docID = String(route.query.mergeDraftDoc || '')
+  if (!docID) return
+  await router.replace({ path: route.path })
+  try {
+    const content = await getKnowledgeContent(docID)
+    const kbID = content.data.knowledge_base_id
+    const candidates = workspaces.value
+      .filter((workspace) => workspace.knowledge_base_ids.includes(kbID))
+      .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+    let workspace = candidates[0]
+    if (!workspace) {
+      const created = await createAgentWorkspace({
+        title: t('agentWorkspace.draftMergeWorkspaceTitle'),
+        knowledge_base_ids: [kbID],
+      })
+      workspace = created.data
+      await loadWorkspaces()
+    }
+    const sessions = await listAgentWorkspaceSessions({ workspace_id: workspace.id, page_size: 1 })
+    let session = sessions.data?.[0]
+    if (!session) {
+      const created = await createAgentWorkspaceSessionInWorkspace(workspace.id)
+      session = created.data
+      await loadWorkspaces()
+    }
+    await selectSession(session)
+    await selectDoc(docID)
+    await activateDraftMerge()
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.draftMergeFailed'))
+  }
+}
+
+async function send(queryOverride?: string, planID?: string, draftKnowledgeID?: string) {
   const session = activeSession.value
   if (!session) {
     openNewSessionFromTopbar()
     return
   }
   if (streaming.value) return
-  const query = draft.value.trim()
+  const query = (queryOverride ?? draft.value).trim()
   if (!query) return
   draft.value = ''
   documentChangedInTurn = false
@@ -1983,7 +2539,7 @@ async function send() {
     onClose() {
       finishTurn()
     },
-  })
+  }, { planID, draftKnowledgeID })
 }
 
 /** Shared by the live POST stream and the resume continue-stream. */
@@ -2007,12 +2563,27 @@ function applyTurnEvent(state: WorkspaceTurnState, event: AgentWorkspaceStreamEv
     return
   }
   const effect = applyWorkspaceStreamEvent(state, event)
+  if (type === 'tool_result') {
+    const payload = (event.data || {}) as Record<string, unknown>
+    const toolName = String(payload.tool_name || '')
+    const toolData = (payload.data || payload) as Record<string, unknown>
+    if (toolName === 'submit_plan' && payload.success !== false && toolData.plan_id) {
+      void getAgentPlan(String(toolData.plan_id)).then((response) => {
+        applyPlan(response.data)
+        planTabActive.value = true
+      }).catch(() => undefined)
+    } else if (activePlan.value) {
+      void refreshActivePlan()
+    }
+  }
   if (effect.documentChange) {
     documentChangedInTurn = true
+    void loadDocuments()
     if (effect.documentChange.data.document_id === currentDocId.value) {
       void loadDocContent()
-    } else if (effect.documentChange.toolName === 'create_document') {
-      void loadDocuments()
+    } else {
+      const title = String(effect.documentChange.data.title || effect.documentChange.data.document_id || '')
+      MessagePlugin.info(t('agentWorkspace.documentChangedElsewhere', { title }))
     }
   }
   scrollChatToBottom()
@@ -2074,6 +2645,7 @@ async function finishTurn() {
     await loadDocuments()
     await loadDocContent()
   }
+  if (activePlan.value) await refreshActivePlan()
   finishing = false
 }
 
@@ -2138,9 +2710,17 @@ function assistantHtml(message: AgentWorkspaceMessage): string {
   return renderDocumentPreviewMarkdown(String(message.content || ''))
 }
 
+function planStatusLabel(status: string): string {
+  const key = `agentWorkspace.planStatus_${status}`
+  const label = t(key)
+  return label === key ? status : label
+}
+
 function toolLabel(name: string): string {
   const map: Record<string, string> = {
     use_skill: t('agentWorkspace.toolUseSkill'),
+    submit_plan: t('agentWorkspace.toolSubmitPlan'),
+    update_plan_progress: t('agentWorkspace.toolUpdatePlanProgress'),
     list_documents: t('agentWorkspace.toolListDocuments'),
     get_document: t('agentWorkspace.toolGetDocument'),
     search_documents: t('agentWorkspace.toolSearchDocuments'),
@@ -2385,13 +2965,18 @@ onMounted(async () => {
   window.addEventListener('pointerdown', onSessionMenuPointerDown)
   window.addEventListener('keydown', onSessionMenuKeydown)
   window.addEventListener('scroll', closeSessionMenu, true)
+  window.addEventListener('focus', onWindowFocus)
   await Promise.all([loadKnowledgeBases(), loadModels(), loadWorkspaces()])
   void agentIdentity.load().catch(() => undefined)
   await loadDocuments()
+  await prepareMergeFromRoute()
 })
 
 onUnmounted(() => {
   if (draftSaveTimer) clearTimeout(draftSaveTimer)
+  if (planSaveTimer) clearTimeout(planSaveTimer)
+  planSaveTimer = null
+  window.removeEventListener('focus', onWindowFocus)
   window.removeEventListener('pointermove', onDragMove)
   window.removeEventListener('pointerdown', onSessionMenuPointerDown)
   window.removeEventListener('keydown', onSessionMenuKeydown)
@@ -3607,6 +4192,225 @@ html[theme-mode="dark"] .agent-page {
   overflow: hidden;
 }
 
+.agent-system-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--ag-muted);
+  font-size: 12px;
+}
+
+.agent-draft-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ag-border-soft);
+  background: var(--ag-raised, var(--ag-paper));
+  color: var(--ag-warn);
+  font-size: 13px;
+}
+
+.agent-draft-banner span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-merge-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.agent-merge-pane__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ag-border-soft);
+}
+
+.agent-merge-pane__actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.agent-merge-pane__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+
+.agent-merge-pane__left,
+.agent-merge-pane__right {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.agent-merge-pane__left {
+  border-right: 1px solid var(--ag-border-soft);
+}
+
+.agent-merge-pane__col-title {
+  padding: 6px 12px;
+  color: var(--ag-muted);
+  font-size: 12px;
+  border-bottom: 1px solid var(--ag-border-soft);
+}
+
+.agent-merge-pane__diff,
+.agent-merge-pane__editor {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.agent-plan-card {
+  border: 1px solid var(--ag-border-soft);
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 70%;
+}
+
+.agent-plan-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-plan-card__progress {
+  margin-left: auto;
+  color: var(--ag-muted);
+  font-size: 12px;
+}
+
+.agent-plan-card__hint {
+  color: var(--ag-muted);
+  font-size: 12px;
+  margin: 0;
+}
+
+.agent-plan-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  background: var(--ag-paper);
+}
+
+.agent-plan-pane__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ag-border-soft);
+}
+
+.agent-plan-pane__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-plan-pane__title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-plan-pane__rev {
+  color: var(--ag-muted);
+  font-size: 12px;
+}
+
+.agent-plan-pane__actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-plan-pane__stale {
+  padding: 8px 12px;
+  color: var(--ag-warn);
+  font-size: 12px;
+}
+
+.agent-plan-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ag-border-soft);
+  max-height: 160px;
+  overflow: auto;
+}
+
+.agent-plan-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.agent-plan-step__mark {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ag-border-soft);
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.agent-plan-step.is-done .agent-plan-step__mark {
+  color: var(--ag-add);
+  border-color: var(--ag-add);
+}
+
+.agent-plan-step.is-blocked .agent-plan-step__mark {
+  color: var(--ag-danger);
+  border-color: var(--ag-danger);
+}
+
+.agent-plan-step.is-waiting_confirm .agent-plan-step__mark {
+  color: var(--ag-warn);
+  border-color: var(--ag-warn);
+}
+
+.agent-plan-step__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-plan-step__hint {
+  margin-left: auto;
+  color: var(--ag-muted);
+  font-size: 12px;
+}
+
+.agent-plan-pane__editor {
+  flex: 1;
+  min-height: 0;
+}
+
+.agent-tab.is-plan {
+  border-style: dashed;
+}
+
 .agent-diff-pane {
   flex: 1;
   min-height: 0;
@@ -3909,6 +4713,22 @@ html[theme-mode="dark"] .agent-page {
   display: flex;
   align-items: center;
   min-width: 0;
+}
+
+.agent-foot-mode select {
+  height: 28px;
+  max-width: 124px;
+  padding: 0 8px;
+  border: 1px solid var(--ag-border-soft);
+  border-radius: 3px;
+  background: var(--ag-paper);
+  color: var(--ag-fg);
+  font-size: 12px;
+}
+
+.agent-foot-mode select:focus-visible {
+  outline: none;
+  border-color: var(--ag-accent);
 }
 
 .agent-foot-skill :deep(.skp-picker-trigger-label) {

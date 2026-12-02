@@ -22,6 +22,10 @@ type AgentSettingsService interface {
 	// Reset removes the owner's row, restoring every default.
 	Reset(ctx context.Context, tenantID uint64, userID string) (*types.AgentSettingsView, error)
 	// BuildAgentSystemPrompt renders the layered Agent-workspace system prompt
-	// for the owner's next turn.
+	// for the owner's next turn using the owner's default write mode.
 	BuildAgentSystemPrompt(ctx context.Context, tenantID uint64, userID string) (string, error)
+	// BuildAgentSystemPromptForMode renders the prompt for an explicit write mode.
+	BuildAgentSystemPromptForMode(ctx context.Context, tenantID uint64, userID, writeMode string) (string, error)
+	// EffectiveWriteMode resolves a session override against the owner default.
+	EffectiveWriteMode(ctx context.Context, tenantID uint64, userID, sessionMode string) (string, error)
 }

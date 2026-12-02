@@ -61,6 +61,25 @@ func (h *KnowledgeHandler) DeleteKnowledgeDraft(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
+// ActivateKnowledgeDraftConflict snapshots the stale draft and loads the
+// latest document into the merge editor.
+// @Summary      激活草稿冲突合并
+// @Tags         知识文档
+// @Accept       json
+// @Produce      json
+// @Security     Bearer
+// @Router       /knowledge/{id}/draft/conflict [post]
+func (h *KnowledgeHandler) ActivateKnowledgeDraftConflict(c *gin.Context) {
+	var req types.ActivateDocDraftConflictRequest
+	_ = c.ShouldBindJSON(&req)
+	result, err := h.draftService.ActivateConflict(c.Request.Context(), secutils.SanitizeForLog(c.Param("id")), &req)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+}
+
 // CommitKnowledgeDraft creates a user_edit version from the draft.
 // @Summary      提交文档草稿
 // @Tags         知识文档

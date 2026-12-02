@@ -21,9 +21,13 @@ const (
 	AgentToolDeleteDocument         = "delete_document"          // L3 (dry-run)
 	AgentToolRestoreDocument        = "restore_document"         // L3 (dry-run)
 	AgentToolOverwriteDocument      = "overwrite_document"       // L3 (dry-run)
+	AgentToolSubmitPlan             = "submit_plan"              // L0 (plan mode)
+	AgentToolUpdatePlanProgress     = "update_plan_progress"     // L0 (plan execution)
 )
 
-// AgentWorkspaceToolNames is the whitelist registered for workspace runs.
+// AgentWorkspaceToolNames is the whitelist registered for workspace runs in
+// approve/full modes. Plan mode registers only the read-only tools plus
+// submit_plan; update_plan_progress appears only during plan execution.
 var AgentWorkspaceToolNames = []string{
 	AgentToolUseSkill,
 	AgentToolListDocuments,
@@ -38,6 +42,17 @@ var AgentWorkspaceToolNames = []string{
 	AgentToolDeleteDocument,
 	AgentToolRestoreDocument,
 	AgentToolOverwriteDocument,
+	AgentToolUpdatePlanProgress,
+}
+
+// AgentWorkspaceReadOnlyToolNames are the tools available in plan mode.
+var AgentWorkspaceReadOnlyToolNames = []string{
+	AgentToolUseSkill,
+	AgentToolListDocuments,
+	AgentToolGetDocument,
+	AgentToolSearchDocuments,
+	AgentToolExtractKnowledgePoints,
+	AgentToolSubmitPlan,
 }
 
 // AgentWorkspaceScope is the authoritative KB/document scope of a session.
@@ -45,6 +60,7 @@ var AgentWorkspaceToolNames = []string{
 type AgentWorkspaceScope struct {
 	TenantID         uint64
 	UserID           string
+	WorkspaceID      string
 	KnowledgeBaseIDs []string
 	KnowledgeIDs     []string
 }
@@ -56,8 +72,16 @@ type AgentWorkspaceTurnContext struct {
 	ActorID   string
 	// Model call used by extract_knowledge_points.
 	ChatModelID string
-	// L1 edits committed so far this turn (each turn allows at most 3).
+	// L1 edits committed so far this turn.
 	EditCount int
+	// WriteMode is snapshotted at turn start: plan, approve, or full.
+	WriteMode string
+	// PlanID/PlanStepIndexes bind writes made while executing an approved plan.
+	PlanID          string
+	PlanStepIndexes []int
+	// ResolveDraftKnowledgeID marks a draft-merge turn; the draft is removed
+	// only after a version of that document is applied.
+	ResolveDraftKnowledgeID string
 }
 
 // AgentWorkspace groups Agent sessions and owns their knowledge-base scope.
@@ -111,6 +135,7 @@ type AgentWorkspaceSessionView struct {
 	ModelID          string     `json:"model_id"`
 	SkillID          string     `json:"skill_id"`
 	SkillName        string     `json:"skill_name,omitempty"`
+	WriteMode        string     `json:"write_mode,omitempty"`
 	KnowledgeBaseIDs []string   `json:"knowledge_base_ids"`
 	KnowledgeIDs     []string   `json:"knowledge_ids,omitempty"`
 	IsPinned         bool       `json:"is_pinned"`
@@ -127,6 +152,7 @@ type CreateAgentWorkspaceSessionRequest struct {
 	Title            string   `json:"title"`
 	ModelID          string   `json:"model_id"`
 	SkillID          string   `json:"skill_id,omitempty"`
+	WriteMode        string   `json:"write_mode,omitempty"`
 	KnowledgeBaseIDs []string `json:"knowledge_base_ids,omitempty"`
 	KnowledgeIDs     []string `json:"knowledge_ids,omitempty"`
 }
@@ -138,14 +164,18 @@ type UpdateAgentWorkspaceSessionRequest struct {
 	Title            *string  `json:"title,omitempty"`
 	ModelID          *string  `json:"model_id,omitempty"`
 	SkillID          *string  `json:"skill_id,omitempty"`
+	WriteMode        *string  `json:"write_mode,omitempty"`
 	IsPinned         *bool    `json:"is_pinned,omitempty"`
 	KnowledgeBaseIDs []string `json:"knowledge_base_ids,omitempty"`
 	KnowledgeIDs     []string `json:"knowledge_ids,omitempty"`
 }
 
-// AgentWorkspaceRunRequest is the SSE chat body.
+// AgentWorkspaceRunRequest is the SSE chat body. PlanID resumes execution of
+// an approved plan instead of a normal chat turn.
 type AgentWorkspaceRunRequest struct {
-	Query string `json:"query"`
+	Query            string `json:"query"`
+	PlanID           string `json:"plan_id,omitempty"`
+	DraftKnowledgeID string `json:"draft_knowledge_id,omitempty"`
 }
 
 // DocumentContentView is a document rendered as markdown, live or at a version.
@@ -184,6 +214,7 @@ type AgentDocumentEditRequest struct {
 	Content           string
 	ExpectedVersionID string
 	Summary           string
+	PlanStepIndex     *int
 }
 
 // AgentDocumentEditResult reports a committed section edit.
@@ -201,6 +232,20 @@ type AgentDocumentEditResult struct {
 	EngineSyncStatus     string `json:"engine_sync_status"`
 }
 
+// AgentDocumentEditPreview is the dry-run of one section edit: the proposed
+// full markdown plus the base version the preview was computed against.
+type AgentDocumentEditPreview struct {
+	DocumentID           string `json:"document_id"`
+	Title                string `json:"title"`
+	SectionHeading       string `json:"section_heading"`
+	Action               string `json:"action"`
+	BaseVersionID        string `json:"base_version_id"`
+	BaseVersionLabel     string `json:"base_version_label"`
+	NewMarkdown          string `json:"new_markdown"`
+	ChangedLinesAdded    int    `json:"changed_lines_added"`
+	ChangedLinesRemoved  int    `json:"changed_lines_removed"`
+}
+
 // AgentDocumentCreateRequest creates a new markdown document.
 type AgentDocumentCreateRequest struct {
 	KnowledgeBaseID string
@@ -211,6 +256,7 @@ type AgentDocumentCreateRequest struct {
 	MessageID       string
 	ToolName        string
 	ActorID         string
+	PlanStepIndex   *int
 }
 
 // AgentDocumentCreateResult reports a created document and its baseline version.
@@ -263,6 +309,7 @@ type EditDocumentSectionArgs struct {
 	Content           string `json:"content"`
 	ExpectedVersionID string `json:"expected_version_id"`
 	ToolSummary       string `json:"tool_summary"`
+	PlanStepIndex     *int   `json:"plan_step_index,omitempty"`
 }
 
 // CreateDocumentArgs is the raw create_document tool payload.
@@ -271,6 +318,7 @@ type CreateDocumentArgs struct {
 	FolderID        string `json:"folder_id"`
 	Title           string `json:"title"`
 	Content         string `json:"content"`
+	PlanStepIndex   *int   `json:"plan_step_index,omitempty"`
 }
 
 // WorkspaceDocumentSummary is one row of list_documents.

@@ -47,6 +47,7 @@ services:
       - data-files:/data/files
       - docreader-tmp:/tmp/docreader:ro
       - ../app/config/config.yaml:/app/config/config.yaml
+      - ../.gaze:/app/.gaze
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 30s
@@ -66,6 +67,7 @@ services:
       - TZ=${TZ:-Asia/Shanghai}
       - GAZE_LANGUAGE=${GAZE_LANGUAGE:-}
       - AUTO_MIGRATE=${AUTO_MIGRATE:-true}
+      - GAZE_HOME=${GAZE_HOME:-/app/.gaze}
       - APP_EXTERNAL_URL=${APP_EXTERNAL_URL:-}
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-}
       # 认证 / 审计

@@ -2818,6 +2818,7 @@ async function createNewSession(value: string): Promise<void> {
 </script>
 
 <template>
+  <div class="kb-detail-root">
   <template v-if="!isFAQ">
     <div ref="dialogHostRef" class="knowledge-layout">
       <div class="document-header">
@@ -3427,6 +3428,7 @@ async function createNewSession(value: string): Promise<void> {
     :is-faq="isFAQ"
     @changed="onTagManageChanged"
   />
+  </div>
 </template>
 <style>
 /* 下拉菜单容器样式已统一至 @/assets/dropdown-menu.less */
@@ -3473,6 +3475,16 @@ async function createNewSession(value: string): Promise<void> {
 }
 </style>
 <style scoped lang="less">
+// Single route root: the shell's page transition cannot animate fragment
+// roots, which left the router view empty when leaving this page.
+.kb-detail-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
 .knowledge-layout {
   display: flex;
   flex-direction: column;

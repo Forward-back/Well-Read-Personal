@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"gaze/internal/types"
@@ -24,6 +25,16 @@ type WorkspaceToolBackend interface {
 	// CreateWorkspacePending stores a dry-run L2/L3 plan and returns its pending
 	// task; nothing is written to documents until the owner confirms.
 	CreateWorkspacePending(ctx context.Context, req *types.AgentPendingPlanRequest) (*types.AgentPendingTask, error)
+	// WorkspaceWriteMode returns the write mode snapshotted for this turn.
+	WorkspaceWriteMode() string
+	// PlanWorkspaceEdit/PlanWorkspaceCreate turn L1 writes into pending cards
+	// in approve mode, bound to this turn's scope.
+	PlanWorkspaceEdit(ctx context.Context, req *types.AgentDocumentEditRequest) (*types.AgentPendingTask, error)
+	PlanWorkspaceCreate(ctx context.Context, req *types.AgentDocumentCreateRequest) (*types.AgentPendingTask, error)
+	// SubmitWorkspacePlan persists a plan-mode execution plan.
+	SubmitWorkspacePlan(ctx context.Context, req *types.SubmitPlanRequest) (*types.AgentPlanView, error)
+	// UpdateWorkspacePlanProgress ticks one plan step while executing.
+	UpdateWorkspacePlanProgress(ctx context.Context, req *types.UpdatePlanProgressRequest) (*types.AgentPlanView, error)
 }
 
 // WorkspaceTools is the registry-facing bundle of workspace tools.
@@ -41,6 +52,8 @@ type WorkspaceTools struct {
 	RestoreDocument        *RestoreDocumentTool
 	OverwriteDocument      *OverwriteDocumentTool
 	RevertDocument         *RevertDocumentTool
+	SubmitPlan             *SubmitPlanTool
+	UpdatePlanProgress     *UpdatePlanProgressTool
 	scope                  types.AgentWorkspaceScope
 	turn                   *types.AgentWorkspaceTurnContext
 }
@@ -65,26 +78,42 @@ func NewWorkspaceTools(
 		RestoreDocument:        &RestoreDocumentTool{BaseTool: newRestoreDocumentBase(), backend: backend, bundleScope: scope, bundleTurn: turn},
 		OverwriteDocument:      &OverwriteDocumentTool{BaseTool: newOverwriteDocumentBase(), backend: backend, bundleScope: scope, bundleTurn: turn},
 		RevertDocument:         &RevertDocumentTool{BaseTool: newRevertDocumentBase(), backend: backend, bundleScope: scope, bundleTurn: turn},
+		SubmitPlan:             &SubmitPlanTool{BaseTool: newSubmitPlanBase(), backend: backend, bundleScope: scope, bundleTurn: turn},
+		UpdatePlanProgress:     &UpdatePlanProgressTool{BaseTool: newUpdatePlanProgressBase(), backend: backend, bundleTurn: turn},
 		scope:                  scope,
 		turn:                   turn,
 	}
 }
 
-// RegisterWorkspaceTools registers every workspace tool on a registry.
-func RegisterWorkspaceTools(registry *ToolRegistry, bundle *WorkspaceTools) {
-	registry.RegisterTool(bundle.UseSkill)
-	registry.RegisterTool(bundle.ListDocuments)
-	registry.RegisterTool(bundle.GetDocument)
-	registry.RegisterTool(bundle.SearchDocuments)
-	registry.RegisterTool(bundle.ExtractKnowledgePoints)
-	registry.RegisterTool(bundle.EditDocumentSection)
-	registry.RegisterTool(bundle.CreateDocument)
-	registry.RegisterTool(bundle.SplitDocument)
-	registry.RegisterTool(bundle.MergeDocuments)
-	registry.RegisterTool(bundle.DeleteDocument)
-	registry.RegisterTool(bundle.RestoreDocument)
-	registry.RegisterTool(bundle.OverwriteDocument)
-	registry.RegisterTool(bundle.RevertDocument)
+// RegisterWorkspaceTools registers workspace tools. A nil allowed slice
+// exposes every tool; a non-nil empty slice exposes none, so callers that
+// compute a dynamic allowlist cannot accidentally fail open.
+func RegisterWorkspaceTools(registry *ToolRegistry, bundle *WorkspaceTools, allowed ...string) {
+	allow := make(map[string]bool, len(allowed))
+	for _, name := range allowed {
+		allow[name] = true
+	}
+	register := func(tool types.Tool) {
+		if allowed != nil && !allow[tool.Name()] {
+			return
+		}
+		registry.RegisterTool(tool)
+	}
+	register(bundle.UseSkill)
+	register(bundle.ListDocuments)
+	register(bundle.GetDocument)
+	register(bundle.SearchDocuments)
+	register(bundle.ExtractKnowledgePoints)
+	register(bundle.EditDocumentSection)
+	register(bundle.CreateDocument)
+	register(bundle.SplitDocument)
+	register(bundle.MergeDocuments)
+	register(bundle.DeleteDocument)
+	register(bundle.RestoreDocument)
+	register(bundle.OverwriteDocument)
+	register(bundle.RevertDocument)
+	register(bundle.SubmitPlan)
+	register(bundle.UpdatePlanProgress)
 }
 
 func failedToolResult(err error) *types.ToolResult {
@@ -357,7 +386,8 @@ func newEditDocumentSectionBase() BaseTool {
 				"action":{"type":"string","enum":["replace","append","prepend","delete"],"description":"编辑动作"},
 				"content":{"type":"string","description":"新正文（delete 时省略）"},
 				"expected_version_id":{"type":"string","description":"读取时的版本 ID；不一致会拒绝编辑"},
-				"tool_summary":{"type":"string","description":"一句变更说明，写入版本记录"}
+				"tool_summary":{"type":"string","description":"一句变更说明，写入版本记录"},
+				"plan_step_index":{"type":"integer","minimum":0,"description":"执行已批准计划时对应的步骤序号"}
 			}
 		}`))
 }
@@ -366,6 +396,23 @@ func (t *EditDocumentSectionTool) Execute(ctx context.Context, args json.RawMess
 	var req types.EditDocumentSectionArgs
 	if err := json.Unmarshal(args, &req); err != nil {
 		return failedToolResult(fmt.Errorf("参数解析失败：%w", err)), nil
+	}
+	if t.backend.WorkspaceWriteMode() == types.AgentWriteModeApprove {
+		task, err := t.backend.PlanWorkspaceEdit(ctx, &types.AgentDocumentEditRequest{
+			KnowledgeID:       req.KnowledgeID,
+			Heading:           req.Heading,
+			HeadingLevel:      req.HeadingLevel,
+			Occurrence:        req.Occurrence,
+			Action:            req.Action,
+			Content:           req.Content,
+			ExpectedVersionID: req.ExpectedVersionID,
+			Summary:           req.ToolSummary,
+			PlanStepIndex:     req.PlanStepIndex,
+		})
+		if err != nil {
+			return failedToolResult(err), nil
+		}
+		return pendingToolResult(task), nil
 	}
 	result, err := t.backend.EditWorkspaceDocumentSection(ctx, types.AgentDocumentEditRequest{
 		KnowledgeID:       req.KnowledgeID,
@@ -419,7 +466,8 @@ func newCreateDocumentBase() BaseTool {
 				"knowledge_base_id":{"type":"string","description":"目标知识库；缺省用会话第一个知识库"},
 				"folder_id":{"type":"string","description":"目标文件夹 ID，缺省根目录"},
 				"title":{"type":"string","description":"文档标题"},
-				"content":{"type":"string","description":"完整 Markdown 正文"}
+				"content":{"type":"string","description":"完整 Markdown 正文"},
+				"plan_step_index":{"type":"integer","minimum":0,"description":"执行已批准计划时对应的步骤序号"}
 			}
 		}`))
 }
@@ -428,6 +476,19 @@ func (t *CreateDocumentTool) Execute(ctx context.Context, args json.RawMessage) 
 	var req types.CreateDocumentArgs
 	if err := json.Unmarshal(args, &req); err != nil {
 		return failedToolResult(fmt.Errorf("参数解析失败：%w", err)), nil
+	}
+	if t.backend.WorkspaceWriteMode() == types.AgentWriteModeApprove {
+		task, err := t.backend.PlanWorkspaceCreate(ctx, &types.AgentDocumentCreateRequest{
+			KnowledgeBaseID: req.KnowledgeBaseID,
+			FolderID:        req.FolderID,
+			Title:           req.Title,
+			Content:         req.Content,
+			PlanStepIndex:   req.PlanStepIndex,
+		})
+		if err != nil {
+			return failedToolResult(err), nil
+		}
+		return pendingToolResult(task), nil
 	}
 	result, err := t.backend.CreateWorkspaceDocument(ctx, types.AgentDocumentCreateRequest{
 		KnowledgeBaseID: req.KnowledgeBaseID,
@@ -451,6 +512,91 @@ func (t *CreateDocumentTool) Execute(ctx context.Context, args json.RawMessage) 
 			"version_id":         result.VersionID,
 			"version_label":      result.VersionLabel,
 			"engine_sync_status": result.EngineSyncStatus,
+		},
+	}, nil
+}
+
+// ---- plan mode ------------------------------------------------------------
+
+type SubmitPlanTool struct {
+	BaseTool
+	backend     WorkspaceToolBackend
+	bundleScope types.AgentWorkspaceScope
+	bundleTurn  *types.AgentWorkspaceTurnContext
+}
+
+func newSubmitPlanBase() BaseTool {
+	return NewBaseTool(types.AgentToolSubmitPlan,
+		"提交一份可编辑的执行计划。计划正文必须包含至少一个 \"- [ ] 步骤\" 复选框；不写入任何知识库文档。",
+		json.RawMessage(`{
+			"type":"object",
+			"required":["content"],
+			"properties":{
+				"title":{"type":"string","description":"计划标题"},
+				"content":{"type":"string","description":"完整计划 Markdown，必须含 - [ ] 步骤"}
+			}
+		}`))
+}
+
+func (t *SubmitPlanTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	var req types.SubmitPlanRequest
+	if err := json.Unmarshal(args, &req); err != nil {
+		return failedToolResult(fmt.Errorf("参数解析失败：%w", err)), nil
+	}
+	view, err := t.backend.SubmitWorkspacePlan(ctx, &req)
+	if err != nil {
+		return failedToolResult(err), nil
+	}
+	output := fmt.Sprintf("已提交执行计划《%s》（%d 个步骤，v%d）。计划正文不写入知识库，等待用户批准。",
+		view.Title, len(view.Steps), view.Revision)
+	return &types.ToolResult{
+		Success: true, Output: output,
+		Data: map[string]interface{}{
+			"plan_id": view.ID, "title": view.Title, "status": view.Status,
+			"revision": view.Revision, "steps": view.Steps, "read_only": view.ReadOnly,
+		},
+	}, nil
+}
+
+type UpdatePlanProgressTool struct {
+	BaseTool
+	backend    WorkspaceToolBackend
+	bundleTurn *types.AgentWorkspaceTurnContext
+}
+
+func newUpdatePlanProgressBase() BaseTool {
+	return NewBaseTool(types.AgentToolUpdatePlanProgress,
+		"执行已批准计划时勾选一个步骤。只更新计划文档复选框与进度，不修改知识库文档。",
+		json.RawMessage(`{
+			"type":"object",
+			"required":["step_index"],
+			"properties":{
+				"step_index":{"type":"integer","minimum":0,"description":"从 0 开始的步骤序号"},
+				"status":{"type":"string","enum":["pending","in_progress","waiting_confirm","done","blocked"],"description":"默认 done"}
+			}
+		}`))
+}
+
+func (t *UpdatePlanProgressTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	var req types.UpdatePlanProgressRequest
+	if err := json.Unmarshal(args, &req); err != nil {
+		return failedToolResult(fmt.Errorf("参数解析失败：%w", err)), nil
+	}
+	if t.bundleTurn == nil || strings.TrimSpace(t.bundleTurn.PlanID) == "" {
+		return failedToolResult(fmt.Errorf("当前回合没有执行中的计划")), nil
+	}
+	view, err := t.backend.UpdateWorkspacePlanProgress(ctx, &req)
+	if err != nil {
+		return failedToolResult(err), nil
+	}
+	if strings.TrimSpace(req.Status) == "" {
+		req.Status = types.AgentPlanStepDone
+	}
+	return &types.ToolResult{
+		Success: true,
+		Output:  fmt.Sprintf("计划《%s》更新步骤 %d：%s。", view.Title, req.StepIndex+1, req.Status),
+		Data: map[string]interface{}{
+			"plan_id": view.ID, "status": view.Status, "steps": view.Steps,
 		},
 	}, nil
 }

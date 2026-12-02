@@ -12,6 +12,7 @@ import (
 // L2/L3 building blocks (markdown commits, trash, restore, purge, trash list).
 type AgentDocumentService interface {
 	GetDocumentContent(ctx context.Context, knowledgeID, versionID string) (*types.DocumentContentView, error)
+	PreviewAgentEdit(ctx context.Context, req *types.AgentDocumentEditRequest) (*types.AgentDocumentEditPreview, error)
 	CommitAgentEdit(ctx context.Context, req *types.AgentDocumentEditRequest) (*types.AgentDocumentEditResult, error)
 	CreateAgentDocument(ctx context.Context, req *types.AgentDocumentCreateRequest) (*types.AgentDocumentCreateResult, error)
 	CommitAgentMarkdown(ctx context.Context, req *types.AgentMarkdownCommitRequest) (*types.DocVersion, error)
@@ -36,7 +37,7 @@ type AgentWorkspaceService interface {
 	UpdateSession(ctx context.Context, id string, req *types.UpdateAgentWorkspaceSessionRequest) (*types.AgentWorkspaceSessionView, error)
 	DeleteSession(ctx context.Context, id string) error
 	ListMessages(ctx context.Context, id string, page, pageSize int) ([]*types.Message, error)
-	RunTurn(ctx context.Context, session *types.Session, assistantMessageID, query string, bus *event.EventBus) error
+	RunTurn(ctx context.Context, session *types.Session, assistantMessageID, query, planID, draftKnowledgeID string, bus *event.EventBus) error
 }
 
 // KnowledgeChangePublisher triggers engine ingest for one document.

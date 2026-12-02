@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"gaze/internal/types"
@@ -74,6 +75,22 @@ func (r *agentPendingRepository) ListExpired(
 		Where("status = ? AND expires_at < ?", types.AgentPendingStatusPending, before).
 		Order("expires_at ASC").
 		Limit(limit).
+		Find(&rows).Error
+	return rows, err
+}
+
+func (r *agentPendingRepository) ListOpenBySession(
+	ctx context.Context, tenantID uint64, sessionID string,
+) ([]*types.AgentPendingTask, error) {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return nil, nil
+	}
+	var rows []*types.AgentPendingTask
+	err := r.db.WithContext(ctx).
+		Where("tenant_id = ? AND session_id = ? AND status = ? AND expires_at > ?",
+			tenantID, sessionID, types.AgentPendingStatusPending, time.Now()).
+		Order("created_at ASC").
 		Find(&rows).Error
 	return rows, err
 }

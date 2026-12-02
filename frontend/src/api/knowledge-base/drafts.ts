@@ -6,6 +6,22 @@ export interface DocDraft {
   content: string
   base_version_id: string
   updated_at: string
+  locked?: boolean
+  latest_version_id?: string
+  latest_version_label?: string
+  conflict?: {
+    content: string
+    base_version_id: string
+    version_id: string
+    created_at: string
+  }
+}
+
+export interface DocDraftConflictActivation {
+  draft: DocDraft
+  latest_content: string
+  latest_version?: DocVersion
+  conflict?: DocDraft['conflict']
 }
 
 export interface DocDraftCommitResult {
@@ -26,6 +42,13 @@ export function saveDocDraft(
 
 export function deleteDocDraft(knowledgeID: string) {
   return del<{ success: boolean }>(`/api/v1/knowledge/${encodeURIComponent(knowledgeID)}/draft`)
+}
+
+export function activateDocDraftConflict(knowledgeID: string) {
+  return post<{ data: DocDraftConflictActivation }>(
+    `/api/v1/knowledge/${encodeURIComponent(knowledgeID)}/draft/conflict`,
+    {},
+  )
 }
 
 export function commitDocDraft(

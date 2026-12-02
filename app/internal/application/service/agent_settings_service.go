@@ -45,10 +45,14 @@ func (s *agentSettingsService) Update(
 	update.Nickname = strings.TrimSpace(update.Nickname)
 	update.AgentName = strings.TrimSpace(update.AgentName)
 	update.ReplyStyle = strings.TrimSpace(update.ReplyStyle)
+	update.WriteMode = strings.TrimSpace(update.WriteMode)
 	update.GlobalInstruction = strings.TrimSpace(update.GlobalInstruction)
 	update.Persona = strings.TrimSpace(update.Persona)
 	if update.ReplyStyle == "" {
 		update.ReplyStyle = types.AgentReplyStyleDefault
+	}
+	if update.WriteMode == "" {
+		update.WriteMode = types.AgentWriteModeApprove
 	}
 	if err := validateAgentSettingsFields(&update); err != nil {
 		return nil, err
@@ -64,6 +68,7 @@ func (s *agentSettingsService) Update(
 	settings.Nickname = update.Nickname
 	settings.AgentName = update.AgentName
 	settings.ReplyStyle = update.ReplyStyle
+	settings.WriteMode = update.WriteMode
 	settings.GlobalInstruction = update.GlobalInstruction
 	settings.Persona = update.Persona
 	if settings.StylePrompts == nil {
@@ -145,7 +150,13 @@ func (s *agentSettingsService) Reset(
 }
 
 func (s *agentSettingsService) BuildAgentSystemPrompt(
-	ctx context.Context, _ uint64, userID string,
+	ctx context.Context, tenantID uint64, userID string,
+) (string, error) {
+	return s.BuildAgentSystemPromptForMode(ctx, tenantID, userID, "")
+}
+
+func (s *agentSettingsService) BuildAgentSystemPromptForMode(
+	ctx context.Context, _ uint64, userID, writeMode string,
 ) (string, error) {
 	settings, err := s.repo.Get(ctx, userID)
 	if err != nil {
@@ -154,7 +165,26 @@ func (s *agentSettingsService) BuildAgentSystemPrompt(
 	if settings == nil {
 		settings = defaultAgentSettings(0, userID)
 	}
-	return buildWorkspaceAgentSystemPrompt(settings, s.ownerUsername(ctx, userID)), nil
+	if !types.IsValidAgentWriteMode(writeMode) {
+		writeMode = types.NormalizeAgentWriteMode(settings.WriteMode)
+	}
+	return buildWorkspaceAgentSystemPrompt(settings, s.ownerUsername(ctx, userID), writeMode), nil
+}
+
+func (s *agentSettingsService) EffectiveWriteMode(
+	ctx context.Context, _ uint64, userID, sessionMode string,
+) (string, error) {
+	if mode := strings.TrimSpace(sessionMode); types.IsValidAgentWriteMode(mode) {
+		return mode, nil
+	}
+	settings, err := s.repo.Get(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if settings != nil {
+		return types.NormalizeAgentWriteMode(settings.WriteMode), nil
+	}
+	return types.AgentWriteModeApprove, nil
 }
 
 func (s *agentSettingsService) ownerUsername(ctx context.Context, userID string) string {
@@ -174,6 +204,7 @@ func defaultAgentSettings(tenantID uint64, userID string) *types.AgentSettings {
 		UserID:       userID,
 		TenantID:     tenantID,
 		ReplyStyle:   types.AgentReplyStyleDefault,
+		WriteMode:    types.AgentWriteModeApprove,
 		StylePrompts: types.AgentStylePrompts{},
 	}
 }
@@ -187,6 +218,9 @@ func validateAgentSettingsFields(req *types.UpdateAgentSettingsRequest) error {
 	}
 	if !types.IsValidAgentReplyStyle(req.ReplyStyle) {
 		return werrors.NewValidationError("未知的回复风格")
+	}
+	if !types.IsValidAgentWriteMode(req.WriteMode) {
+		return werrors.NewValidationError("未知的写入模式")
 	}
 	if utf8.RuneCountInString(req.GlobalInstruction) > types.AgentSettingsInstructionMax {
 		return werrors.NewValidationError("全局指令超出长度上限")

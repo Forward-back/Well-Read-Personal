@@ -13,8 +13,10 @@ import (
 	"github.com/google/uuid"
 
 	werrors "gaze/internal/errors"
+	"gaze/internal/logger"
 	"gaze/internal/types"
 	"gaze/internal/types/interfaces"
+	secutils "gaze/internal/utils"
 )
 
 // AgentPendingService builds L2/L3 dry-run plans, stores them as pending
@@ -25,6 +27,9 @@ type agentPendingService struct {
 	knowledgeRepo interfaces.KnowledgeRepository
 	docs          interfaces.AgentDocumentService
 	docVersions   interfaces.DocumentVersionService
+	drafts        interfaces.DocumentDraftRepository
+	messages      interfaces.MessageRepository
+	plans         interfaces.AgentPlanService
 }
 
 // NewAgentPendingService wires the L2/L3 confirmation chain.
@@ -34,6 +39,9 @@ func NewAgentPendingService(
 	knowledgeRepo interfaces.KnowledgeRepository,
 	docs interfaces.AgentDocumentService,
 	docVersions interfaces.DocumentVersionService,
+	drafts interfaces.DocumentDraftRepository,
+	messages interfaces.MessageRepository,
+	plans interfaces.AgentPlanService,
 ) interfaces.AgentPendingService {
 	return &agentPendingService{
 		pendingRepo:   pendingRepo,
@@ -41,6 +49,9 @@ func NewAgentPendingService(
 		knowledgeRepo: knowledgeRepo,
 		docs:          docs,
 		docVersions:   docVersions,
+		drafts:        drafts,
+		messages:      messages,
+		plans:         plans,
 	}
 }
 
@@ -72,7 +83,26 @@ func (s *agentPendingService) Plan(
 	}
 	var diff string
 	var targets []string
+	var reuse *types.AgentPendingTask
 	switch req.ToolName {
+	case types.AgentToolEditDocumentSection:
+		plan, existing, err := s.planEdit(ctx, req.Scope, req.Edit, req.Turn)
+		if err != nil {
+			return nil, err
+		}
+		reuse = existing
+		task.DryRun = types.EncodePlan(req.ToolName, plan, composeEditDiff(plan), plan.DiffLines)
+		task.BaseVersionID = plan.BaseVersionID
+		targets = []string{plan.KnowledgeID}
+		diff = composeEditDiff(plan)
+	case types.AgentToolCreateDocument:
+		plan, err := s.planCreate(ctx, req.Scope, req.Create)
+		if err != nil {
+			return nil, err
+		}
+		task.DryRun = types.EncodePlan(req.ToolName, plan, composeCreateDiff(plan), plan.DiffLines)
+		targets = nil
+		diff = composeCreateDiff(plan)
 	case types.AgentToolSplitDocument:
 		plan, err := s.planSplit(ctx, req.Scope, req.Split)
 		if err != nil {
@@ -118,6 +148,9 @@ func (s *agentPendingService) Plan(
 		task.BaseVersionID = plan.BaseVersionID
 		targets = []string{plan.KnowledgeID}
 		diff = composeOverwriteDiff(plan)
+		if req.Turn.ResolveDraftKnowledgeID != "" && req.Turn.ResolveDraftKnowledgeID == plan.KnowledgeID {
+			task.ResolveDraftKnowledgeID = req.Turn.ResolveDraftKnowledgeID
+		}
 	case types.AgentToolRevertDocument:
 		plan, err := s.planRevert(ctx, req.Scope, req.Revert)
 		if err != nil {
@@ -129,11 +162,44 @@ func (s *agentPendingService) Plan(
 	default:
 		return nil, werrors.NewValidationError("不支持的结构操作：" + req.ToolName)
 	}
+	task.PlanID = strings.TrimSpace(req.Turn.PlanID)
+	if req.PlanStepIndex != nil {
+		if task.PlanID != "" && !wsContainsInt(req.Turn.PlanStepIndexes, *req.PlanStepIndex) {
+			return nil, werrors.NewValidationError(fmt.Sprintf(
+				"计划步骤 %d 不在本回合可执行步骤内", *req.PlanStepIndex+1,
+			))
+		}
+		raw, _ := json.Marshal([]int{*req.PlanStepIndex})
+		task.PlanStepIndexes = types.JSON(raw)
+	}
+	if reuse != nil {
+		reuse.ToolName = req.ToolName
+		reuse.RiskLevel = req.RiskLevel
+		reuse.SessionID = req.Turn.SessionID
+		reuse.MessageID = req.Turn.MessageID
+		reuse.DryRun = task.DryRun
+		reuse.BaseVersionID = task.BaseVersionID
+		reuse.PlanID = task.PlanID
+		reuse.PlanStepIndexes = mergePlanStepIndexes(reuse.PlanStepIndexes, task.PlanStepIndexes)
+		reuse.ResolveDraftKnowledgeID = task.ResolveDraftKnowledgeID
+		reuse.Status = types.AgentPendingStatusPending
+		reuse.ExpiresAt = time.Now().Add(types.AgentPendingTTL)
+		reuse.UpdatedAt = time.Now()
+		task = reuse
+	}
 	rawTargets, _ := json.Marshal(targets)
 	task.TargetKnowledgeIDs = types.JSON(rawTargets)
+	if reuse != nil {
+		if err := s.pendingRepo.Save(ctx, task); err != nil {
+			return nil, err
+		}
+		s.updatePendingPlanSteps(ctx, task, types.AgentPlanStepWaiting)
+		return task, nil
+	}
 	if err := s.pendingRepo.Create(ctx, task); err != nil {
 		return nil, err
 	}
+	s.updatePendingPlanSteps(ctx, task, types.AgentPlanStepWaiting)
 	_ = diff
 	return task, nil
 }
@@ -169,6 +235,8 @@ func (s *agentPendingService) Confirm(
 		task.Status = types.AgentPendingStatusExpired
 		task.UpdatedAt = now
 		_ = s.pendingRepo.Save(ctx, task)
+		s.appendPendingTerminal(ctx, task, "待确认变更已过期，未写入任何文档。")
+		s.updatePendingPlanSteps(ctx, task, types.AgentPlanStepBlocked)
 		return nil, werrors.NewValidationError("待确认任务已过期，请让 Agent 重新预览")
 	}
 	// Issue and immediately consume the confirmation token: the token exists
@@ -192,6 +260,8 @@ func (s *agentPendingService) Confirm(
 		task.Status = types.AgentPendingStatusFailed
 		task.Error = execErr.Error()
 		_ = s.pendingRepo.Save(ctx, task)
+		s.appendPendingTerminal(ctx, task, "执行失败："+execErr.Error())
+		s.updatePendingPlanSteps(ctx, task, types.AgentPlanStepBlocked)
 		return nil, execErr
 	}
 	raw, _ := json.Marshal(applied)
@@ -200,6 +270,8 @@ func (s *agentPendingService) Confirm(
 	if err := s.pendingRepo.Save(ctx, task); err != nil {
 		return nil, err
 	}
+	s.appendPendingTerminal(ctx, task, "变更已执行并提交版本。")
+	s.updatePendingPlanSteps(ctx, task, types.AgentPlanStepDone)
 	return &types.AgentPendingExecuteResult{
 		PendingID:       task.ID,
 		Status:          task.Status,
@@ -228,6 +300,12 @@ func (s *agentPendingService) Reject(
 		if err := s.pendingRepo.Save(ctx, task); err != nil {
 			return nil, err
 		}
+		message := "用户已驳回本次待确认变更。"
+		if task.ConfirmComment != "" {
+			message += " 理由：" + task.ConfirmComment
+		}
+		s.appendPendingTerminal(ctx, task, message)
+		s.updatePendingPlanSteps(ctx, task, types.AgentPlanStepBlocked)
 	}
 	return pendingView(task), nil
 }
@@ -244,6 +322,8 @@ func (s *agentPendingService) PurgeExpired(ctx context.Context, before time.Time
 		if err := s.pendingRepo.Save(ctx, task); err != nil {
 			continue
 		}
+		s.appendPendingTerminal(ctx, task, "待确认变更已过期，未写入任何文档。")
+		s.updatePendingPlanSteps(ctx, task, types.AgentPlanStepBlocked)
 		count++
 	}
 	return count, nil
@@ -371,6 +451,51 @@ func (s *agentPendingService) execute(
 			return nil, err
 		}
 		return nil, nil
+	case types.AgentToolEditDocumentSection:
+		var plan types.EditDocumentPlan
+		if err := decodePlan(task, &plan); err != nil {
+			return nil, err
+		}
+		if err := s.ensureCurrentVersion(ctx, tenantID, plan.KnowledgeID, plan.BaseVersionID); err != nil {
+			return nil, err
+		}
+		version, err := s.docs.CommitAgentMarkdown(ctx, &types.AgentMarkdownCommitRequest{
+			KnowledgeID:       plan.KnowledgeID,
+			ActorID:           actor,
+			SessionID:         task.SessionID,
+			MessageID:         task.MessageID,
+			ToolName:          task.ToolName,
+			PendingTaskID:     task.ID,
+			SourceType:        types.DocVersionSourceAgentEdit,
+			Title:             "Agent 编辑：" + plan.Title,
+			Description:       composeEditDiff(&plan),
+			Markdown:          plan.NewMarkdown,
+			ExpectedVersionID: plan.BaseVersionID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		s.clearResolvedDraft(ctx, tenantID, task)
+		return []string{version.ID}, nil
+	case types.AgentToolCreateDocument:
+		var plan types.CreateDocumentPlan
+		if err := decodePlan(task, &plan); err != nil {
+			return nil, err
+		}
+		created, err := s.docs.CreateAgentDocument(ctx, &types.AgentDocumentCreateRequest{
+			KnowledgeBaseID: plan.KnowledgeBaseID,
+			FolderID:        plan.FolderID,
+			Title:           plan.Title,
+			Content:         plan.Markdown,
+			SessionID:       task.SessionID,
+			MessageID:       task.MessageID,
+			ToolName:        task.ToolName,
+			ActorID:         actor,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return []string{created.VersionID}, nil
 	case types.AgentToolOverwriteDocument:
 		var plan types.OverwritePlan
 		if err := decodePlan(task, &plan); err != nil {
@@ -399,6 +524,7 @@ func (s *agentPendingService) execute(
 		if err != nil {
 			return nil, err
 		}
+		s.clearResolvedDraft(ctx, tenantID, task)
 		return []string{version.ID}, nil
 	case types.AgentToolRevertDocument:
 		var plan types.RevertPlan
@@ -418,6 +544,117 @@ func (s *agentPendingService) execute(
 	default:
 		return nil, werrors.NewValidationError("不支持的结构操作：" + task.ToolName)
 	}
+}
+
+// appendPendingTerminal records a small system message so the next Agent turn
+// knows the outcome of a confirmation card.
+func (s *agentPendingService) appendPendingTerminal(
+	ctx context.Context, task *types.AgentPendingTask, result string,
+) {
+	if s.messages == nil || task == nil || strings.TrimSpace(task.SessionID) == "" {
+		return
+	}
+	title := pendingPlanTitle(task)
+	label := task.ToolName
+	if title != "" {
+		label = fmt.Sprintf("%s《%s》", task.ToolName, title)
+	}
+	content := fmt.Sprintf("待确认任务 %s：%s", label, result)
+	_, err := s.messages.CreateMessage(ctx, &types.Message{
+		ID:          uuid.NewString(),
+		SessionID:   task.SessionID,
+		Role:        "system",
+		Content:     content,
+		IsCompleted: true,
+		CreatedAt:   time.Now(),
+	})
+	if err != nil {
+		logger.Warnf(ctx, "agent pending: append terminal message failed: %v", err)
+	}
+}
+
+func pendingPlanTitle(task *types.AgentPendingTask) string {
+	var wrapper struct {
+		Plan struct {
+			Title string `json:"title"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal(task.DryRun, &wrapper); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(wrapper.Plan.Title)
+}
+
+func mergePlanStepIndexes(existing, incoming types.JSON) types.JSON {
+	seen := map[int]bool{}
+	merged := make([]int, 0)
+	for _, raw := range []types.JSON{existing, incoming} {
+		var indexes []int
+		if len(raw) > 0 {
+			_ = json.Unmarshal(raw, &indexes)
+		}
+		for _, index := range indexes {
+			if seen[index] {
+				continue
+			}
+			seen[index] = true
+			merged = append(merged, index)
+		}
+	}
+	raw, _ := json.Marshal(merged)
+	return types.JSON(raw)
+}
+
+// updatePendingPlanSteps mirrors the terminal state of a plan-bound pending
+// into the plan document checkboxes.
+func (s *agentPendingService) updatePendingPlanSteps(
+	ctx context.Context, task *types.AgentPendingTask, status string,
+) {
+	if s.plans == nil || task == nil || strings.TrimSpace(task.PlanID) == "" {
+		return
+	}
+	// The retention sweep (PurgeExpired) runs without a request-scoped tenant
+	// or user; fill the identity in from the task so UpdateProgress can
+	// resolve the plan under the same execution guard as the API path.
+	if _, ok := types.TenantIDFromContext(ctx); !ok {
+		ctx = context.WithValue(ctx, types.TenantIDContextKey, task.TenantID)
+	}
+	if _, ok := types.UserIDFromContext(ctx); !ok && strings.TrimSpace(task.UserID) != "" {
+		ctx = context.WithValue(ctx, types.UserIDContextKey, task.UserID)
+	}
+	var indexes []int
+	if len(task.PlanStepIndexes) > 0 {
+		_ = json.Unmarshal(task.PlanStepIndexes, &indexes)
+	}
+	for _, index := range indexes {
+		if _, err := s.plans.UpdateProgress(ctx, task.PlanID, &types.UpdatePlanProgressRequest{
+			StepIndex: index, Status: status,
+		}); err != nil {
+			logger.Warnf(ctx, "agent pending: mirror plan step %d failed: %v", index, err)
+		}
+	}
+}
+
+// clearResolvedDraft deletes the owner draft only after a merge-intent
+// pending has actually produced a new version.
+func (s *agentPendingService) clearResolvedDraft(
+	ctx context.Context, tenantID uint64, task *types.AgentPendingTask,
+) {
+	if s.drafts == nil || task == nil {
+		return
+	}
+	knowledgeID := strings.TrimSpace(task.ResolveDraftKnowledgeID)
+	if knowledgeID == "" {
+		return
+	}
+	userID := task.UserID
+	if actor, ok := types.UserIDFromContext(ctx); ok && strings.TrimSpace(actor) != "" {
+		userID = actor
+	}
+	if strings.TrimSpace(userID) == "" {
+		return
+	}
+	_ = s.drafts.Delete(ctx, tenantID, userID, knowledgeID)
 }
 
 func (s *agentPendingService) ensureCurrentVersion(
@@ -611,7 +848,7 @@ func (s *agentPendingService) planOverwrite(
 	}
 	plan := &types.OverwritePlan{
 		KnowledgeID: knowledge.ID, Title: knowledge.Title,
-		NewMarkdown: finalizeMarkdown(content),
+		NewMarkdown:   finalizeMarkdown(content),
 		BaseVersionID: baseID, BaseVersionLabel: baseLabel,
 		AddedLines: added, RemovedLines: removed,
 	}
@@ -646,6 +883,131 @@ func (s *agentPendingService) planRevert(
 	}, nil
 }
 
+func (s *agentPendingService) planEdit(
+	ctx context.Context, scope types.AgentWorkspaceScope,
+	args *types.EditDocumentSectionArgs, turn types.AgentWorkspaceTurnContext,
+) (*types.EditDocumentPlan, *types.AgentPendingTask, error) {
+	if args == nil || strings.TrimSpace(args.KnowledgeID) == "" {
+		return nil, nil, werrors.NewValidationError("缺少 knowledge_id")
+	}
+	knowledge, err := s.ensureInScope(ctx, scope, args.KnowledgeID)
+	if err != nil {
+		return nil, nil, err
+	}
+	view, err := s.docs.GetDocumentContent(ctx, knowledge.ID, "")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	open, err := s.pendingRepo.ListOpenBySession(ctx, scope.TenantID, turn.SessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var existing *types.AgentPendingTask
+	var editPlan *types.EditDocumentPlan
+	for _, task := range open {
+		if task == nil || task.ToolName != types.AgentToolEditDocumentSection {
+			continue
+		}
+		var candidate types.EditDocumentPlan
+		if err := decodePlan(task, &candidate); err != nil || candidate.KnowledgeID != knowledge.ID {
+			continue
+		}
+		if strings.TrimSpace(task.MessageID) != strings.TrimSpace(turn.MessageID) {
+			return nil, nil, werrors.NewValidationError("该文档已有待确认变更，请先确认或驳回后再让 Agent 继续编辑")
+		}
+		existing = task
+		editPlan = &candidate
+		break
+	}
+
+	edit := types.EditSectionEdit{
+		Heading: args.Heading, HeadingLevel: args.HeadingLevel,
+		Occurrence: args.Occurrence, Action: args.Action, Summary: args.ToolSummary,
+	}
+	if editPlan != nil {
+		section, _, err := locateMarkdownSection(editPlan.NewMarkdown, args.Heading, args.HeadingLevel, args.Occurrence)
+		if err != nil {
+			return nil, nil, werrors.NewValidationError(err.Error())
+		}
+		updated, err := applySectionEdit(editPlan.NewMarkdown, section, args.Action, args.Content)
+		if err != nil {
+			return nil, nil, werrors.NewValidationError(err.Error())
+		}
+		if len([]rune(updated)) > manualContentMaxLength {
+			return nil, nil, werrors.NewValidationError(
+				fmt.Sprintf("编辑后文档超过长度限制（最多%d个字符）", manualContentMaxLength),
+			)
+		}
+		editPlan.NewMarkdown = updated
+		editPlan.Edits = append(editPlan.Edits, edit)
+	} else {
+		preview, err := s.docs.PreviewAgentEdit(ctx, &types.AgentDocumentEditRequest{
+			KnowledgeID:       args.KnowledgeID,
+			Heading:           args.Heading,
+			HeadingLevel:      args.HeadingLevel,
+			Occurrence:        args.Occurrence,
+			Action:            args.Action,
+			Content:           args.Content,
+			ExpectedVersionID: args.ExpectedVersionID,
+			Summary:           args.ToolSummary,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		editPlan = &types.EditDocumentPlan{
+			KnowledgeID:      knowledge.ID,
+			Title:            preview.Title,
+			NewMarkdown:      preview.NewMarkdown,
+			BaseVersionID:    preview.BaseVersionID,
+			BaseVersionLabel: preview.BaseVersionLabel,
+			Edits:            []types.EditSectionEdit{edit},
+		}
+	}
+	editPlan.Title = knowledge.Title
+	editPlan.AddedLines, editPlan.RemovedLines = estimateChangedLines(view.Markdown, editPlan.NewMarkdown)
+	editPlan.DiffLines = buildLineDiff(view.Markdown, editPlan.NewMarkdown)
+	return editPlan, existing, nil
+}
+
+func (s *agentPendingService) planCreate(
+	ctx context.Context, scope types.AgentWorkspaceScope, args *types.CreateDocumentArgs,
+) (*types.CreateDocumentPlan, error) {
+	if args == nil || strings.TrimSpace(args.Title) == "" {
+		return nil, werrors.NewValidationError("create_document 需要文档标题")
+	}
+	kbID := strings.TrimSpace(args.KnowledgeBaseID)
+	if kbID == "" && len(scope.KnowledgeBaseIDs) > 0 {
+		kbID = scope.KnowledgeBaseIDs[0]
+	}
+	if !wsContainsString(scope.KnowledgeBaseIDs, kbID) {
+		return nil, werrors.NewValidationError("知识库不在会话范围内")
+	}
+	content := secutils.CleanMarkdown(args.Content)
+	if strings.TrimSpace(content) == "" {
+		return nil, werrors.NewValidationError("文档内容不能为空")
+	}
+	if len([]rune(content)) > manualContentMaxLength {
+		return nil, werrors.NewValidationError(fmt.Sprintf("内容长度超出限制（最多%d个字符）", manualContentMaxLength))
+	}
+	title, ok := secutils.ValidateInput(args.Title)
+	if !ok {
+		return nil, werrors.NewValidationError("标题包含非法字符或超出长度限制")
+	}
+	if strings.TrimSpace(title) == "" {
+		return nil, werrors.NewValidationError("create_document 需要文档标题")
+	}
+	plan := &types.CreateDocumentPlan{
+		KnowledgeBaseID: kbID,
+		FolderID:        strings.TrimSpace(args.FolderID),
+		Title:           title,
+		Markdown:        content,
+	}
+	plan.AddedLines = len(strings.Split(content, "\n"))
+	plan.DiffLines = buildLineDiff("", content)
+	return plan, nil
+}
+
 // ---- helpers --------------------------------------------------------------
 
 func (s *agentPendingService) ownedTask(
@@ -666,6 +1028,10 @@ func pendingView(task *types.AgentPendingTask) *types.AgentPendingView {
 		ID: task.ID, SessionID: task.SessionID, MessageID: task.MessageID,
 		ToolName: task.ToolName, RiskLevel: task.RiskLevel, Status: task.Status,
 		ExpiresAt: task.ExpiresAt, Error: task.Error,
+		PlanID: task.PlanID, ResolveDraftKnowledgeID: task.ResolveDraftKnowledgeID,
+	}
+	if len(task.PlanStepIndexes) > 0 {
+		_ = json.Unmarshal(task.PlanStepIndexes, &view.PlanStepIndexes)
 	}
 	var dryRun map[string]interface{}
 	if len(task.DryRun) > 0 {
@@ -734,4 +1100,17 @@ func composeOverwriteDiff(plan *types.OverwritePlan) string {
 
 func composeRevertDiff(plan *types.RevertPlan) string {
 	return fmt.Sprintf("回滚《%s》到版本 %s（%d 字），生成新的回滚版本。", plan.Title, plan.TargetVersionLabel, len([]rune(plan.TargetMarkdown)))
+}
+
+func composeEditDiff(plan *types.EditDocumentPlan) string {
+	headings := make([]string, 0, len(plan.Edits))
+	for _, edit := range plan.Edits {
+		headings = append(headings, fmt.Sprintf("「%s」%s", edit.Heading, edit.Action))
+	}
+	return fmt.Sprintf("编辑《%s》：共 %d 处章节修改（%s），+%d/-%d 行。",
+		plan.Title, len(plan.Edits), strings.Join(headings, "、"), plan.AddedLines, plan.RemovedLines)
+}
+
+func composeCreateDiff(plan *types.CreateDocumentPlan) string {
+	return fmt.Sprintf("新建文档《%s》（%d 字，+%d 行）。", plan.Title, len([]rune(plan.Markdown)), plan.AddedLines)
 }
