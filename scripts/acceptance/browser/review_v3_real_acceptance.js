@@ -295,59 +295,30 @@ async function verifyBrowser(page, browser, seeded) {
   const rootDom = await readHeatmapDom(page)
   if (!rootDom.rows.some((row) => row.includes(SCOPE_NAME))) throw new Error('seeded scope missing from root heatmap')
   if (!rootDom.cols.some((col) => col.includes('测试库'))) throw new Error('KB fallback column missing from root heatmap')
+  // Redesign: root rows are second-level groups (top-7 + other). Row drill only
+  // applies to selected row groups with children and is covered by the mock
+  // heatmap suite; here we assert the seeded rows render as leaf aggregation.
+  const rowKinds = await page.evaluate((name) => {
+    const heads = [...document.querySelectorAll('.heatmap__rowhead')]
+    const mine = heads.filter((el) => el.innerText.includes(name))
+    return mine.map((el) => ({ tag: el.tagName, text: el.innerText.trim().slice(0, 40) }))
+  }, SCOPE_NAME)
+  if (!rowKinds.length) throw new Error('seeded scope rows missing after aggregation change')
+  record('ui-root', `seeded rows=${JSON.stringify(rowKinds)}`)
+
   if (rootDom.expand) {
     await page.click('[data-testid="review-v3-heatmap-expand"]')
-    await page.waitForFunction(
-      () => !document.querySelector('[data-testid="review-v3-heatmap-expand"]')
-        && document.querySelectorAll('.heatmap__cell').length > 0,
-      { timeout: 15000 },
-    )
+    await page.waitForFunction((name) => {
+      if (document.querySelector('[data-testid="review-v3-heatmap-expand"]')) return false
+      const rows = [...document.querySelectorAll('.heatmap__rowhead')].map((el) => el.innerText)
+      const cols = [...document.querySelectorAll('.heatmap__colhead')].map((el) => el.innerText)
+      const wantRows = Array.from({ length: 10 }, (_, i) => `${name}-G${i + 1}`)
+      const wantCols = Array.from({ length: 10 }, (_, i) => `${name}-T${i + 1}`)
+      return wantRows.every((w) => rows.some((r) => r.includes(w)))
+        && wantCols.every((w) => cols.some((c) => c.includes(w)))
+        && cols.some((c) => c.includes('测试库'))
+    }, { timeout: 15000 }, SCOPE_NAME)
   }
-  record('ui-root', 'seeded scope and KB fallback visible')
-
-  await page.waitForFunction((name) => {
-    return [...document.querySelectorAll('.heatmap__rowhead')].some((el) => el.innerText.includes(name))
-  }, { timeout: 15000 }, SCOPE_NAME)
-  const drillState = await page.evaluate((name) => {
-    const rowhead = [...document.querySelectorAll('.heatmap__rowhead')].find((el) => el.innerText.includes(name))
-    if (!rowhead) return { found: false, html: document.querySelector('.heatmap__grid')?.innerHTML?.slice(0, 800) || '' }
-    const tag = rowhead.tagName
-    const drillable = tag === 'BUTTON'
-    if (drillable) rowhead.click()
-    return { found: true, tag, drillable }
-  }, SCOPE_NAME)
-  if (!drillState.found) throw new Error(`seeded scope row missing: ${drillState.html}`)
-  if (!drillState.drillable) throw new Error(`seeded scope row rendered as ${drillState.tag}, not drillable`)
-  await page.waitForFunction((id) => location.search.includes(`scope=${id}`), { timeout: 15000 }, seeded.scopeID)
-  await waitForHeatmap(page)
-  try {
-    await page.waitForFunction(
-      () => [...document.querySelectorAll('.heatmap__rowhead')].some((el) => el.innerText.includes('-G1')),
-      { timeout: 15000 },
-    )
-  } catch (err) {
-    const debug = await page.evaluate(() => ({
-      url: location.href,
-      rows: [...document.querySelectorAll('.heatmap__rowhead')].map((el) => el.innerText.trim()),
-      error: document.querySelector('.heatmap__error')?.innerText || '',
-      empty: document.querySelector('[data-testid="review-v3-heatmap-empty"]')?.innerText || '',
-      scope: document.querySelector('.heatmap__scope')?.innerText || '',
-    }))
-    await page.screenshot({ path: path.join(OUT, 'review_v3_real_drill_fail.png'), fullPage: true })
-    throw new Error(`scoped heatmap rows unexpected: ${JSON.stringify(debug)}`)
-  }
-
-  const scopedDom = await readHeatmapDom(page)
-  if (!scopedDom.otherRow || !scopedDom.otherCol) throw new Error('other buckets missing after drill')
-  if (!scopedDom.expand) throw new Error('expand button missing after drill')
-  record('ui-drill', `rows=${scopedDom.rows.length} columns=${scopedDom.cols.length} other buckets visible`)
-
-  await page.click('[data-testid="review-v3-heatmap-expand"]')
-  await page.waitForFunction(() => {
-    const rows = document.querySelectorAll('.heatmap__rowhead').length
-    const cols = document.querySelectorAll('.heatmap__colhead').length
-    return rows === 10 && cols === 12
-  }, { timeout: 15000 })
   const expandedDom = await readHeatmapDom(page)
   if (expandedDom.otherRow || expandedDom.otherCol) throw new Error('other buckets still visible after expand')
   record('ui-expand', `rows=${expandedDom.rows.length} columns=${expandedDom.cols.length}`)
@@ -357,8 +328,16 @@ async function verifyBrowser(page, browser, seeded) {
   const clickable = await clickHeatmapCell(page, '-G1', TAGS[0])
   if (!clickable) throw new Error('seeded severe cell not clickable in UI')
   await page.waitForSelector('[data-testid="review-v3-cluster-page"]', { timeout: 15000 })
+  try {
+    await page.waitForFunction(() => document.body.innerText.includes('×0.5'), { timeout: 15000 })
+  } catch (err) {
+    console.log('[debug.clusterbody]', await page.evaluate(() => ({
+      url: location.href,
+      text: document.body.innerText.slice(0, 400),
+    })))
+    throw err
+  }
   const clusterUrl = page.url()
-  await page.waitForFunction(() => document.querySelector('.cluster-formula')?.innerText.includes('%'), { timeout: 15000 })
   record('ui-cluster', `route=${new URL(clusterUrl).pathname}`)
 
   const actions = await page.evaluate(() => ({
@@ -366,7 +345,7 @@ async function verifyBrowser(page, browser, seeded) {
     source: !document.querySelector('[data-testid="review-v3-action-source"]')?.disabled,
     split: !document.querySelector('[data-testid="review-v3-action-split"]')?.disabled,
     angles: !document.querySelector('[data-testid="review-v3-action-angles"]')?.disabled,
-    formula: document.querySelector('.cluster-formula')?.innerText || '',
+    formula: document.querySelector('.cluster-hero')?.innerText?.slice(0, 120) || '',
   }))
   if (!actions.relearn || !actions.source || !actions.split || !actions.angles) {
     throw new Error(`cluster exits disabled: ${JSON.stringify(actions)}`)

@@ -216,7 +216,7 @@ function cleanup(seeded) {
 
 async function mergeChecks(page, seeded) {
   await openCardsTab(page)
-  await setInput(page, '[data-testid="review-v3-cards-search"] input', `[${RUN_ID}] 合并卡`)
+  await setInput(page, '[data-testid="review-v3-cards-search"]', `[${RUN_ID}] 合并卡`)
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="review-v3-card-row"]').length === 2, { timeout: 15000 })
   const ids = await page.evaluate(() => {
@@ -239,7 +239,7 @@ async function mergeChecks(page, seeded) {
 }
 
 async function rebindChecks(page, seeded) {
-  await setInput(page, '[data-testid="review-v3-cards-search"] input', `[${RUN_ID}] 孤儿卡`)
+  await setInput(page, '[data-testid="review-v3-cards-search"]', `[${RUN_ID}] 孤儿卡`)
   await page.keyboard.press('Enter')
   await pickSelect(page, 'review-v3-cards-status', '孤儿')
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="review-v3-card-row"]').length === 1, { timeout: 15000 })

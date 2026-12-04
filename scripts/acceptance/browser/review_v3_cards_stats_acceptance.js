@@ -239,7 +239,7 @@ function cleanup(seeded) {
 
 async function cardsChecks(page, seeded) {
   await openCardsTab(page)
-  await setInput(page, '[data-testid="review-v3-cards-search"] input', RUN_ID)
+  await setInput(page, '[data-testid="review-v3-cards-search"]', RUN_ID)
   await page.keyboard.press('Enter')
   await page.waitForFunction(
     () => document.querySelectorAll('[data-testid="review-v3-card-row"]').length === 4,
@@ -251,13 +251,13 @@ async function cardsChecks(page, seeded) {
   const editedId = await page.$eval('[data-testid="review-v3-card-row"]', el => el.getAttribute('data-card-id'))
   if (!editedId) throw new Error('card row missing data-card-id')
   await page.click('[data-testid="review-v3-card-row"]')
-  await page.waitForSelector('[data-testid="review-v3-card-drawer"]', { timeout: 15000 })
-  await waitText(page, '秒答')
+  await page.waitForSelector('[data-testid="review-v3-card-performance"]', { timeout: 15000 })
+  await page.waitForSelector('[data-testid="review-v3-card-edit"]', { timeout: 15000 })
   await page.click('[data-testid="review-v3-card-edit"]')
   await page.waitForSelector('[data-testid="review-v3-card-edit-question"]', { timeout: 10000 })
   const editedQuestion = `[${RUN_ID}] 已编辑题干`
   await setInput(page, '[data-testid="review-v3-card-edit-question"] textarea', editedQuestion)
-  await clickText(page, '.t-dialog button', '保存', { exact: true })
+  await clickText(page, '[data-testid="review-v3-card-edit-page"] .rv-btn--primary', '保存', { exact: true })
   await page.waitForFunction(
     () => {
       const el = document.querySelector('[data-testid="review-v3-card-edit-question"]')
@@ -269,6 +269,8 @@ async function cardsChecks(page, seeded) {
   if (edited.data.data.card.question !== editedQuestion) throw new Error('card edit not persisted')
   record('cards-edit', 'edit dialog saves question')
 
+  await page.click('[data-testid="review-v3-card-row"]')
+  await page.waitForSelector('[data-testid="review-v3-card-performance"]', { timeout: 15000 })
   await page.waitForSelector('[data-testid="review-v3-card-reset"]', { timeout: 10000 })
   await page.click('[data-testid="review-v3-card-reset"]')
   await page.waitForFunction(
@@ -287,12 +289,9 @@ async function cardsChecks(page, seeded) {
     () => [...document.querySelectorAll('.t-dialog')].every(el => el.offsetHeight === 0),
     { timeout: 5000 },
   )
-  await page.click('[data-testid="review-v3-card-drawer-close"]')
+  await clickText(page, '[data-testid="review-v3-card-performance"] .cards-subpage__head .rv-btn', '返回', { exact: false })
   await page.waitForFunction(
-    () => {
-      const drawer = document.querySelector('[data-testid="review-v3-card-drawer"]')
-      return !drawer || !drawer.classList.contains('t-drawer--open')
-    },
+    () => !document.querySelector('[data-testid="review-v3-card-performance"]'),
     { timeout: 10000 },
   )
   await sleep(300)
@@ -451,7 +450,7 @@ async function cardsChecks(page, seeded) {
   )
   await sleep(1000)
   await pickSelect(page, 'review-v3-card-create-doc', doc.name || doc.title || doc.file_name)
-  await clickText(page, '.t-dialog button', '创建', { exact: true })
+  await clickText(page, '[data-testid="review-v3-card-create-page"] .cards-subpage__foot .rv-btn', '保存并关闭', { exact: true })
   await sleep(1200)
   const createdRes = await api(page, 'GET', `/api/v1/review/cards?group_id=${seeded.scopeID}&keyword=${encodeURIComponent(createdQuestion)}&include_subtree=true`)
   const created = (createdRes.data?.data || []).find(card => card.question === createdQuestion)
@@ -467,11 +466,11 @@ async function statsChecks(page) {
   })
   await page.waitForSelector('[data-testid="review-v3-stats"]', { timeout: 20000 })
   await page.waitForFunction(
-    () => document.querySelectorAll('.stats-kpi__value').length === 4 && document.querySelectorAll('.session-table__row').length > 0,
+    () => document.querySelectorAll('.stat-kpi__value').length === 4 && document.querySelectorAll('.session-table__row').length > 0,
     { timeout: 20000 },
   )
   const summary = await page.evaluate(() => ({
-    kpis: [...document.querySelectorAll('.stats-kpi__value')].map(el => el.innerText.trim()),
+    kpis: [...document.querySelectorAll('.stat-kpi__value')].map(el => el.innerText.trim()),
     headers: document.querySelector('.session-table__head')?.innerText || '',
     charts: document.querySelectorAll('.chart canvas').length,
   }))

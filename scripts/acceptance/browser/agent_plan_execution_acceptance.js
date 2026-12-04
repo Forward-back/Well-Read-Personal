@@ -47,6 +47,7 @@ async function main() {
   const browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: 'new',
+    protocolTimeout: 300000,
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=1600,960'],
     defaultViewport: { width: 1600, height: 960 },
   })
