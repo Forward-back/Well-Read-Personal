@@ -848,12 +848,14 @@
           </template>
         </template>
         <template v-else>
-          <button
-            type="button"
-            class="agent-version-back"
-            :aria-label="$t('agentWorkspace.compareBack')"
-            @click="versionsView = 'list'"
-          >&lt;</button>
+          <div class="agent-version-compare__topline">
+            <button
+              type="button"
+              class="agent-version-back"
+              :aria-label="$t('agentWorkspace.compareBack')"
+              @click="versionsView = 'list'"
+            >&lt;</button>
+          </div>
           <p v-if="comparing" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
           <p v-else-if="!compareData" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
           <template v-else>
@@ -5402,11 +5404,15 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
+.agent-version-compare__topline {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  margin-top: 9px;
+}
+
 .agent-version-back {
-  position: absolute;
-  top: -20px;
-  left: 4px;
-  padding: 4px 6px;
+  padding: 0 4px;
   color: var(--ag-ink);
   font-family: var(--app-font-family-mono, monospace);
   font-size: 16px;
@@ -5414,6 +5420,13 @@ html[theme-mode="dark"] .agent-page {
   background: none;
   border: 0;
   cursor: pointer;
+}
+
+/* Keep the dialog close icon on the same line as the back control. */
+:global(.agent-versions-dialog-host .t-dialog__close) {
+  position: absolute;
+  top: 30px;
+  right: 2px;
 }
 
 /* Dialog host: strip TDesign body padding so the compare panes can run
