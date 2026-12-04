@@ -665,6 +665,8 @@ export default {
   "agentWorkspace.syncFailed": "Sync failed",
   "agentWorkspace.scopeLabel": "Knowledge bases",
   "agentWorkspace.toolListDocuments": "List documents",
+  "agentWorkspace.toolListFolders": "List folders",
+  "agentWorkspace.toolOutputs": "Tool output ({count})",
   "agentWorkspace.toolGetDocument": "Read document",
   "agentWorkspace.toolSearchDocuments": "Search documents",
   "agentWorkspace.toolExtractPoints": "Extract knowledge points",

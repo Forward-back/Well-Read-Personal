@@ -2422,6 +2422,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                 <div class="doc-merge-pane__right">
                   <div class="doc-merge-pane__title">{{ t('agentWorkspace.latestColumn') }}</div>
                   <MarkdownEditor
+                    class="doc-knowledge-editor"
                     :model-value="editorContent"
                     default-mode="split"
                     :save-state="editorSaveState"
@@ -2433,6 +2434,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
             <div v-else-if="editorLoading" class="chunk-page-loading"><t-loading size="small" /><span>{{ t('common.loading') }}</span></div>
             <MarkdownEditor
               v-else
+              class="doc-knowledge-editor"
               :model-value="editorContent"
               default-mode="split"
               :save-state="editorSaveState"
@@ -4123,5 +4125,15 @@ body:has(.t-drawer.kp-secondary-drawer--resizing) .trace-drawer-resize-line {
 
 .t-drawer.kp-secondary-drawer--resizing .t-drawer__content {
   transition: none !important;
+}
+</style>
+
+<style lang="less">
+/* Knowledge detail editors are rendered inside a body-attached drawer, outside
+   the app-shell accent scope; pin their accent/line color to the knowledge
+   accent from UI settings. */
+.md-editor.doc-knowledge-editor {
+  --md-ed-accent: var(--w-accent-knowledge, #07c05f);
+  --md-ed-line: color-mix(in srgb, var(--w-accent-knowledge, #07c05f) 36%, var(--md-ed-paper));
 }
 </style>

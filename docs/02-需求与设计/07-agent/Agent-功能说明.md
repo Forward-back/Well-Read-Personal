@@ -51,7 +51,7 @@ Agent 页面使用独立工作台，不套 1200px 内容容器；外层仍用共
 | L2 结构变更 | 拆分/合并文档、前向回滚；跨文档回链/批量改写未开放 | `dry_run` 返回 Diff + `pending_task_id`；用户确认后签发 `confirm_token`，`apply_change` 成功才 commit |
 | L3 高风险 | 删除、覆盖全文、恢复；彻底删除仅回收站人工操作 | 同 L2，且需二次确认并明确影响范围 |
 
-写入模式（2026-12-02 对齐，未实现）：会话级三档——计划模式（只读 + 可编辑执行计划）、写入前确认（默认，所有写入先确认）、完全权限（L1 直接执行，L2/L3 仍确认）；详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
+写入模式（2026-12-02 已实现，迁移 17）：会话级三档——计划模式（只读 + 可编辑执行计划）、写入前确认（默认，所有写入先确认）、完全权限（L1 直接执行，L2/L3 仍确认）；详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
 
 确认规则：
 
@@ -64,7 +64,7 @@ Agent 页面使用独立工作台，不套 1200px 内容容器；外层仍用共
 
 1. 用户打开文档或选择知识库，可先在输入栏为会话选择技能（可选），再输入指令。
 2. Agent 调 L0 工具读取结构/章节/分块并流式回复。
-3. L1：执行编辑 → 新版本 vN → 编辑器高亮插入块 → 对话卡出现「撤销本次修改」。
+3. L1：按会话写入模式执行（默认先出待确认卡，确认后 commit 新版本 vN）→ 编辑器刷新 → 对话卡可展开「查看差异」与「撤销本次修改」。
 4. L2/L3：先 `dry_run` → 展示结构化 Diff 与影响范围 → 用户确认 → 服务端签发 token → `apply_change` 执行 → commit → 通知结果。
 5. 用户可从版本历史查看每个版本、Diff、作者/来源与 revert 入口。
 
@@ -74,19 +74,22 @@ Agent 页面使用独立工作台，不套 1200px 内容容器；外层仍用共
 |---|---|---|
 | `use_skill` | L0 | 列出可用技能或按 ID/名称加载技能说明到当前上下文，不执行脚本 |
 | `list_documents` | L0 | 当前知识库文档树与元数据 |
+| `list_folders` | L0 | 会话范围内知识库的文件夹 id/路径/文档数；新建文档前定位 folder_id |
 | `get_document` | L0 | 文档全文/结构/版本 |
 | `search_documents` | L0 | 知识库检索，返回可引用片段 |
 | `extract_knowledge_points` | L0 | 从指定章节提炼知识点，不写库 |
 | `edit_document_section` | L1 | 按标题/段落编辑；返回新版本与撤销入口 |
-| `create_document` | L1 | 在指定知识库/文件夹创建 Markdown |
+| `create_document` | L1 | 在指定知识库/文件夹创建 Markdown；`folder_id` 必须来自工具返回 |
 | `preview_change` | L1/L2 辅助 | 不落库 Diff 预览 |
 | `revert_document` | L2 | 前向 revert 到指定版本（用户确认） |
-| `submit_plan` | L0（规划，未实现） | 计划模式提交可编辑执行计划；不写文档 |
-| `update_plan_progress` | L0（规划，未实现） | 执行计划时按步骤更新计划复选框与状态 |
+| `submit_plan` | L0 | 计划模式提交可编辑执行计划；不写文档 |
+| `update_plan_progress` | L0 | 执行计划时按步骤更新计划复选框与状态 |
 
 P1 已落地（2026-11-28）：`split_document`、`merge_documents`、`revert_document`（L2）与 `delete_document`、`restore_document`、`overwrite_document`（L3，均 dry-run + 用户确认）；跨文档批量改写不在当前工具面。
 
 已落地（2026-11-30）：新增只读 `use_skill` 工具（12→13），仅把会话级技能提示词加载进上下文，不执行脚本；技能不改变工具白名单、风险分级、确认链与 L1 上限。规则见 [ADR 0011](../../06-架构决策/0011-Agent会话级技能只注入提示词不执行脚本.md)。
+
+已落地（2026-12-02/03）：`submit_plan`、`update_plan_progress`（工具 13→15）与三档写入模式；2026-12-03 新增只读 `list_folders`（工具 15→16），新建文档前可定位 `folder_id`，修复把目录名当 ID 导致的 1010「目标文件夹不存在」。同日修正：流式答案节流渲染、待确认卡按消息内联、连续同类工具卡合并、文档修改提示改为回合结束去重提示、计划入口自动展开编辑器、MarkdownEditor 线条色跟随页面主色。
 
 ## 5. 工具卡与对话展示
 
@@ -155,12 +158,12 @@ Diff 卡使用行级增删、上下文折叠与统计；点击行可定位编辑
 
 1. 会话与消息：复用 chat `sessions`/`messages` + `surface='agent'`（migration 11），问答/阅读列表排除 agent 会话；会话可选模型（KnowledgeQA，存 `summary_model_id`）。
 2. SSE：`POST /api/v1/agent-workspace/sessions/:id/messages` 复用 ReAct 引擎与 AgentStreamHandler 事件（agent_query/thinking/tool_call/tool_result/answer/complete/error）。
-3. 工具：L0 `list_documents`/`get_document`/`search_documents`/`extract_knowledge_points`；L1 `edit_document_section`（replace/append/prepend/delete，自动提交版本）与 `create_document`；不再限制每回合 L1 编辑次数（2026-12-01），失控循环由引擎 MaxIterations 上限兜底。
-4. 写入模式（2026-12-02 owner 对齐，规划）：会话级三档——**计划模式**（只读 + 可编辑执行计划，批准后选执行模式）、**写入前确认（默认）**（所有写入先确认，同文档同回合合并为一张累计 diff 卡）、**完全权限**（L1 直接执行，L2/L3 仍确认）。设置页存新会话默认，输入栏切换并随会话持久化。**当前实现仍为 L1 自动应用**，三档待实现；详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
-5. 已知差距（2026-12-02 对齐，待实现）：① Agent 编辑当前打开的文档后编辑器未实时刷新；② 草稿与外部改动冲突只在提交时报 409 并删除草稿，没有服务端锁定、冲突快照与分屏合并；③ 其他文档变更无 toast、窗口焦点不校验。修复方案：SSE + 焦点校验、当前文档无草稿重载/有草稿进冲突合并、其他文档 toast；冲突面板支持提交合并版本/让 Gaze 合并/放弃/暂不处理。详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md) §5–§6。
-4. 版本：扩展 `doc_versions` 快照链（migration 11 审计列 `session_id/message_id/tool_name`），新增内容替换事务、`/knowledge/:id/content`、`/versions`、`/versions/:id`、`/versions/compare`、`/versions/:id/rollback`；版本对话框支持列表、对比与任意版本回滚，工具卡支持「撤销本次修改」。
-5. 写后索引：每次 L1 全文重切分、单事务替换 chunk 集与快照，`PublishKnowledgeChange` 等待 ≤5s 转后台，入库状态在工具卡与编辑器可见。
-6. 前端：任务新建/历史/删除、文档树、编辑器真实内容、消息与工具卡回放、编辑结果条、版本对话框、会话级模型选择均接真实接口。
+3. 工具：L0 `list_documents`/`list_folders`/`get_document`/`search_documents`/`extract_knowledge_points`；L1 `edit_document_section`（replace/append/prepend/delete，自动提交版本）与 `create_document`；不再限制每回合 L1 编辑次数（2026-12-01），失控循环由引擎 MaxIterations 上限兜底。
+4. 写入模式（2026-12-02 已实现，2026-12-03 镜像核验）：会话级三档——**计划模式**（只读 + 可编辑执行计划，批准后选执行模式）、**写入前确认（默认）**（所有写入先确认，同文档同回合多次 L1 合并为一张累计 diff 卡，确认前不写库）、**完全权限**（L1 直接执行，L2/L3 仍确认）。设置页存新会话默认，输入栏切换并随会话持久化；迁移 17；跨回合开放 pending 阻塞同文档新写入，驳回/过期落终态 system 消息；计划绑定的 pending 在外部更新后确认返回 409、步骤 blocked。详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
+5. 实时刷新与草稿冲突（2026-12-02 已实现）：SSE 变更刷新目录/当前文档并对其余文档弹 toast，窗口焦点补校验；草稿与外部改动冲突走服务端锁定、冲突快照、双入口分屏合并与「让 Gaze 合并」，不再只在提交时报 409 删草稿。
+6. 版本：扩展 `doc_versions` 快照链（migration 11 审计列 `session_id/message_id/tool_name`），新增内容替换事务、`/knowledge/:id/content`、`/versions`、`/versions/:id`、`/versions/compare`、`/versions/:id/rollback`；版本对话框支持列表、对比与任意版本回滚，工具卡支持「撤销本次修改」。
+7. 写后索引：每次 L1 全文重切分、单事务替换 chunk 集与快照，`PublishKnowledgeChange` 等待 ≤5s 转后台，入库状态在工具卡与编辑器可见。
+8. 前端：任务新建/历史/删除、文档树、编辑器真实内容、消息与工具卡回放、编辑结果条、版本对话框、会话级模型选择均接真实接口。
 
 L2/L3 与回收站（2026-11-28）：
 
@@ -171,8 +174,8 @@ L2/L3 与回收站（2026-11-28）：
 
 未落地：
 
-1. 行级 diff/patch 存储与 fingerprint 增量重切（当前 chunk 级 diff + 全文重切）；待确认卡展示 diff 摘要而非行级高亮。
-2. live-run/stop 与中途刷新续流；标题自动生成；pending 过期主动推送（当前靠确认/轮询）。
+1. 行级 diff 仅在版本对话框与编辑器变更预览面板展示，不落 patch；fingerprint 增量重切未做（当前全文重切）。
+2. pending 过期与执行结果主动推送未做（P1-E，当前靠确认/轮询发现）；pending 终态已按消息内联显示。
 3. 「清空知识库」仍走旧异步销毁；回收站彻底删除保留 `doc_versions` 审计链。
 4. 快照仅 text chunk，回滚不恢复 parent-text 展开元数据；应用侧向量索引在回收站删除时清理、恢复后依赖重新解析重建。
 
@@ -211,12 +214,16 @@ L2/L3 与回收站（2026-11-28）：
 5. 前端：输入栏技能选择器列出启用技能（范围仅智能体，问答不再提供），禁用技能灰显不可选；选中后按钮显示技能名，清空选「不使用技能」；选择随会话持久化，刷新与重进一致。视觉沿用智能体主操作色。输入框为空时输入 `/` 可呼出同宽技能卡片（与输入框左右对齐），支持搜索、`↑↓` 选择、`Enter` 应用、`Esc` 或点击外部关闭；卡片标记当前技能并列出禁用技能供参考。输入框宽度为会话栏 80%，左右各留 10%。
 6. 边界：精读仍固定 `grill-with-docs`、不加载技能；技能只注入提示词，脚本执行留 P2 沙箱。详见[阶段记录](../../03-进度与交接/阶段记录/2026-11-30-Agent会话级技能.md)。
 
-## 9.2 后续批次规划（未实现）
+## 9.2 后续批次（未实现）
 
-1. **写入模式、计划文档与草稿冲突（P1-A，2026-12-02 对齐）**：会话级三档写入模式；`.gaze` 计划文件仓与 `submit_plan`/`update_plan_progress`；待确认卡按文档聚合；草稿服务端锁定、冲突快照、分屏合并与让 Gaze 合并；SSE + 焦点刷新。详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
-2. **镜像重建与部署验收**：前端镜像重建、部署与 owner 视觉签收（P0-C 主体已完成，剩余批次签收随 P1-A 一起走）。
-3. **技能脚本执行（P2）**：依赖沙箱，本批不做；执行面与提示词注入面分离。
-4. **Markdown 编辑器内核升级（2026-12-01 已完成）**：全局 `MarkdownEditor` 已切换 CodeMirror 6 并提交、重建前端镜像；后续只按真实输入体验修手感。详见[ADR 0013](../../06-架构决策/0013-Markdown编辑器内核改用CodeMirror6.md)。
+1. **代码项目 ingest 异步化（P1-B）**：clone→扫描→分块→写库→推送移出 HTTP 请求，进度/取消/重试可观察；RAG 推送批量化；Git 同步改 fetch+diff 增量；补齐 Ruby/PHP/Swift/Scala 符号模式，超 5000 文件显式提示。
+2. **原文批注持久化到知识库（P1-C）**：先出短设计（归属键、与运行批注去重/迁移、级联删除、报告注入关系），再实现。
+3. **编辑器图片支持（P1-D）**：定资源归属与 DOMPurify 允许项；粘贴/拖拽上传、`![[image]]` 嵌入、大小限制。
+4. **pending 主动通知（P1-E）**：SSE 推送 pending 过期与执行结果，提供 pending 列表入口，不再依赖确认或轮询发现。
+5. **回收站一致性（P1-F）**：「清空知识库」改统一异步销毁；彻底删除保留 `doc_versions` 审计链；恢复后向量索引重建路径明确。
+6. **技能脚本执行（P2）**：依赖沙箱，执行面与提示词注入面分离。
+
+已完成批次（写入模式/计划/草稿冲突、镜像重建、CodeMirror 编辑器）见 §9.1 与[当前进度](../../03-进度与交接/当前进度.md) §6。
 
 ## 10. 非目标
 

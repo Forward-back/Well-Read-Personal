@@ -10,6 +10,7 @@ const AgentWorkspaceSurface = "agent"
 const (
 	AgentToolUseSkill               = "use_skill"                // L0
 	AgentToolListDocuments          = "list_documents"           // L0
+	AgentToolListFolders            = "list_folders"             // L0
 	AgentToolGetDocument            = "get_document"             // L0
 	AgentToolSearchDocuments        = "search_documents"         // L0
 	AgentToolExtractKnowledgePoints = "extract_knowledge_points" // L0
@@ -31,6 +32,7 @@ const (
 var AgentWorkspaceToolNames = []string{
 	AgentToolUseSkill,
 	AgentToolListDocuments,
+	AgentToolListFolders,
 	AgentToolGetDocument,
 	AgentToolSearchDocuments,
 	AgentToolExtractKnowledgePoints,
@@ -49,6 +51,7 @@ var AgentWorkspaceToolNames = []string{
 var AgentWorkspaceReadOnlyToolNames = []string{
 	AgentToolUseSkill,
 	AgentToolListDocuments,
+	AgentToolListFolders,
 	AgentToolGetDocument,
 	AgentToolSearchDocuments,
 	AgentToolExtractKnowledgePoints,
@@ -235,15 +238,15 @@ type AgentDocumentEditResult struct {
 // AgentDocumentEditPreview is the dry-run of one section edit: the proposed
 // full markdown plus the base version the preview was computed against.
 type AgentDocumentEditPreview struct {
-	DocumentID           string `json:"document_id"`
-	Title                string `json:"title"`
-	SectionHeading       string `json:"section_heading"`
-	Action               string `json:"action"`
-	BaseVersionID        string `json:"base_version_id"`
-	BaseVersionLabel     string `json:"base_version_label"`
-	NewMarkdown          string `json:"new_markdown"`
-	ChangedLinesAdded    int    `json:"changed_lines_added"`
-	ChangedLinesRemoved  int    `json:"changed_lines_removed"`
+	DocumentID          string `json:"document_id"`
+	Title               string `json:"title"`
+	SectionHeading      string `json:"section_heading"`
+	Action              string `json:"action"`
+	BaseVersionID       string `json:"base_version_id"`
+	BaseVersionLabel    string `json:"base_version_label"`
+	NewMarkdown         string `json:"new_markdown"`
+	ChangedLinesAdded   int    `json:"changed_lines_added"`
+	ChangedLinesRemoved int    `json:"changed_lines_removed"`
 }
 
 // AgentDocumentCreateRequest creates a new markdown document.
@@ -276,6 +279,27 @@ type ListDocumentsRequest struct {
 	FolderID        string `json:"folder_id"`
 	Keyword         string `json:"keyword"`
 	Limit           int    `json:"limit"`
+}
+
+// ListFoldersRequest filters list_folders.
+type ListFoldersRequest struct {
+	KnowledgeBaseID string `json:"knowledge_base_id"`
+}
+
+// WorkspaceFolderSummary is one folder returned by list_folders. Only folders
+// that currently hold in-scope documents are listed.
+type WorkspaceFolderSummary struct {
+	KnowledgeBaseID   string `json:"knowledge_base_id"`
+	KnowledgeBaseName string `json:"knowledge_base_name"`
+	FolderID          string `json:"folder_id"`
+	Path              string `json:"path"`
+	DocumentCount     int    `json:"document_count"`
+}
+
+// WorkspaceFolderList is the list_folders result.
+type WorkspaceFolderList struct {
+	Count   int                      `json:"count"`
+	Folders []WorkspaceFolderSummary `json:"folders"`
 }
 
 // GetDocumentRequest selects get_document output size.

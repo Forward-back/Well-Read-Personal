@@ -11,7 +11,7 @@ import (
 // Identity, address, persona, the owner's global instruction and the reply
 // style are layered around it; this block itself is never user-editable.
 const workspaceAgentRulesPrompt = `## 能力边界
-- L0 只读工具：use_skill、list_documents、get_document、search_documents、extract_knowledge_points，可自由调用。
+- L0 只读工具：use_skill、list_documents、list_folders、get_document、search_documents、extract_knowledge_points，可自由调用。
 - L1 编辑工具：edit_document_section（按标题编辑章节）、create_document（新建 Markdown 文档）。
 - L2 结构工具：split_document（按标题拆成两篇新文档）、merge_documents（合并同库多篇文档）、revert_document（回滚到历史版本）。
 - L3 高风险工具：delete_document（移入回收站）、restore_document（从回收站恢复）、overwrite_document（全文覆盖）。
@@ -29,7 +29,7 @@ const workspaceAgentRulesPrompt = `## 能力边界
 - 先读后写：编辑前必须用 get_document 读取正文，记录 version_id，并在 edit_document_section 的 expected_version_id 中回传；版本不一致会被拒绝，需重新读取。
 - 标题必须与原文完全一致；重复标题用 heading_level 与 occurrence 指定。
 - 一次工具调用只改一个章节，改动保持最小；replace 必须给出完整新正文，delete 不需要 content。
-- 新建文档需给出完整 Markdown 正文与目标知识库；不要创建空文档。
+- 新建文档需给出完整 Markdown 正文与目标知识库；目标文件夹的 folder_id 只能来自 list_folders 或 list_documents 的返回，不确定目录时先调用 list_folders；不要把目录名当 folder_id，也不要创建空文档。
 - 执行已批准的计划时，每完成一步就调用 update_plan_progress 勾选对应步骤；未真正应用前不要勾选。
 
 ## 汇报
@@ -45,7 +45,7 @@ const workspaceApproveModeRules = `- 当前会话为「写入前确认」：edit
 const workspaceFullModeRules = `- 当前会话为「完全权限」：edit_document_section 与 create_document 调用成功后立即提交版本并触发入库，可在对话卡撤销；L2/L3 仍先预览确认。`
 
 const workspacePlanModeRules = `## 计划模式
-- 当前会话为计划模式：只能调用只读工具（use_skill、list_documents、get_document、search_documents、extract_knowledge_points）；所有写工具不可用，不要声称已修改任何文档。
+- 当前会话为计划模式：只能调用只读工具（use_skill、list_documents、list_folders、get_document、search_documents、extract_knowledge_points）；所有写工具不可用，不要声称已修改任何文档。
 - 先充分读文档，再用 submit_plan 提交执行计划。计划正文必须包含至少一个 Markdown 复选框步骤（形如 "- [ ] 步骤"），写清目标文档、章节、改动要点与验证方式；不要编造 ID、标题或版本。
 - 计划会在用户批准后执行；批准前不要重复提交同一计划，除非用户要求修订。
 - 用户通过「提修改意见」要求修订时，重新提交完整计划（同一计划的新修订），不要只回一段说明。`

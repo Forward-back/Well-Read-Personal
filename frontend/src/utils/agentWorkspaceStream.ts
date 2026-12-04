@@ -31,6 +31,34 @@ export interface WorkspaceToolEvent {
 
 export type WorkspaceStreamItem = WorkspaceThinkingEvent | WorkspaceAnswerEvent | WorkspaceToolEvent
 
+/** One rendered tool card: consecutive calls of the same tool share a group. */
+export interface WorkspaceToolGroup {
+  type: 'tool_group'
+  tool_name: string
+  events: WorkspaceToolEvent[]
+}
+
+export type WorkspaceDisplayItem = WorkspaceStreamItem | WorkspaceToolGroup
+
+/** Groups adjacent tool calls with the same name so repeated calls render as
+ * one card. Thinking/answer events break a group. */
+export function groupWorkspaceEvents(events: WorkspaceStreamItem[]): WorkspaceDisplayItem[] {
+  const items: WorkspaceDisplayItem[] = []
+  for (const event of events) {
+    if (event.type === 'tool_call') {
+      const last = items[items.length - 1]
+      if (last && last.type === 'tool_group' && last.tool_name === event.tool_name) {
+        last.events.push(event)
+        continue
+      }
+      items.push({ type: 'tool_group', tool_name: event.tool_name, events: [event] })
+      continue
+    }
+    items.push(event)
+  }
+  return items
+}
+
 export interface WorkspaceTurnState {
   events: WorkspaceStreamItem[]
   content: string
@@ -138,7 +166,8 @@ export function applyWorkspaceStreamEvent(
       state.pendingTools.delete(toolEvent.tool_call_id)
       if (
         toolEvent.success &&
-        (toolEvent.tool_name === 'edit_document_section' || toolEvent.tool_name === 'create_document')
+        (toolEvent.tool_name === 'edit_document_section' || toolEvent.tool_name === 'create_document') &&
+        typeof data.document_id === 'string' && data.document_id
       ) {
         return { documentChange: { toolName: toolEvent.tool_name, data } }
       }

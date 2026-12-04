@@ -6654,6 +6654,8 @@ export default {
     toolSubmitPlan: '提交执行计划',
     toolUpdatePlanProgress: '更新计划进度',
     toolListDocuments: '列出文档',
+    toolListFolders: '列出文件夹',
+    toolOutputs: '工具输出（{count}）',
     toolGetDocument: '读取文档',
     toolSearchDocuments: '检索文档',
     toolExtractPoints: '提炼知识点',

@@ -14,6 +14,7 @@ import (
 // turn are supplied by the caller; tool arguments never widen them.
 type WorkspaceToolBackend interface {
 	ListWorkspaceDocuments(ctx context.Context, req types.ListDocumentsRequest) (*types.WorkspaceDocumentList, error)
+	ListWorkspaceFolders(ctx context.Context, req types.ListFoldersRequest) (*types.WorkspaceFolderList, error)
 	GetWorkspaceDocument(ctx context.Context, req types.GetDocumentRequest) (*types.WorkspaceDocumentContentResult, error)
 	SearchWorkspaceDocuments(ctx context.Context, req types.SearchDocumentsRequest) (*types.WorkspaceSearchResult, error)
 	ExtractWorkspaceKnowledgePoints(ctx context.Context, req types.ExtractKnowledgePointsRequest) (*types.WorkspaceKnowledgePoints, error)
@@ -41,6 +42,7 @@ type WorkspaceToolBackend interface {
 type WorkspaceTools struct {
 	UseSkill               *UseSkillTool
 	ListDocuments          *ListDocumentsTool
+	ListFolders            *ListFoldersTool
 	GetDocument            *GetDocumentTool
 	SearchDocuments        *SearchDocumentsTool
 	ExtractKnowledgePoints *ExtractKnowledgePointsTool
@@ -67,6 +69,7 @@ func NewWorkspaceTools(
 	return &WorkspaceTools{
 		UseSkill:               &UseSkillTool{BaseTool: newUseSkillBase(), backend: backend},
 		ListDocuments:          &ListDocumentsTool{BaseTool: newListDocumentsBase(), backend: backend},
+		ListFolders:            &ListFoldersTool{BaseTool: newListFoldersBase(), backend: backend},
 		GetDocument:            &GetDocumentTool{BaseTool: newGetDocumentBase(), backend: backend},
 		SearchDocuments:        &SearchDocumentsTool{BaseTool: newSearchDocumentsBase(), backend: backend},
 		ExtractKnowledgePoints: &ExtractKnowledgePointsTool{BaseTool: newExtractKnowledgePointsBase(), backend: backend},
@@ -101,6 +104,7 @@ func RegisterWorkspaceTools(registry *ToolRegistry, bundle *WorkspaceTools, allo
 	}
 	register(bundle.UseSkill)
 	register(bundle.ListDocuments)
+	register(bundle.ListFolders)
 	register(bundle.GetDocument)
 	register(bundle.SearchDocuments)
 	register(bundle.ExtractKnowledgePoints)
@@ -225,6 +229,52 @@ func (t *ListDocumentsTool) Execute(ctx context.Context, args json.RawMessage) (
 		Success: true,
 		Output:  output,
 		Data:    map[string]interface{}{"documents": result.Documents, "count": result.Count},
+	}, nil
+}
+
+// ---- list_folders ---------------------------------------------------------
+
+type ListFoldersTool struct {
+	BaseTool
+	backend WorkspaceToolBackend
+}
+
+func newListFoldersBase() BaseTool {
+	return NewBaseTool(types.AgentToolListFolders,
+		"列出会话范围内知识库的文件夹（folder_id、路径、文档数）。新建文档前用它确定目标 folder_id；folder_id 只能来自工具返回。",
+		json.RawMessage(`{
+			"type":"object",
+			"properties":{
+				"knowledge_base_id":{"type":"string","description":"限定知识库 ID，缺省列出会话全部知识库"}
+			}
+		}`))
+}
+
+func (t *ListFoldersTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	var req types.ListFoldersRequest
+	if len(args) > 0 {
+		if err := json.Unmarshal(args, &req); err != nil {
+			return failedToolResult(fmt.Errorf("参数解析失败：%w", err)), nil
+		}
+	}
+	result, err := t.backend.ListWorkspaceFolders(ctx, req)
+	if err != nil {
+		return failedToolResult(err), nil
+	}
+	lines := make([]string, 0, len(result.Folders))
+	for _, folder := range result.Folders {
+		line := fmt.Sprintf("- 《%s》/%s（folder_id=%s，文档 %d 篇）",
+			folder.KnowledgeBaseName, folder.Path, folder.FolderID, folder.DocumentCount)
+		lines = append(lines, line)
+	}
+	output := fmt.Sprintf("共 %d 个文件夹", result.Count)
+	if len(lines) > 0 {
+		output += "：\n" + joinLines(lines)
+	}
+	return &types.ToolResult{
+		Success: true,
+		Output:  output,
+		Data:    map[string]interface{}{"folders": result.Folders, "count": result.Count},
 	}, nil
 }
 
@@ -458,13 +508,13 @@ type CreateDocumentTool struct {
 
 func newCreateDocumentBase() BaseTool {
 	return NewBaseTool(types.AgentToolCreateDocument,
-		"在会话范围内的知识库中新建 Markdown 文档（L1：自动提交初始版本，可撤销）。",
+		"在会话范围内的知识库中新建 Markdown 文档（L1：自动提交初始版本，可撤销）。不确定目标目录时先调用 list_folders 获取 folder_id。",
 		json.RawMessage(`{
 			"type":"object",
 			"required":["title","content"],
 			"properties":{
 				"knowledge_base_id":{"type":"string","description":"目标知识库；缺省用会话第一个知识库"},
-				"folder_id":{"type":"string","description":"目标文件夹 ID，缺省根目录"},
+				"folder_id":{"type":"string","description":"目标文件夹 ID，必须来自 list_folders 或 list_documents 的返回；缺省根目录"},
 				"title":{"type":"string","description":"文档标题"},
 				"content":{"type":"string","description":"完整 Markdown 正文"},
 				"plan_step_index":{"type":"integer","minimum":0,"description":"执行已批准计划时对应的步骤序号"}

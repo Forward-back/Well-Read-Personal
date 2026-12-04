@@ -6,6 +6,7 @@ import {
   createWorkspaceTurn,
   editResultsFromEvents,
   eventsFromAgentSteps,
+  groupWorkspaceEvents,
 } from './agentWorkspaceStream'
 
 test('merges tool call and result into one pending-free event', () => {
@@ -122,4 +123,28 @@ test('replays persisted agent steps and collects edit results', () => {
   assert.equal(edits.length, 1)
   assert.equal(edits[0].previousVersionId, 'v1')
   assert.equal(edits[0].engineSyncStatus, 'pending')
+})
+
+test('groups adjacent same-tool calls and breaks on other events', () => {
+  const tool = (id: string, name: string) => ({
+    type: 'tool_call' as const,
+    tool_call_id: id,
+    tool_name: name,
+    pending: false,
+    success: true,
+    output: id,
+  })
+  const items = groupWorkspaceEvents([
+    tool('a', 'extract_knowledge_points'),
+    tool('b', 'extract_knowledge_points'),
+    { type: 'thinking', content: '继续', done: true },
+    tool('c', 'extract_knowledge_points'),
+    tool('d', 'get_document'),
+  ])
+  assert.equal(items.length, 4)
+  assert.equal(items[0].type, 'tool_group')
+  assert.equal((items[0] as any).events.length, 2)
+  assert.equal(items[1].type, 'thinking')
+  assert.equal((items[2] as any).events.length, 1)
+  assert.equal((items[3] as any).tool_name, 'get_document')
 })

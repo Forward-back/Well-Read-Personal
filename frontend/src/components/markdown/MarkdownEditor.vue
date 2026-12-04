@@ -516,7 +516,7 @@ onBeforeUnmount(() => {
   --md-ed-body: var(--w-detail-text-secondary, var(--td-text-color-secondary, #4b5563));
   --md-ed-muted: var(--w-detail-text-placeholder, var(--td-text-color-placeholder, #8a8f99));
   --md-ed-paper: var(--w-agent-surface, var(--td-bg-color-container, #ffffff));
-  --md-ed-line: var(--w-agent-border, var(--td-component-stroke, #e7e7e7));
+  --md-ed-line: var(--w-page-accent-line, var(--td-component-stroke, #e7e7e7));
   --md-ed-soft-line: color-mix(in srgb, var(--md-ed-line) 34%, var(--md-ed-paper));
   --md-ed-code-bg: color-mix(in srgb, var(--md-ed-accent) 8%, var(--md-ed-paper));
   display: flex;

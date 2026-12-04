@@ -72,6 +72,67 @@ func (b *workspaceTurnBackend) ListWorkspaceDocuments(
 	return &types.WorkspaceDocumentList{Count: len(documents), Documents: documents}, nil
 }
 
+func (b *workspaceTurnBackend) ListWorkspaceFolders(
+	ctx context.Context, req types.ListFoldersRequest,
+) (*types.WorkspaceFolderList, error) {
+	kbIDs := b.scope.KnowledgeBaseIDs
+	if requested := strings.TrimSpace(req.KnowledgeBaseID); requested != "" {
+		if !wsContainsString(b.scope.KnowledgeBaseIDs, requested) {
+			return nil, fmt.Errorf("知识库不在会话范围内")
+		}
+		kbIDs = []string{requested}
+	}
+	const maxFolders = 200
+	folders := make([]types.WorkspaceFolderSummary, 0, 16)
+	indexByFolder := make(map[string]int)
+	for _, kbID := range kbIDs {
+		if len(folders) >= maxFolders {
+			break
+		}
+		kbName := kbID
+		if kb, err := b.svc.kbService.GetKnowledgeBaseByID(ctx, kbID); err == nil && kb != nil && kb.Name != "" {
+			kbName = kb.Name
+		}
+		for page := 1; ; page++ {
+			rows, total, err := b.svc.knowledgeRepo.ListPagedKnowledgeByKnowledgeBaseID(
+				ctx, b.scope.TenantID, kbID,
+				&types.Pagination{Page: page, PageSize: 200}, types.KnowledgeListFilter{},
+			)
+			if err != nil {
+				return nil, err
+			}
+			for _, row := range rows {
+				if row == nil || strings.TrimSpace(row.FolderID) == "" {
+					continue
+				}
+				if len(b.scope.KnowledgeIDs) > 0 && !wsContainsString(b.scope.KnowledgeIDs, row.ID) {
+					continue
+				}
+				key := kbID + "\x00" + row.FolderID
+				if index, ok := indexByFolder[key]; ok {
+					folders[index].DocumentCount++
+					continue
+				}
+				if len(folders) >= maxFolders {
+					break
+				}
+				indexByFolder[key] = len(folders)
+				folders = append(folders, types.WorkspaceFolderSummary{
+					KnowledgeBaseID:   kbID,
+					KnowledgeBaseName: kbName,
+					FolderID:          row.FolderID,
+					Path:              row.FolderPath,
+					DocumentCount:     1,
+				})
+			}
+			if len(rows) == 0 || int64(page*200) >= total || len(folders) >= maxFolders {
+				break
+			}
+		}
+	}
+	return &types.WorkspaceFolderList{Count: len(folders), Folders: folders}, nil
+}
+
 func (b *workspaceTurnBackend) GetWorkspaceDocument(
 	ctx context.Context, req types.GetDocumentRequest,
 ) (*types.WorkspaceDocumentContentResult, error) {

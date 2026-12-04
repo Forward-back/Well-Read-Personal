@@ -185,7 +185,7 @@
               class="agent-tab is-plan"
               :class="{ 'is-active': planTabActive }"
               :title="activePlan.title"
-              @click="planTabActive = true; mergeMode = false"
+              @click="openPlanTab()"
             >
               <GitBranchIcon />
               <span class="agent-tab__label">{{ $t('agentWorkspace.planTab') }}</span>
@@ -388,26 +388,72 @@
                 <section v-if="assistantEvents(message).length" class="agent-turn">
                   <span class="agent-node is-agent" aria-hidden="true" />
                   <div class="agent-turn__content">
-                    <template v-for="(event, index) in assistantEvents(message)" :key="`${message.id}-ev-${index}`">
-                      <details v-if="event.type === 'thinking'" class="agent-thinking">
+                    <template v-for="(item, index) in displayEvents(message)" :key="`${message.id}-ev-${index}`">
+                      <details v-if="item.type === 'thinking'" class="agent-thinking">
                         <summary>{{ $t('agentWorkspace.thinking') }}</summary>
-                        <pre>{{ (event as any).content }}</pre>
+                        <pre>{{ (item as any).content }}</pre>
                       </details>
-                      <div v-else-if="event.type === 'tool_call'" class="agent-tool-line">
+                      <div v-else-if="item.type === 'tool_group'" class="agent-tool-line">
                         <div class="agent-tool-head">
-                          <strong>{{ toolLabel((event as any).tool_name) }}</strong>
-                          <span
-                            class="agent-state"
-                            :class="{ 'is-done': !(event as any).pending && (event as any).success, 'is-warn': !(event as any).pending && !(event as any).success }"
-                          >
-                            {{ toolStateLabel(event) }}
+                          <strong>
+                            {{ toolLabel(item.tool_name) }}
+                            <span v-if="item.events.length > 1" class="agent-tool-count">×{{ item.events.length }}</span>
+                          </strong>
+                          <span class="agent-state" :class="toolGroupStateClass(item)">
+                            {{ toolGroupStateLabel(item) }}
                           </span>
                         </div>
-                        <p v-if="(event as any).output" class="agent-tool-output">{{ toolOutputPreview((event as any).tool_name, (event as any).output) }}</p>
-                        <p v-if="(event as any).error" class="agent-tool-error">{{ (event as any).error }}</p>
+                        <template v-if="item.events.length === 1">
+                          <p v-if="item.events[0].output" class="agent-tool-output">{{ toolOutputPreview(item.events[0].tool_name, item.events[0].output) }}</p>
+                          <p v-if="item.events[0].error" class="agent-tool-error">{{ item.events[0].error }}</p>
+                        </template>
+                        <details v-else class="agent-tool-group__outputs">
+                          <summary>{{ $t('agentWorkspace.toolOutputs', { count: item.events.length }) }}</summary>
+                          <template v-for="(toolEvent, toolIndex) in item.events" :key="`${message.id}-ev-${index}-tool-${toolIndex}`">
+                            <p v-if="toolEvent.output" class="agent-tool-output">{{ toolOutputPreview(toolEvent.tool_name, toolEvent.output) }}</p>
+                            <p v-if="toolEvent.error" class="agent-tool-error">{{ toolEvent.error }}</p>
+                          </template>
+                        </details>
                       </div>
                     </template>
                     <div v-if="message.content" class="agent-answer" v-html="assistantHtml(message)" />
+                    <template v-for="pending in pendingCardsFor(message)" :key="pending.id">
+                      <article class="agent-pending-box" :class="{ 'is-confirmed': pending.status === 'applied' }">
+                        <header>
+                          <strong>{{ toolLabel(pending.tool_name) }}</strong>
+                          <span class="agent-risk-badge" :class="`is-${pending.risk_level.toLowerCase()}`">{{ pending.risk_level }}</span>
+                          <span class="agent-state" :class="pendingStateClass(pending.status)">
+                            {{ pendingStatusLabel(pending.status) }}
+                          </span>
+                        </header>
+                        <p class="agent-pending__diff">{{ pending.diff }}</p>
+                        <div class="agent-pending__meta">
+                          <p>{{ pendingExpiresLabel(pending.expires_at) }}</p>
+                        </div>
+                        <p v-if="pending.error" class="agent-tool-error">{{ pending.error }}</p>
+                        <div v-if="pending.status === 'pending'" class="agent-pending__actions">
+                          <button
+                            v-if="pending.diffLines?.length"
+                            type="button"
+                            class="agent-btn"
+                            @click="showPendingDiff(pending)"
+                          >
+                            {{ $t('agentWorkspace.viewDiff') }}
+                          </button>
+                          <button
+                            type="button"
+                            class="agent-btn"
+                            :class="pending.risk_level === 'L3' ? 'is-danger' : 'is-primary'"
+                            @click="confirmPending(pending)"
+                          >
+                            {{ $t('agentWorkspace.confirmExecute') }}
+                          </button>
+                          <button type="button" class="agent-btn" @click="rejectPending(pending)">
+                            {{ $t('agentWorkspace.reject') }}
+                          </button>
+                        </div>
+                      </article>
+                    </template>
                   </div>
                 </section>
                 <section v-else-if="message.content" class="agent-turn is-agent">
@@ -455,31 +501,34 @@
                   <summary>{{ $t('agentWorkspace.thinking') }}</summary>
                   <pre>{{ liveThinking }}</pre>
                 </details>
-                <div v-for="(event, index) in liveToolEvents" :key="`live-${index}`" class="agent-tool-line">
+                <div v-for="(item, index) in liveDisplayEvents" :key="`live-${index}`" class="agent-tool-line">
                   <div class="agent-tool-head">
-                    <strong>{{ toolLabel(event.tool_name) }}</strong>
-                    <span
-                      class="agent-state"
-                      :class="{ 'is-done': !event.pending && event.success, 'is-warn': !event.pending && !event.success }"
-                    >
-                      {{ toolStateLabel(event) }}
+                    <strong>
+                      {{ toolLabel(item.tool_name) }}
+                      <span v-if="item.events.length > 1" class="agent-tool-count">×{{ item.events.length }}</span>
+                    </strong>
+                    <span class="agent-state" :class="toolGroupStateClass(item)">
+                      {{ toolGroupStateLabel(item) }}
                     </span>
                   </div>
-                  <p v-if="event.output" class="agent-tool-output">{{ toolOutputPreview(event.tool_name, event.output) }}</p>
-                  <p v-if="event.error" class="agent-tool-error">{{ event.error }}</p>
+                  <template v-if="item.events.length === 1">
+                    <p v-if="item.events[0].output" class="agent-tool-output">{{ toolOutputPreview(item.events[0].tool_name, item.events[0].output) }}</p>
+                    <p v-if="item.events[0].error" class="agent-tool-error">{{ item.events[0].error }}</p>
+                  </template>
+                  <details v-else class="agent-tool-group__outputs">
+                    <summary>{{ $t('agentWorkspace.toolOutputs', { count: item.events.length }) }}</summary>
+                    <template v-for="(toolEvent, toolIndex) in item.events" :key="`live-${index}-tool-${toolIndex}`">
+                      <p v-if="toolEvent.output" class="agent-tool-output">{{ toolOutputPreview(toolEvent.tool_name, toolEvent.output) }}</p>
+                      <p v-if="toolEvent.error" class="agent-tool-error">{{ toolEvent.error }}</p>
+                    </template>
+                  </details>
                 </div>
-                <div v-if="liveTurn.content" class="agent-answer" v-html="liveAnswerHtml" />
-              </div>
-            </section>
-
-            <section v-for="pending in pendingCards" :key="pending.id" class="agent-turn">
-              <span
-                class="agent-node"
-                :class="pending.status === 'pending' ? 'is-warning' : pending.status === 'applied' ? 'is-success' : 'is-agent'"
-                aria-hidden="true"
-              />
-              <div class="agent-turn__content">
-                <article class="agent-pending-box" :class="{ 'is-confirmed': pending.status === 'applied' }">
+                <article
+                  v-for="pending in livePendingCards"
+                  :key="pending.id"
+                  class="agent-pending-box"
+                  :class="{ 'is-confirmed': pending.status === 'applied' }"
+                >
                   <header>
                     <strong>{{ toolLabel(pending.tool_name) }}</strong>
                     <span class="agent-risk-badge" :class="`is-${pending.risk_level.toLowerCase()}`">{{ pending.risk_level }}</span>
@@ -514,6 +563,7 @@
                     </button>
                   </div>
                 </article>
+                <div v-if="liveTurn.content" class="agent-answer" v-html="liveAnswerHtml" />
               </div>
             </section>
 
@@ -529,7 +579,7 @@
                     <span class="agent-plan-card__progress">{{ planDoneCount }}/{{ activePlan.steps.length }}</span>
                   </header>
                   <p class="agent-plan-card__hint">{{ $t('agentWorkspace.planCardHint') }}</p>
-                  <button type="button" class="agent-btn" @click="planTabActive = true">
+                  <button type="button" class="agent-btn" @click="openPlanTab()">
                     {{ $t('agentWorkspace.planOpen') }}
                   </button>
                 </article>
@@ -917,8 +967,10 @@ import {
   createWorkspaceTurn,
   editResultsFromEvents,
   eventsFromAgentSteps,
+  groupWorkspaceEvents,
+  type WorkspaceDisplayItem,
   type WorkspaceStreamItem,
-  type WorkspaceToolEvent,
+  type WorkspaceToolGroup,
   type WorkspaceTurnState,
 } from '@/utils/agentWorkspaceStream'
 
@@ -1092,8 +1144,10 @@ const liveThinking = computed(() => {
   }
   return ''
 })
-const liveToolEvents = computed<WorkspaceToolEvent[]>(() =>
-  (liveTurn.value?.events || []).filter((event): event is WorkspaceToolEvent => event.type === 'tool_call'),
+const liveDisplayEvents = computed<WorkspaceToolGroup[]>(() =>
+  groupWorkspaceEvents(liveTurn.value?.events || []).filter(
+    (item): item is WorkspaceToolGroup => item.type === 'tool_group',
+  ),
 )
 const visibleHistoryMessages = computed(() =>
   liveTurn.value && liveAssistantMessageId.value
@@ -1101,7 +1155,32 @@ const visibleHistoryMessages = computed(() =>
     : historyMessages.value,
 )
 
-const liveAnswerHtml = computed(() => renderDocumentPreviewMarkdown(liveTurn.value?.content || ''))
+const liveRenderedContent = ref('')
+const liveAnswerHtml = computed(() => renderDocumentPreviewMarkdown(liveRenderedContent.value))
+const changedDocTitlesInTurn = new Map<string, string>()
+let liveAnswerTimer: number | null = null
+let liveAnswerLastRender = 0
+function queueLiveAnswerRender(immediate = false) {
+  const render = () => {
+    liveAnswerTimer = null
+    liveAnswerLastRender = Date.now()
+    liveRenderedContent.value = liveTurn.value?.content || ''
+  }
+  if (immediate || Date.now() - liveAnswerLastRender >= 100) {
+    if (liveAnswerTimer) {
+      window.clearTimeout(liveAnswerTimer)
+      liveAnswerTimer = null
+    }
+    render()
+    return
+  }
+  if (liveAnswerTimer) return
+  liveAnswerTimer = window.setTimeout(render, 100 - (Date.now() - liveAnswerLastRender))
+}
+watch(
+  () => liveTurn.value?.content,
+  () => queueLiveAnswerRender(),
+)
 function toolOutputPreview(toolName: string, output: unknown): string {
   const text = String(output || '')
   if (toolName === 'get_document') return text.split(String.fromCharCode(10))[0] || ''
@@ -1662,6 +1741,7 @@ async function loadMessages() {
       }
     }
     messageEvents.value = map
+    syncPendingStatusesFromMessages(messages)
     await nextTick()
     scrollChatToBottom()
     maybeResumeTurn()
@@ -2170,7 +2250,7 @@ async function approvePlan() {
     const response = await approveAgentPlan(plan.id, planExecutionMode.value)
     applyPlan(response.data)
     planApproveVisible.value = false
-    planTabActive.value = true
+    openPlanTab()
     await changeSessionWriteMode(planExecutionMode.value)
     await send(t('agentWorkspace.planExecuteQuery'), plan.id)
   } catch (error: unknown) {
@@ -2183,7 +2263,7 @@ async function approvePlan() {
 async function continuePlan() {
   const plan = activePlan.value
   if (!plan) return
-  planTabActive.value = true
+  openPlanTab()
   await send(t('agentWorkspace.planContinueQuery'), plan.id)
 }
 
@@ -2466,6 +2546,8 @@ function cancelStream() {
   streamHandle = null
   streaming.value = false
   liveTurn.value = null
+  liveRenderedContent.value = ''
+  changedDocTitlesInTurn.clear()
   documentChangedInTurn = false
 }
 
@@ -2514,6 +2596,8 @@ async function send(queryOverride?: string, planID?: string, draftKnowledgeID?: 
   if (!query) return
   draft.value = ''
   documentChangedInTurn = false
+  changedDocTitlesInTurn.clear()
+  liveRenderedContent.value = ''
   historyMessages.value = [
     ...historyMessages.value,
     {
@@ -2529,7 +2613,7 @@ async function send(queryOverride?: string, planID?: string, draftKnowledgeID?: 
   liveTurn.value = state
   streaming.value = true
   await nextTick()
-  scrollChatToBottom()
+  scrollChatToBottom(true)
   streamHandle = streamAgentWorkspaceMessage(session.id, query, {
     onEvent: (event) => applyTurnEvent(state, event),
     onError(error: Error) {
@@ -2570,7 +2654,7 @@ function applyTurnEvent(state: WorkspaceTurnState, event: AgentWorkspaceStreamEv
     if (toolName === 'submit_plan' && payload.success !== false && toolData.plan_id) {
       void getAgentPlan(String(toolData.plan_id)).then((response) => {
         applyPlan(response.data)
-        planTabActive.value = true
+        openPlanTab()
       }).catch(() => undefined)
     } else if (activePlan.value) {
       void refreshActivePlan()
@@ -2578,12 +2662,10 @@ function applyTurnEvent(state: WorkspaceTurnState, event: AgentWorkspaceStreamEv
   }
   if (effect.documentChange) {
     documentChangedInTurn = true
+    rememberChangedDocument(effect.documentChange.data)
     void loadDocuments()
     if (effect.documentChange.data.document_id === currentDocId.value) {
       void loadDocContent()
-    } else {
-      const title = String(effect.documentChange.data.title || effect.documentChange.data.document_id || '')
-      MessagePlugin.info(t('agentWorkspace.documentChangedElsewhere', { title }))
     }
   }
   scrollChatToBottom()
@@ -2617,10 +2699,12 @@ function maybeResumeTurn() {
   if (!lastAssistant || lastAssistant.is_completed !== false) return
   liveAssistantMessageId.value = lastAssistant.id
   documentChangedInTurn = false
+  changedDocTitlesInTurn.clear()
+  liveRenderedContent.value = ''
   const state = reactive(createWorkspaceTurn()) as WorkspaceTurnState
   liveTurn.value = state
   streaming.value = true
-  void nextTick(() => scrollChatToBottom())
+  void nextTick(() => scrollChatToBottom(true))
   streamHandle = resumeAgentWorkspaceStream(activeSession.value.id, lastAssistant.id, {
     onEvent: (event) => applyTurnEvent(state, event),
     onError() {
@@ -2639,22 +2723,55 @@ async function finishTurn() {
   streaming.value = false
   streamHandle = null
   liveAssistantMessageId.value = ''
+  if (liveAnswerTimer) {
+    window.clearTimeout(liveAnswerTimer)
+    liveAnswerTimer = null
+  }
   await loadMessages()
   liveTurn.value = null
+  liveRenderedContent.value = ''
   if (documentChangedInTurn) {
     await loadDocuments()
     await loadDocContent()
+    notifyChangedDocuments()
   }
   if (activePlan.value) await refreshActivePlan()
   finishing = false
 }
 
-function scrollChatToBottom() {
+function rememberChangedDocument(data: Record<string, unknown>) {
+  const documentID = String(data.document_id || '')
+  if (!documentID) return
+  const title = String(data.title || documents.value.find((doc) => doc.id === documentID)?.title || '')
+  changedDocTitlesInTurn.set(documentID, title)
+}
+
+function notifyChangedDocuments() {
+  for (const [documentID, storedTitle] of changedDocTitlesInTurn) {
+    if (documentID === currentDocId.value) continue
+    const title = documents.value.find((doc) => doc.id === documentID)?.title || storedTitle
+    if (title) MessagePlugin.info(t('agentWorkspace.documentChangedElsewhere', { title }))
+  }
+  changedDocTitlesInTurn.clear()
+}
+
+let scrollFrame: number | null = null
+function scrollChatToBottom(force = false) {
   const el = chatBodyRef.value
   if (!el) return
-  void nextTick(() => {
-    el.scrollTop = el.scrollHeight
+  if (!force && el.scrollHeight - el.scrollTop - el.clientHeight > 160) return
+  if (scrollFrame) return
+  scrollFrame = window.requestAnimationFrame(() => {
+    scrollFrame = null
+    const body = chatBodyRef.value
+    if (body) body.scrollTop = body.scrollHeight
   })
+}
+
+function openPlanTab() {
+  editorCollapsed.value = false
+  mergeMode.value = false
+  planTabActive.value = true
 }
 
 watch(
@@ -2673,34 +2790,63 @@ const compareDiffLines = computed<LineDiffRow[]>(() => {
   return diffGazeLines(compareData.value.from_markdown || '', compareData.value.to_markdown || '')
 })
 
-const pendingCards = computed(() => {
-  const cards: Array<{ id: string; tool_name: string; risk_level: string; status: string; diff: string; diffLines: LineDiffRow[] | null; planTitle: string; expires_at: string; error?: string }> = []
+type PendingCard = {
+  id: string
+  tool_name: string
+  risk_level: string
+  status: string
+  diff: string
+  diffLines: LineDiffRow[] | null
+  planTitle: string
+  expires_at: string
+  error?: string
+}
+
+const pendingCardGroups = computed(() => {
+  const byMessage = new Map<string, PendingCard[]>()
+  const live: PendingCard[] = []
   const seen = new Set<string>()
-  const pushFromEvents = (events: WorkspaceStreamItem[]) => {
+  const pushFromEvents = (events: WorkspaceStreamItem[], messageID: string) => {
     for (const event of events) {
       if (event.type !== 'tool_call' || event.success === false) continue
       const data = event.tool_data || {}
       const pendingId = String(data.pending_task_id || '')
       if (!pendingId || seen.has(pendingId)) continue
       seen.add(pendingId)
-      const live = pendingMap.value[pendingId]
-      cards.push({
+      const liveView = pendingMap.value[pendingId]
+      const card: PendingCard = {
         id: pendingId,
         tool_name: String(data.tool_name || event.tool_name || ''),
-        risk_level: String(data.risk_level || live?.risk_level || 'L2'),
-        status: live?.status || String(data.status || 'pending'),
-        diff: String((live?.dry_run?.diff) || data.diff || event.output || ''),
-        diffLines: ((live?.dry_run?.diff_lines || (data.dry_run as Record<string, unknown> | undefined)?.diff_lines) as LineDiffRow[] | undefined) || null,
-        planTitle: String(((live?.dry_run?.plan || (data.dry_run as Record<string, unknown> | undefined)?.plan) as Record<string, unknown> | undefined)?.title || ''),
-        expires_at: String(live?.expires_at || data.expires_at || ''),
-        error: live?.error,
-      })
+        risk_level: String(data.risk_level || liveView?.risk_level || 'L2'),
+        status: liveView?.status || String(data.status || 'pending'),
+        diff: String((liveView?.dry_run?.diff) || data.diff || event.output || ''),
+        diffLines: ((liveView?.dry_run?.diff_lines || (data.dry_run as Record<string, unknown> | undefined)?.diff_lines) as LineDiffRow[] | undefined) || null,
+        planTitle: String(((liveView?.dry_run?.plan || (data.dry_run as Record<string, unknown> | undefined)?.plan) as Record<string, unknown> | undefined)?.title || ''),
+        expires_at: String(liveView?.expires_at || data.expires_at || ''),
+        error: liveView?.error,
+      }
+      if (messageID) {
+        const list = byMessage.get(messageID) || []
+        list.push(card)
+        byMessage.set(messageID, list)
+      } else {
+        live.push(card)
+      }
     }
   }
-  for (const message of historyMessages.value) pushFromEvents(assistantEvents(message))
-  if (liveTurn.value) pushFromEvents(liveTurn.value.events)
-  return cards
+  for (const message of historyMessages.value) pushFromEvents(assistantEvents(message), message.id)
+  if (liveTurn.value) pushFromEvents(liveTurn.value.events, '')
+  return { byMessage, live }
 })
+
+function pendingCardsFor(message: AgentWorkspaceMessage): PendingCard[] {
+  return pendingCardGroups.value.byMessage.get(message.id) || []
+}
+const livePendingCards = computed(() => pendingCardGroups.value.live)
+
+function displayEvents(message: AgentWorkspaceMessage): WorkspaceDisplayItem[] {
+  return groupWorkspaceEvents(assistantEvents(message))
+}
 
 function assistantEdits(message: AgentWorkspaceMessage) {
   return editResultsFromEvents(assistantEvents(message))
@@ -2722,6 +2868,7 @@ function toolLabel(name: string): string {
     submit_plan: t('agentWorkspace.toolSubmitPlan'),
     update_plan_progress: t('agentWorkspace.toolUpdatePlanProgress'),
     list_documents: t('agentWorkspace.toolListDocuments'),
+    list_folders: t('agentWorkspace.toolListFolders'),
     get_document: t('agentWorkspace.toolGetDocument'),
     search_documents: t('agentWorkspace.toolSearchDocuments'),
     extract_knowledge_points: t('agentWorkspace.toolExtractPoints'),
@@ -2737,16 +2884,16 @@ function toolLabel(name: string): string {
   return map[name] || name
 }
 
-function toolStateLabel(event: WorkspaceStreamItem): string {
-  if (event.type !== 'tool_call') return ''
-  if (event.pending) return t('agentWorkspace.toolPending')
-  return event.success ? t('agentWorkspace.toolDone') : t('agentWorkspace.toolFailed')
+function toolGroupStateLabel(group: WorkspaceToolGroup): string {
+  if (group.events.some((event) => event.pending)) return t('agentWorkspace.toolPending')
+  if (group.events.some((event) => event.success === false)) return t('agentWorkspace.toolFailed')
+  return t('agentWorkspace.toolDone')
 }
 
-function toolDotClass(event: WorkspaceStreamItem): string {
-  if (event.type !== 'tool_call') return ''
-  if (event.pending) return 'is-warning'
-  return event.success ? 'is-success' : 'is-warning'
+function toolGroupStateClass(group: WorkspaceToolGroup): string {
+  if (group.events.some((event) => event.pending)) return ''
+  if (group.events.some((event) => event.success === false)) return 'is-warn'
+  return 'is-done'
 }
 
 function versionSourceLabel(version: DocVersion): string {
@@ -4019,6 +4166,7 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-pending-box {
+  margin-top: 10px;
   padding: 12px;
   border: 1px solid var(--ag-warning);
   border-radius: 3px;
@@ -4610,6 +4758,22 @@ html[theme-mode="dark"] .agent-page {
   color: var(--ag-danger);
   font-size: 12.5px;
   white-space: pre-wrap;
+}
+
+.agent-tool-count {
+  margin-left: 4px;
+  color: var(--ag-body);
+  font-size: 11.5px;
+}
+
+.agent-tool-group__outputs {
+  margin-top: 6px;
+  color: var(--ag-body);
+  font-size: 12.5px;
+}
+
+.agent-tool-group__outputs summary {
+  cursor: pointer;
 }
 
 .agent-state.is-warn {

@@ -24,6 +24,14 @@ func (s *stubWorkspaceBackend) ListWorkspaceDocuments(
 	}}}, nil
 }
 
+func (s *stubWorkspaceBackend) ListWorkspaceFolders(
+	context.Context, types.ListFoldersRequest,
+) (*types.WorkspaceFolderList, error) {
+	return &types.WorkspaceFolderList{Count: 1, Folders: []types.WorkspaceFolderSummary{{
+		KnowledgeBaseID: "kb-1", KnowledgeBaseName: "知识库", FolderID: "folder-1", Path: "八、I/O系统", DocumentCount: 3,
+	}}}, nil
+}
+
 func (s *stubWorkspaceBackend) GetWorkspaceDocument(
 	context.Context, types.GetDocumentRequest,
 ) (*types.WorkspaceDocumentContentResult, error) {
@@ -89,15 +97,43 @@ func (s *stubWorkspaceBackend) CreateWorkspacePending(
 	return &types.AgentPendingTask{
 		ID: "pending-1", ToolName: req.ToolName, RiskLevel: req.RiskLevel,
 		Status: types.AgentPendingStatusPending,
-		DryRun: types.EncodePlan(req.ToolName, map[string]string{"title": "计划"}, "预览摘要"),
+		DryRun: types.EncodePlan(req.ToolName, map[string]string{"title": "计划"}, "预览摘要", nil),
 	}, nil
+}
+
+func (s *stubWorkspaceBackend) WorkspaceWriteMode() string {
+	return types.AgentWriteModeFull
+}
+
+func (s *stubWorkspaceBackend) PlanWorkspaceEdit(
+	_ context.Context, req *types.AgentDocumentEditRequest,
+) (*types.AgentPendingTask, error) {
+	return &types.AgentPendingTask{ID: "pending-edit", ToolName: types.AgentToolEditDocumentSection, Status: types.AgentPendingStatusPending}, nil
+}
+
+func (s *stubWorkspaceBackend) PlanWorkspaceCreate(
+	_ context.Context, req *types.AgentDocumentCreateRequest,
+) (*types.AgentPendingTask, error) {
+	return &types.AgentPendingTask{ID: "pending-create", ToolName: types.AgentToolCreateDocument, Status: types.AgentPendingStatusPending}, nil
+}
+
+func (s *stubWorkspaceBackend) SubmitWorkspacePlan(
+	_ context.Context, req *types.SubmitPlanRequest,
+) (*types.AgentPlanView, error) {
+	return &types.AgentPlanView{ID: "plan-1", Title: req.Title, Status: types.AgentPlanStatusDraft}, nil
+}
+
+func (s *stubWorkspaceBackend) UpdateWorkspacePlanProgress(
+	_ context.Context, req *types.UpdatePlanProgressRequest,
+) (*types.AgentPlanView, error) {
+	return &types.AgentPlanView{ID: "plan-1", Status: types.AgentPlanStatusExecuting}, nil
 }
 
 func TestWorkspaceToolSchemasAreValidJSON(t *testing.T) {
 	bundle := NewWorkspaceTools(&stubWorkspaceBackend{}, types.AgentWorkspaceScope{}, &types.AgentWorkspaceTurnContext{})
 	for _, tool := range []types.Tool{
 		bundle.UseSkill,
-		bundle.ListDocuments, bundle.GetDocument, bundle.SearchDocuments,
+		bundle.ListDocuments, bundle.ListFolders, bundle.GetDocument, bundle.SearchDocuments,
 		bundle.ExtractKnowledgePoints, bundle.EditDocumentSection, bundle.CreateDocument,
 		bundle.SplitDocument, bundle.MergeDocuments, bundle.DeleteDocument,
 		bundle.RestoreDocument, bundle.OverwriteDocument, bundle.RevertDocument,
@@ -151,4 +187,14 @@ func TestWorkspaceToolsReturnFailureResultInsteadOfError(t *testing.T) {
 	result, err = invalid.Execute(context.Background(), json.RawMessage(`not-json`))
 	require.NoError(t, err)
 	require.False(t, result.Success)
+}
+
+func TestListFoldersToolReturnsFolderIDs(t *testing.T) {
+	tool := NewWorkspaceTools(&stubWorkspaceBackend{}, types.AgentWorkspaceScope{}, &types.AgentWorkspaceTurnContext{}).ListFolders
+	result, err := tool.Execute(context.Background(), nil)
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	require.Contains(t, result.Output, "folder-1")
+	require.Contains(t, result.Output, "八、I/O系统")
+	require.Equal(t, 1, result.Data["count"])
 }
