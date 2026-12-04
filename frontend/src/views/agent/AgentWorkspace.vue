@@ -602,7 +602,7 @@
         </div>
 
         <div class="agent-composer">
-          <div class="agent-composer__input">
+          <div class="agent-composer__box">
             <SkillCommandMenu
               v-if="skillMenuOpen"
               class="agent-skill-menu"
@@ -618,49 +618,82 @@
               @focus="closeSkillMenu()"
               @keydown="onComposerKeydown"
             />
-          </div>
-          <div class="agent-composer__foot">
-            <span class="agent-composer__spacer" />
-            <div class="agent-foot-mode">
-              <select
-                :key="writeModeKey"
-                :value="effectiveWriteMode"
-                :disabled="streaming || !activeSession"
-                :aria-label="$t('agentWorkspace.writeModeLabel')"
-                @change="changeSessionWriteMode(($event.target as HTMLSelectElement).value)"
+            <div class="agent-composer__bar">
+              <button
+                type="button"
+                class="agent-composer__skill"
+                :class="{ 'is-on': skillMenuOpen, 'has-skill': !!activeSession?.skill_id }"
+                :disabled="!activeSession"
+                :aria-label="$t('agentWorkspace.skills')"
+                @click="toggleSkillMenu"
               >
-                <option value="plan">{{ $t('agentWorkspace.writeModePlan') }}</option>
-                <option value="approve">{{ $t('agentWorkspace.writeModeApprove') }}</option>
-                <option value="full">{{ $t('agentWorkspace.writeModeFull') }}</option>
-              </select>
+                <StarIcon />
+              </button>
+              <span class="agent-composer__spacer" />
+              <div ref="modeMenuRef" class="agent-foot-mode">
+                <button
+                  type="button"
+                  class="agent-mode-trigger"
+                  :disabled="streaming || !activeSession"
+                  @click="toggleModeMenu"
+                >
+                  <component :is="currentModeOption.icon" class="agent-mode-trigger__icon" />
+                  <span>{{ currentModeOption.title }}</span>
+                  <ChevronDownIcon class="agent-mode-trigger__caret" />
+                </button>
+                <div v-if="modeMenuOpen" class="agent-mode-popover" role="menu">
+                  <header class="agent-mode-popover__head">
+                    <span>Modes</span>
+                    <span class="agent-mode-popover__hint">⇧ + tab to switch</span>
+                  </header>
+                  <button
+                    v-for="option in writeModeOptions"
+                    :key="option.value"
+                    type="button"
+                    class="agent-mode-item"
+                    :class="{ 'is-active': option.value === effectiveWriteMode }"
+                    @click="selectWriteMode(option.value)"
+                  >
+                    <span class="agent-mode-item__icon"><component :is="option.icon" /></span>
+                    <span class="agent-mode-item__body">
+                      <strong>{{ option.title }}</strong>
+                      <small>{{ option.description }}</small>
+                    </span>
+                    <CheckIcon v-if="option.value === effectiveWriteMode" class="agent-mode-item__check" />
+                  </button>
+                  <div class="agent-mode-popover__model">
+                    <span class="agent-mode-popover__model-label">Model</span>
+                    <ModelSelector
+                      model-type="KnowledgeQA"
+                      :selected-model-id="activeSession?.model_id || ''"
+                      :all-models="models"
+                      :allow-add="false"
+                      popup-class-name="agent-model-popup"
+                      @update:selected-model-id="changeSessionModel"
+                    />
+                  </div>
+                </div>
+              </div>
+              <button
+                v-if="streaming && liveAssistantMessageId"
+                type="button"
+                class="agent-send is-stop"
+                :aria-label="$t('agentWorkspace.stop')"
+                @click="stopTurn"
+              >
+                <StopIcon />
+              </button>
+              <button
+                v-else
+                type="button"
+                class="agent-send"
+                :disabled="!canSend"
+                :aria-label="$t('agentWorkspace.send')"
+                @click="send()"
+              >
+                <ArrowUpIcon />
+              </button>
             </div>
-            <div class="agent-foot-skill">
-              <SkillSelector
-                :model-value="activeSession?.skill_id || ''"
-                @update:model-value="changeSessionSkill"
-              />
-            </div>
-            <div class="agent-foot-model">
-              <ModelSelector
-                model-type="KnowledgeQA"
-                :selected-model-id="activeSession?.model_id || ''"
-                :all-models="models"
-                :allow-add="false"
-                popup-class-name="agent-model-popup"
-                @update:selected-model-id="changeSessionModel"
-              />
-            </div>
-            <button
-              v-if="streaming && liveAssistantMessageId"
-              type="button"
-              class="agent-send is-stop"
-              @click="stopTurn"
-            >
-              {{ $t('agentWorkspace.stop') }}
-            </button>
-            <button type="button" class="agent-send" :disabled="!canSend" @click="send()">
-              {{ streaming ? $t('agentWorkspace.streaming') : $t('agentWorkspace.send') }}
-            </button>
           </div>
         </div>
       </aside>
@@ -798,7 +831,7 @@
 
     <t-dialog
       v-model:visible="versionsDialogVisible"
-      width="920px"
+      width="980px"
       :footer="false"
       placement="center"
       dialog-class-name="agent-versions-dialog-host"
@@ -967,17 +1000,24 @@ import { useRoute, useRouter } from 'vue-router'
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import {
   AddIcon,
+  ArrowUpIcon,
   ChatIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  CodeIcon,
   DeleteIcon,
   EditIcon,
   FileIcon,
   FolderIcon,
+  GesturePressIcon,
   GitBranchIcon,
   HistoryIcon,
   LayoutIcon,
   PinIcon,
+  StarIcon,
+  StopIcon,
+  TaskIcon,
 } from 'tdesign-icons-vue-next'
 import PageTopbar from '@/components/layout/PageTopbar.vue'
 import { useAgentIdentityStore } from '@/stores/agentIdentity'
@@ -986,7 +1026,6 @@ import TraceSourceIcon from '@/views/chat/components/TraceSourceIcon.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
 import LineDiffView, { type LineDiffRow } from '@/components/LineDiffView.vue'
 import { diffGazeLines } from '@/utils/gazeLineDiff'
-import SkillSelector from '@/components/SkillSelector.vue'
 import SkillCommandMenu from '@/components/SkillCommandMenu.vue'
 import { loadPreference, savePreference } from '@/composables/preferenceStorage'
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
@@ -2417,6 +2456,69 @@ watch(
 )
 
 // ---- slash skill menu -----------------------------------------------------
+const modeMenuRef = ref<HTMLElement | null>(null)
+const modeMenuOpen = ref(false)
+const writeModeOptions = [
+  {
+    value: 'approve',
+    title: 'Ask before edits',
+    description: 'Gaze asks for approval before making each edit',
+    icon: GesturePressIcon,
+  },
+  {
+    value: 'full',
+    title: 'Edit automatically',
+    description: 'Gaze edits the document directly and keeps a version',
+    icon: CodeIcon,
+  },
+  {
+    value: 'plan',
+    title: 'Plan mode',
+    description: 'Gaze explores the docs and presents a plan before editing',
+    icon: TaskIcon,
+  },
+]
+const currentModeOption = computed(
+  () => writeModeOptions.find((option) => option.value === effectiveWriteMode.value) || writeModeOptions[0],
+)
+
+function closeModeMenu() {
+  modeMenuOpen.value = false
+}
+
+function toggleModeMenu() {
+  if (streaming.value || !activeSession.value) return
+  modeMenuOpen.value = !modeMenuOpen.value
+}
+
+async function selectWriteMode(value: string) {
+  closeModeMenu()
+  await changeSessionWriteMode(value)
+}
+
+function cycleWriteMode() {
+  const order = writeModeOptions.map((option) => option.value)
+  const index = order.indexOf(effectiveWriteMode.value)
+  const next = order[(index + 1) % order.length]
+  void changeSessionWriteMode(next)
+}
+
+function onModeMenuPointerDown(event: PointerEvent) {
+  if (!modeMenuOpen.value) return
+  if (modeMenuRef.value?.contains(event.target as Node)) return
+  closeModeMenu()
+}
+
+function toggleSkillMenu() {
+  if (!activeSession.value) return
+  if (skillMenuOpen.value) {
+    closeSkillMenu()
+    return
+  }
+  closeModeMenu()
+  openSkillMenu()
+}
+
 function onComposerKeydown(event: KeyboardEvent) {
   if (event.isComposing) return
   if (event.key === '/' && !draft.value) {
@@ -2431,6 +2533,17 @@ function onComposerKeydown(event: KeyboardEvent) {
     closeSkillMenu(true)
     return
   }
+  if (event.key === 'Escape' && modeMenuOpen.value) {
+    event.preventDefault()
+    closeModeMenu()
+    return
+  }
+  if (event.key === 'Tab' && event.shiftKey && activeSession.value && !streaming.value) {
+    event.preventDefault()
+    closeModeMenu()
+    cycleWriteMode()
+    return
+  }
   if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
     event.preventDefault()
     void send()
@@ -2439,6 +2552,7 @@ function onComposerKeydown(event: KeyboardEvent) {
 
 function openSkillMenu() {
   if (!activeSession.value) return
+  closeModeMenu()
   skillMenuOpen.value = true
 }
 
@@ -3321,6 +3435,7 @@ onMounted(async () => {
     workbenchObserver.observe(workbenchRef.value)
   }
   window.addEventListener('pointerdown', onSessionMenuPointerDown)
+  window.addEventListener('pointerdown', onModeMenuPointerDown)
   window.addEventListener('keydown', onSessionMenuKeydown)
   window.addEventListener('scroll', closeSessionMenu, true)
   window.addEventListener('focus', onWindowFocus)
@@ -3336,6 +3451,7 @@ onUnmounted(() => {
   planSaveTimer = null
   window.removeEventListener('focus', onWindowFocus)
   window.removeEventListener('pointermove', onDragMove)
+  window.removeEventListener('pointerdown', onModeMenuPointerDown)
   window.removeEventListener('pointerdown', onSessionMenuPointerDown)
   window.removeEventListener('keydown', onSessionMenuKeydown)
   window.removeEventListener('scroll', closeSessionMenu, true)
@@ -4476,8 +4592,17 @@ html[theme-mode="dark"] .agent-page {
   background: var(--ag-raised);
 }
 
-.agent-composer__input {
+.agent-composer__box {
   position: relative;
+  border: 1px solid var(--ag-border);
+  border-radius: 6px;
+  background: var(--ag-paper);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.agent-composer__box:focus-within {
+  border-color: var(--ag-focus);
+  box-shadow: 0 0 0 1px var(--ag-focus);
 }
 
 .agent-skill-menu {
@@ -4502,12 +4627,12 @@ html[theme-mode="dark"] .agent-page {
 .agent-composer textarea {
   width: 100%;
   height: 64px;
-  padding: 9px 11px;
-  border: 1px solid var(--ag-border);
-  border-radius: 3px;
+  padding: 10px 12px 4px;
+  border: 0;
+  border-radius: 6px 6px 0 0;
   outline: 0;
   resize: none;
-  background: var(--ag-paper);
+  background: transparent;
   color: var(--ag-ink);
   font-family: inherit;
   font-size: 13.5px;
@@ -4515,32 +4640,207 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-composer textarea:focus {
-  border-color: var(--ag-focus);
-  box-shadow: 0 0 0 1px var(--ag-focus);
+  box-shadow: none;
 }
 
-.agent-composer__foot {
+.agent-foot-mode {
+  position: relative;
+}
+
+.agent-composer__bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 7px;
-  color: var(--ag-muted);
-  font-size: 12px;
+  gap: 6px;
+  margin: 0 8px;
+  padding: 5px 0 6px;
+  border-top: 1px solid var(--ag-border-soft);
 }
 
 .agent-composer__spacer {
   flex: 1;
 }
 
+.agent-composer__skill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--ag-body);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.agent-composer__skill:hover {
+  color: var(--ag-ink);
+  background: var(--ag-selection);
+}
+
+.agent-composer__skill.is-on {
+  color: var(--ag-accent-emphasis);
+  background: var(--ag-selection);
+}
+
+.agent-composer__skill.has-skill::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  background: var(--ag-accent-emphasis);
+  border-radius: 50%;
+}
+
+.agent-composer__skill:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.agent-mode-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 6px;
+  color: var(--ag-body);
+  font-size: 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.agent-mode-trigger:hover {
+  color: var(--ag-ink);
+  background: var(--ag-selection);
+}
+
+.agent-mode-trigger:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.agent-mode-trigger__icon {
+  flex: 0 0 auto;
+}
+
+.agent-mode-trigger__caret {
+  color: var(--ag-muted);
+}
+
+.agent-mode-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 40;
+  width: 320px;
+  padding: 6px;
+  background: var(--ag-raised);
+  border: 1px solid var(--ag-border);
+  border-radius: 6px;
+  box-shadow: 0 14px 34px rgb(0 0 0 / 22%);
+}
+
+.agent-mode-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 8px;
+  color: var(--ag-muted);
+  font-size: 12px;
+}
+
+.agent-mode-popover__hint {
+  font-size: 11px;
+}
+
+.agent-mode-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 8px;
+  color: var(--ag-body);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.agent-mode-item:hover,
+.agent-mode-item.is-active {
+  background: var(--ag-selection);
+}
+
+.agent-mode-item__icon {
+  display: inline-flex;
+  flex: 0 0 16px;
+  margin-top: 2px;
+  color: var(--ag-body);
+}
+
+.agent-mode-item__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-mode-item__body strong {
+  display: block;
+  color: var(--ag-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.agent-mode-item__body small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ag-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.agent-mode-item__check {
+  flex: 0 0 auto;
+  align-self: center;
+  color: var(--ag-accent-emphasis);
+}
+
+.agent-mode-popover__model {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+  padding: 8px 8px 2px;
+  border-top: 1px solid var(--ag-border-soft);
+}
+
+.agent-mode-popover__model-label {
+  flex: 0 0 auto;
+  color: var(--ag-muted);
+  font-size: 12px;
+}
+
+.agent-mode-popover__model :deep(.t-input) {
+  border-color: var(--ag-border-soft);
+}
+
 .agent-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
   height: 28px;
-  padding: 0 12px;
+  padding: 0;
   border: 1px solid var(--ag-accent-emphasis);
   border-radius: 3px;
   background: var(--ag-accent-emphasis);
   color: var(--ag-accent-ink);
-  font-size: 12px;
-  font-weight: 600;
   cursor: pointer;
 }
 
@@ -5080,44 +5380,7 @@ html[theme-mode="dark"] .agent-page {
   color: var(--ag-danger);
 }
 
-.agent-foot-model {
-  width: 180px;
-}
-
-.agent-foot-skill {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.agent-foot-mode select {
-  height: 28px;
-  max-width: 124px;
-  padding: 0 8px;
-  border: 1px solid var(--ag-border-soft);
-  border-radius: 3px;
-  background: var(--ag-paper);
-  color: var(--ag-fg);
-  font-size: 12px;
-}
-
-.agent-foot-mode select:focus-visible {
-  outline: none;
-  border-color: var(--ag-accent);
-}
-
-.agent-foot-skill :deep(.skp-picker-trigger-label) {
-  max-width: 110px;
-}
-
-.agent-foot-model :deep(.t-input) {
-  border-color: var(--ag-border-soft);
-}
-
-.agent-foot-model :deep(.t-input.t-is-focused) {
-  border-color: var(--ag-accent);
-  box-shadow: none;
-}
+/* The model picker now lives inside the mode popover. */
 
 :global(.agent-model-popup) {
   --td-brand-color: var(--w-accent-agent, #0f4a85);
@@ -5556,8 +5819,7 @@ html[theme-mode="dark"] .agent-page {
     grid-template-columns: var(--agent-tree-width, 250px) minmax(0, 1fr);
   }
 
-  .agent-foot-context,
-  .agent-foot-model {
+  .agent-foot-context {
     display: none;
   }
 }
