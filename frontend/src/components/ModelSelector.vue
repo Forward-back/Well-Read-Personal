@@ -13,11 +13,12 @@
       filterable
       style="width: 100%;"
     >
-      <template v-if="selectedModel && showContextWindow" #valueDisplay>
+      <template v-if="selectedModel" #valueDisplay>
         <span class="selected-model">
           <span class="selected-model__name">{{ modelDisplayName(selectedModel) }}</span>
           <span v-if="showRawName && selectedModel.display_name" class="selected-model__raw">· {{ selectedModel.name }}</span>
           <span
+            v-if="contextBadgeVisible"
             class="model-ctx"
             :class="{ 'model-ctx--default': isDefaultContextWindow(selectedModel.parameters?.context_window) }"
             :title="contextWindowTitle(selectedModel.parameters?.context_window)"
@@ -38,7 +39,7 @@
           <t-tag v-if="model.is_builtin" size="small" theme="primary">{{ $t('model.builtinTag') }}</t-tag>
           <t-tag v-if="model.is_default" size="small" theme="success">{{ $t('model.defaultTag') }}</t-tag>
           <span
-            v-if="showContextWindow"
+            v-if="contextBadgeVisible"
             class="model-ctx"
             :class="{ 'model-ctx--default': isDefaultContextWindow(model.parameters?.context_window) }"
             :title="contextWindowTitle(model.parameters?.context_window)"
@@ -89,6 +90,8 @@ interface Props {
   allModels?: ModelConfig[]
   /** Also show the underlying provider model name next to the custom name. */
   showRawName?: boolean
+  /** Hide the context-window badge (selection and option rows). */
+  showContextWindow?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -119,7 +122,9 @@ const modelDisplayName = (model: ModelConfig) => {
   return displayName || model.name
 }
 
-const showContextWindow = computed(() => modelHasContextWindow(props.modelType))
+const contextBadgeVisible = computed(
+  () => props.showContextWindow !== false && modelHasContextWindow(props.modelType),
+)
 
 const contextWindowTitle = (tokens?: number) => {
   if (isDefaultContextWindow(tokens)) {

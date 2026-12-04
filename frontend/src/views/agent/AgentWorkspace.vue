@@ -637,6 +637,7 @@
                   :all-models="models"
                   :allow-add="false"
                   show-raw-name
+                  :show-context-window="false"
                   popup-class-name="agent-model-popup"
                   @update:selected-model-id="changeSessionModel"
                 />
@@ -4809,7 +4810,7 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-foot-model {
-  width: 168px;
+  width: 220px;
 }
 
 .agent-foot-model :deep(.t-input) {
