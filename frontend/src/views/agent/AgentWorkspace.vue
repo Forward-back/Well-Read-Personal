@@ -800,13 +800,23 @@
       v-model:visible="versionsDialogVisible"
       width="920px"
       :footer="false"
-      :header="false"
       placement="center"
       dialog-class-name="agent-versions-dialog-host"
     >
+      <template #header>
+        <div class="agent-versions-head">
+          <h3 v-if="versionsView === 'list'" class="agent-versions-title">{{ $t('agentWorkspace.versionHistory') }}</h3>
+          <button
+            v-else
+            type="button"
+            class="agent-version-back"
+            :aria-label="$t('agentWorkspace.compareBack')"
+            @click="versionsView = 'list'"
+          >&lt;</button>
+        </div>
+      </template>
       <div class="agent-dialog agent-versions-dialog">
         <template v-if="versionsView === 'list'">
-          <h3 class="agent-versions-title">{{ $t('agentWorkspace.versionHistory') }}</h3>
           <p v-if="versionsLoading" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
           <p v-else-if="!currentVersions.length" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
           <template v-else>
@@ -848,14 +858,6 @@
           </template>
         </template>
         <template v-else>
-          <div class="agent-version-compare__topline">
-            <button
-              type="button"
-              class="agent-version-back"
-              :aria-label="$t('agentWorkspace.compareBack')"
-              @click="versionsView = 'list'"
-            >&lt;</button>
-          </div>
           <p v-if="comparing" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
           <p v-else-if="!compareData" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
           <template v-else>
@@ -5404,11 +5406,10 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-version-compare__topline {
+.agent-versions-head {
   display: flex;
   align-items: center;
-  height: 22px;
-  margin-top: 9px;
+  min-height: 24px;
 }
 
 .agent-version-back {
@@ -5422,11 +5423,13 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-/* Keep the dialog close icon on the same line as the back control. */
+:global(.agent-versions-dialog-host .t-dialog__header) {
+  padding: 16px 32px 10px;
+}
+
 :global(.agent-versions-dialog-host .t-dialog__close) {
-  position: absolute;
-  top: 30px;
-  right: 2px;
+  top: 16px;
+  right: 24px;
 }
 
 /* Dialog host: strip TDesign body padding so the compare panes can run
