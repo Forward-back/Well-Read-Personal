@@ -630,6 +630,16 @@
                 <StarIcon />
               </button>
               <span class="agent-composer__spacer" />
+              <div class="agent-foot-model">
+                <ModelSelector
+                  model-type="KnowledgeQA"
+                  :selected-model-id="activeSession?.model_id || ''"
+                  :all-models="models"
+                  :allow-add="false"
+                  popup-class-name="agent-model-popup"
+                  @update:selected-model-id="changeSessionModel"
+                />
+              </div>
               <div ref="modeMenuRef" class="agent-foot-mode">
                 <button
                   type="button"
@@ -644,7 +654,6 @@
                 <div v-if="modeMenuOpen" class="agent-mode-popover" role="menu">
                   <header class="agent-mode-popover__head">
                     <span>Modes</span>
-                    <span class="agent-mode-popover__hint">⇧ + tab to switch</span>
                   </header>
                   <button
                     v-for="option in writeModeOptions"
@@ -661,17 +670,6 @@
                     </span>
                     <CheckIcon v-if="option.value === effectiveWriteMode" class="agent-mode-item__check" />
                   </button>
-                  <div class="agent-mode-popover__model">
-                    <span class="agent-mode-popover__model-label">Model</span>
-                    <ModelSelector
-                      model-type="KnowledgeQA"
-                      :selected-model-id="activeSession?.model_id || ''"
-                      :all-models="models"
-                      :allow-add="false"
-                      popup-class-name="agent-model-popup"
-                      @update:selected-model-id="changeSessionModel"
-                    />
-                  </div>
                 </div>
               </div>
               <button
@@ -4755,9 +4753,7 @@ html[theme-mode="dark"] .agent-page {
   font-size: 12px;
 }
 
-.agent-mode-popover__hint {
-  font-size: 11px;
-}
+
 
 .agent-mode-item {
   display: flex;
@@ -4811,23 +4807,19 @@ html[theme-mode="dark"] .agent-page {
   color: var(--ag-accent-emphasis);
 }
 
-.agent-mode-popover__model {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 6px;
-  padding: 8px 8px 2px;
-  border-top: 1px solid var(--ag-border-soft);
+.agent-foot-model {
+  width: 168px;
 }
 
-.agent-mode-popover__model-label {
-  flex: 0 0 auto;
-  color: var(--ag-muted);
+.agent-foot-model :deep(.t-input) {
+  height: 26px;
+  border-color: var(--ag-border-soft);
   font-size: 12px;
 }
 
-.agent-mode-popover__model :deep(.t-input) {
-  border-color: var(--ag-border-soft);
+.agent-foot-model :deep(.t-input.t-is-focused) {
+  border-color: var(--ag-accent);
+  box-shadow: none;
 }
 
 .agent-send {
