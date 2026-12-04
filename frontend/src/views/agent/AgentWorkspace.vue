@@ -1029,6 +1029,7 @@ import { diffGazeLines } from '@/utils/gazeLineDiff'
 import SkillCommandMenu from '@/components/SkillCommandMenu.vue'
 import { loadPreference, savePreference } from '@/composables/preferenceStorage'
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
+import { renderMermaidInContainer } from '@/utils/mermaidShared'
 import {
   createAgentWorkspace,
   createAgentWorkspaceSessionInWorkspace,
@@ -3166,6 +3167,21 @@ function assistantHtml(message: AgentWorkspaceMessage): string {
   return renderDocumentPreviewMarkdown(String(message.content || ''))
 }
 
+// Answers are injected with v-html, so the mermaid pass that the editor and
+// chat views run after render has to be triggered here too.
+let agentMermaidTimer: number | null = null
+function scheduleAgentMermaidRender() {
+  if (agentMermaidTimer) return
+  agentMermaidTimer = window.setTimeout(() => {
+    agentMermaidTimer = null
+    nextTick(() => {
+      if (chatBodyRef.value) void renderMermaidInContainer(chatBodyRef.value)
+    })
+  }, 200)
+}
+watch(historyMessages, () => scheduleAgentMermaidRender())
+watch(() => activeSession.value?.id, () => scheduleAgentMermaidRender())
+
 function planStatusLabel(status: string): string {
   const key = `agentWorkspace.planStatus_${status}`
   const label = t(key)
@@ -3446,6 +3462,10 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  if (agentMermaidTimer) {
+    window.clearTimeout(agentMermaidTimer)
+    agentMermaidTimer = null
+  }
   if (draftSaveTimer) clearTimeout(draftSaveTimer)
   if (planSaveTimer) clearTimeout(planSaveTimer)
   planSaveTimer = null
@@ -5294,6 +5314,27 @@ html[theme-mode="dark"] .agent-page {
   font-size: 14px;
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+
+.agent-answer :deep(pre.md-mermaid) {
+  margin: 10px 0;
+  padding: 8px 0;
+  overflow-x: auto;
+  text-align: center;
+  background: transparent;
+  border: 0;
+}
+
+.agent-answer :deep(pre.md-mermaid code) {
+  padding: 0;
+  background: none;
+}
+
+.agent-answer :deep(pre.md-mermaid svg) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
 }
 
 .agent-answer :deep(h1),
