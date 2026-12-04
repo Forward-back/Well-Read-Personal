@@ -669,6 +669,7 @@ export default {
   "agentWorkspace.toolOutputs": "Tool output ({count})",
   "agentWorkspace.toolGetDocument": "Read document",
   "agentWorkspace.toolSearchDocuments": "Search documents",
+  "agentWorkspace.toolWebSearch": "Web search",
   "agentWorkspace.toolExtractPoints": "Extract knowledge points",
   "agentWorkspace.toolEditSection": "Edit section",
   "agentWorkspace.toolCreateDocument": "Create document",

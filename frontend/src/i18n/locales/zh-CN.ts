@@ -6658,6 +6658,7 @@ export default {
     toolOutputs: '工具输出（{count}）',
     toolGetDocument: '读取文档',
     toolSearchDocuments: '检索文档',
+    toolWebSearch: '联网搜索',
     toolExtractPoints: '提炼知识点',
     toolEditSection: '编辑章节',
     toolCreateDocument: '新建文档',

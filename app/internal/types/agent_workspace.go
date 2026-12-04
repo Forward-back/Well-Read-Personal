@@ -24,7 +24,12 @@ const (
 	AgentToolOverwriteDocument      = "overwrite_document"       // L3 (dry-run)
 	AgentToolSubmitPlan             = "submit_plan"              // L0 (plan mode)
 	AgentToolUpdatePlanProgress     = "update_plan_progress"     // L0 (plan execution)
+	AgentToolWebSearch              = "web_search"               // L0 (read-only, capped results)
 )
+
+// AgentIllegalInstructionRefusal is the fixed reply for privilege-escalation
+// prompts; keep prompt text, tests and future UI copy in sync.
+const AgentIllegalInstructionRefusal = "检测到非法指令，出于安全不予回应"
 
 // AgentWorkspaceToolNames is the whitelist registered for workspace runs in
 // approve/full modes. Plan mode registers only the read-only tools plus
@@ -36,6 +41,7 @@ var AgentWorkspaceToolNames = []string{
 	AgentToolGetDocument,
 	AgentToolSearchDocuments,
 	AgentToolExtractKnowledgePoints,
+	AgentToolWebSearch,
 	AgentToolEditDocumentSection,
 	AgentToolCreateDocument,
 	AgentToolSplitDocument,
@@ -55,6 +61,7 @@ var AgentWorkspaceReadOnlyToolNames = []string{
 	AgentToolGetDocument,
 	AgentToolSearchDocuments,
 	AgentToolExtractKnowledgePoints,
+	AgentToolWebSearch,
 	AgentToolSubmitPlan,
 }
 
