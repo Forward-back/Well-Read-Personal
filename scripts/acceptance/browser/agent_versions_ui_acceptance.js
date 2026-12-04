@@ -156,19 +156,29 @@ async function main() {
   const rowActions = await page.evaluate(() => {
     const dialog = document.querySelector('.agent-versions-dialog')
     const actions = [...document.querySelectorAll('.agent-version-action')]
-    const styles = actions.map((el) => {
-      const cs = getComputedStyle(el)
-      return `${cs.borderTopWidth}/${cs.borderTopStyle}/${Math.round(el.getBoundingClientRect().height)}`
-    })
+    const current = actions.find((el) => (el.textContent || '').trim() === '当前')
+    const page = document.querySelector('.agent-page') || document.body
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--ag-accent)'
+    page.appendChild(probe)
+    const accent = getComputedStyle(probe).color
+    probe.remove()
+    const currentStyle = current ? getComputedStyle(current) : null
     return {
       texts: actions.map((el) => (el.textContent || '').trim()),
-      uniform: new Set(styles).size === 1,
-      noHeader: !dialog.innerText.includes('版本历史'),
+      currentFilled: !!currentStyle && currentStyle.backgroundColor === accent,
+      currentWhiteText: !!currentStyle && currentStyle.color === 'rgb(255, 255, 255)',
+      noClose: !document.querySelector('.agent-versions-close'),
+      titleText: document.querySelector('.agent-versions-title')?.textContent?.trim() || '',
+      noHint: !document.querySelector('.agent-version-actions')?.innerText.includes('勾选两个版本后对比'),
     }
   })
-  check('versions.rowActions', rowActions.texts.includes('当前') && rowActions.texts.includes('回滚') && rowActions.uniform,
-    JSON.stringify(rowActions))
-  check('versions.noTitle', rowActions.noHeader, 'dialog title removed')
+  check('versions.rowActions', rowActions.texts.includes('当前') && rowActions.texts.includes('回滚')
+    && rowActions.currentFilled && rowActions.currentWhiteText, JSON.stringify(rowActions))
+  check('versions.title', rowActions.titleText === '版本历史' && rowActions.noClose, JSON.stringify({
+    title: rowActions.titleText, noClose: rowActions.noClose,
+  }))
+  check('versions.noHint', rowActions.noHint, 'pick hint removed')
 
   const dialogRect = () => {
     const dialog = document.querySelector('.agent-versions-dialog')?.closest('.t-dialog')
@@ -213,6 +223,7 @@ async function main() {
       rect: { y: Math.round(r.y), h: Math.round(r.h), vh: window.innerHeight },
       arrowAccent: !!arrow && getComputedStyle(arrow).color === accent,
       noSmallLine: !bar.innerText.includes('原始 Markdown') && !bar.innerText.includes('对比 V'),
+      noTitle: !document.querySelector('.agent-versions-dialog')?.innerText.includes('版本历史'),
     }
   }, dialogRect.toString())
   const compareMeta = (() => {
@@ -230,6 +241,7 @@ async function main() {
   check('compare.centered', compareState.centered, JSON.stringify(compareState.rect))
   check('compare.width', Math.abs(compareState.w - 920) < 2, String(compareState.w))
   check('compare.arrow', compareState.arrowAccent && compareState.noSmallLine, JSON.stringify({ accent: compareState.arrowAccent, noLine: compareState.noSmallLine }))
+  check('compare.noTitle', compareState.noTitle, 'compare view has no title')
   check('compare.sizeStable', Math.abs(compareState.w - beforeRect.w) < 2 && Math.abs(compareState.h - beforeRect.h) < 2,
     `before=${beforeRect.w}x${beforeRect.h} after=${compareState.w}x${compareState.h}`)
   await page.screenshot({ path: path.join(OUT, 'agent_versions_compare.png') })

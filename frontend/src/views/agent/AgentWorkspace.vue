@@ -804,13 +804,8 @@
       placement="center"
     >
       <div class="agent-dialog agent-versions-dialog">
-        <button
-          type="button"
-          class="agent-versions-close"
-          :aria-label="$t('common.close')"
-          @click="versionsDialogVisible = false"
-        >✕</button>
         <template v-if="versionsView === 'list'">
+          <h3 class="agent-versions-title">{{ $t('agentWorkspace.versionHistory') }}</h3>
           <p v-if="versionsLoading" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
           <p v-else-if="!currentVersions.length" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
           <template v-else>
@@ -828,7 +823,7 @@
                   <span>{{ versionSourceLabel(version) }} · {{ formatTime(version.created_at) }}</span>
                   <small>{{ version.title || version.description || '—' }}</small>
                 </div>
-                <span v-if="version.is_current" class="agent-version-action is-disabled">{{ $t('agentWorkspace.versionCurrent') }}</span>
+                <span v-if="version.is_current" class="agent-version-action is-current">{{ $t('agentWorkspace.versionCurrent') }}</span>
                 <button
                   v-else
                   type="button"
@@ -840,7 +835,6 @@
               </div>
             </div>
             <div class="agent-version-actions">
-              <span class="agent-hint">{{ $t('agentWorkspace.comparePickHint') }}</span>
               <button
                 type="button"
                 class="agent-btn is-primary"
@@ -5264,21 +5258,15 @@ html[theme-mode="dark"] .agent-page {
   min-height: 360px;
 }
 
-.agent-versions-close {
-  position: absolute;
-  top: -10px;
-  right: -12px;
-  padding: 4px 6px;
-  color: var(--ag-muted);
-  font-size: 15px;
-  line-height: 1;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
 .agent-versions-dialog > .agent-hint {
   margin: 0;
+}
+
+.agent-versions-title {
+  margin: 0;
+  color: var(--ag-ink);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .agent-version-row {
@@ -5340,8 +5328,10 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-version-action.is-disabled {
-  color: var(--ag-muted);
+.agent-version-action.is-current {
+  color: #fff;
+  background: var(--ag-accent);
+  border-color: var(--ag-accent);
   cursor: default;
 }
 
