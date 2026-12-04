@@ -636,6 +636,7 @@
                   :selected-model-id="activeSession?.model_id || ''"
                   :all-models="models"
                   :allow-add="false"
+                  show-raw-name
                   popup-class-name="agent-model-popup"
                   @update:selected-model-id="changeSessionModel"
                 />

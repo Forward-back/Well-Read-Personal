@@ -16,6 +16,7 @@
       <template v-if="selectedModel && showContextWindow" #valueDisplay>
         <span class="selected-model">
           <span class="selected-model__name">{{ modelDisplayName(selectedModel) }}</span>
+          <span v-if="showRawName && selectedModel.display_name" class="selected-model__raw">· {{ selectedModel.name }}</span>
           <span
             class="model-ctx"
             :class="{ 'model-ctx--default': isDefaultContextWindow(selectedModel.parameters?.context_window) }"
@@ -86,6 +87,8 @@ interface Props {
   popupClassName?: string
   // 可选：外部传入的所有模型列表，如果提供则不调用API
   allModels?: ModelConfig[]
+  /** Also show the underlying provider model name next to the custom name. */
+  showRawName?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -266,10 +269,21 @@ onMounted(() => {
   max-width: 100%;
 
   &__name {
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  &__raw {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--td-text-color-placeholder);
+    font-size: 11.5px;
   }
 }
 </style>
