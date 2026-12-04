@@ -802,6 +802,7 @@
       :footer="false"
       :header="false"
       placement="center"
+      dialog-class-name="agent-versions-dialog-host"
     >
       <div class="agent-dialog agent-versions-dialog">
         <template v-if="versionsView === 'list'">
@@ -873,15 +874,31 @@
                 <span>{{ compareData.from.version_label }}</span>
                 <span>{{ compareData.to.version_label }}</span>
               </div>
-              <div class="agent-version-compare__body">
-                <div v-for="(row, index) in sideBySideRows" :key="`cmp-${index}`" class="agent-version-compare__row">
-                  <div class="agent-version-compare__cell" :class="row.left ? `is-${row.left.type}` : 'is-empty'">
-                    <span class="agent-version-compare__no">{{ row.left ? row.left.no : '' }}</span>
-                    <pre>{{ row.left ? row.left.text : '' }}</pre>
+              <div class="agent-version-compare__panes">
+                <div ref="comparePaneLeft" class="agent-version-compare__pane" @scroll="onCompareScroll('left')">
+                  <div class="agent-version-compare__lines">
+                    <div
+                      v-for="(row, index) in sideBySideRows"
+                      :key="`cmp-l-${index}`"
+                      class="agent-version-compare__line"
+                      :class="row.left ? `is-${row.left.type}` : 'is-empty'"
+                    >
+                      <span class="agent-version-compare__no">{{ row.left ? row.left.no : '' }}</span>
+                      <span class="agent-version-compare__text">{{ row.left ? row.left.text : '' }}</span>
+                    </div>
                   </div>
-                  <div class="agent-version-compare__cell" :class="row.right ? `is-${row.right.type}` : 'is-empty'">
-                    <span class="agent-version-compare__no">{{ row.right ? row.right.no : '' }}</span>
-                    <pre>{{ row.right ? row.right.text : '' }}</pre>
+                </div>
+                <div ref="comparePaneRight" class="agent-version-compare__pane" @scroll="onCompareScroll('right')">
+                  <div class="agent-version-compare__lines">
+                    <div
+                      v-for="(row, index) in sideBySideRows"
+                      :key="`cmp-r-${index}`"
+                      class="agent-version-compare__line"
+                      :class="row.right ? `is-${row.right.type}` : 'is-empty'"
+                    >
+                      <span class="agent-version-compare__no">{{ row.right ? row.right.no : '' }}</span>
+                      <span class="agent-version-compare__text">{{ row.right ? row.right.text : '' }}</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2459,6 +2476,24 @@ async function openVersionsDialog() {
   }
 }
 
+const comparePaneLeft = ref<HTMLElement | null>(null)
+const comparePaneRight = ref<HTMLElement | null>(null)
+let compareScrollSyncing = false
+// Both panes scroll vertically and horizontally together; scrollbars stay
+// hidden so the split view reads like a single sheet.
+function onCompareScroll(side: 'left' | 'right') {
+  if (compareScrollSyncing) return
+  const source = side === 'left' ? comparePaneLeft.value : comparePaneRight.value
+  const target = side === 'left' ? comparePaneRight.value : comparePaneLeft.value
+  if (!source || !target) return
+  compareScrollSyncing = true
+  target.scrollTop = source.scrollTop
+  target.scrollLeft = source.scrollLeft
+  window.requestAnimationFrame(() => {
+    compareScrollSyncing = false
+  })
+}
+
 function toggleCompareSelection(versionId: string) {
   const index = compareSelection.value.indexOf(versionId)
   if (index >= 0) {
@@ -2488,6 +2523,9 @@ async function runCompare() {
   try {
     const response = await compareDocVersions(currentDocId.value, compareFrom.value, compareTo.value)
     compareData.value = response.data
+    await nextTick()
+    if (comparePaneLeft.value) comparePaneLeft.value.scrollTo(0, 0)
+    if (comparePaneRight.value) comparePaneRight.value.scrollTo(0, 0)
   } catch (error: unknown) {
     MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.compareFailed'))
   } finally {
@@ -5386,15 +5424,30 @@ html[theme-mode="dark"] .agent-page {
   color: var(--ag-accent);
 }
 
+/* Dialog host: strip TDesign body padding so the compare panes can run
+   edge-to-edge; the list view re-adds its own padding. The rule has to be
+   global because the teleported dialog body sits outside this component's
+   style scope. */
+:global(.agent-versions-dialog-host) {
+  padding: 0;
+}
+
+:global(.agent-versions-dialog-host .t-dialog__body) {
+  padding: 0;
+}
+
+.agent-versions-dialog {
+  padding: 20px 32px;
+}
+
 .agent-version-compare__grid {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  margin-top: 4px;
+  margin: 0 -32px;
   overflow: hidden;
-  border: 1px solid var(--ag-border-soft);
-  border-radius: 4px;
+  border-top: 1px solid var(--ag-border-soft);
 }
 
 .agent-version-compare__head {
@@ -5407,16 +5460,22 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-version-compare__head span {
-  padding: 6px 10px;
+  padding: 6px 12px;
 }
 
 .agent-version-compare__head span + span {
   border-left: 1px solid var(--ag-border-soft);
 }
 
-.agent-version-compare__body {
+.agent-version-compare__panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   flex: 1;
   min-height: 0;
+}
+
+.agent-version-compare__pane {
+  min-width: 0;
   overflow: auto;
   font-family: var(--app-font-family-mono, monospace);
   font-size: 12px;
@@ -5424,29 +5483,30 @@ html[theme-mode="dark"] .agent-page {
   scrollbar-width: none;
 }
 
-.agent-version-compare__body::-webkit-scrollbar {
-  display: none;
-}
-
-.agent-version-compare__row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
-.agent-version-compare__cell {
-  display: flex;
-  min-width: 0;
-}
-
-.agent-version-compare__cell + .agent-version-compare__cell {
+.agent-version-compare__pane + .agent-version-compare__pane {
   border-left: 1px solid var(--ag-border-soft);
 }
 
-.agent-version-compare__cell.is-del {
+.agent-version-compare__pane::-webkit-scrollbar {
+  display: none;
+}
+
+.agent-version-compare__lines {
+  min-width: max-content;
+}
+
+.agent-version-compare__line {
+  display: flex;
+  align-items: stretch;
+  min-height: 19px;
+  white-space: pre;
+}
+
+.agent-version-compare__line.is-del {
   background: var(--ag-danger-soft);
 }
 
-.agent-version-compare__cell.is-add {
+.agent-version-compare__line.is-add {
   background: var(--ag-add-soft);
 }
 
@@ -5458,12 +5518,9 @@ html[theme-mode="dark"] .agent-page {
   user-select: none;
 }
 
-.agent-version-compare__cell pre {
+.agent-version-compare__text {
   flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 0 8px;
-  overflow-x: auto;
+  padding-right: 12px;
   white-space: pre;
 }
 

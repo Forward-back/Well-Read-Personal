@@ -202,7 +202,9 @@ async function main() {
   const compareState = await page.evaluate((dialogRectSource) => {
     const dialogRect = eval(`(${dialogRectSource})`)
     const r = dialogRect()
-    const cells = [...document.querySelectorAll('.agent-version-compare__cell')]
+    const lines = [...document.querySelectorAll('.agent-version-compare__line')]
+    const panes = [...document.querySelectorAll('.agent-version-compare__pane')]
+    const grid = document.querySelector('.agent-version-compare__grid')
     const bar = document.querySelector('.agent-version-compare__bar')
     const arrow = document.querySelector('.agent-version-arrow')
     const page = document.querySelector('.agent-page') || document.body
@@ -211,12 +213,15 @@ async function main() {
     page.appendChild(probe)
     const accent = getComputedStyle(probe).color
     probe.remove()
+    const host = document.querySelector('.agent-versions-dialog-host') || document.querySelector('.agent-versions-dialog')?.closest('.t-dialog')
+    const hostRect = host?.getBoundingClientRect()
+    const gridRect = grid?.getBoundingClientRect()
     return {
       w: r.w,
       h: r.h,
-      rows: document.querySelectorAll('.agent-version-compare__row').length,
-      dels: cells.filter((c) => c.classList.contains('is-del')).length,
-      adds: cells.filter((c) => c.classList.contains('is-add')).length,
+      rows: lines.length / 2,
+      dels: lines.filter((c) => c.classList.contains('is-del')).length,
+      adds: lines.filter((c) => c.classList.contains('is-add')).length,
       selects: document.querySelectorAll('.agent-version-compare__bar select').length,
       back: [...document.querySelectorAll('.agent-version-compare__bar button')].some((el) => el.textContent?.includes('返回')),
       centered: Math.abs(r.y + r.h / 2 - window.innerHeight / 2) <= 10,
@@ -224,6 +229,9 @@ async function main() {
       arrowAccent: !!arrow && getComputedStyle(arrow).color === accent,
       noSmallLine: !bar.innerText.includes('原始 Markdown') && !bar.innerText.includes('对比 V'),
       noTitle: !document.querySelector('.agent-versions-dialog')?.innerText.includes('版本历史'),
+      fullBleed: !!hostRect && !!gridRect && Math.abs(gridRect.left - hostRect.left) <= 1 && Math.abs(gridRect.right - hostRect.right) <= 1,
+
+      hiddenScroll: panes.length === 2 && panes.every((el) => getComputedStyle(el).scrollbarWidth === 'none'),
     }
   }, dialogRect.toString())
   const compareMeta = (() => {
@@ -238,6 +246,8 @@ async function main() {
   check('compare.rendered', compareState.rows > 0 && compareState.dels + compareState.adds > 0,
     JSON.stringify({ rows: compareState.rows, dels: compareState.dels, adds: compareState.adds, meta: compareMeta }))
   check('compare.header', compareState.selects === 2 && compareState.back, JSON.stringify(compareState))
+  check('compare.fullBleed', compareState.fullBleed && compareState.hiddenScroll,
+    JSON.stringify({ fullBleed: compareState.fullBleed, hiddenScroll: compareState.hiddenScroll }))
   check('compare.centered', compareState.centered, JSON.stringify(compareState.rect))
   check('compare.width', Math.abs(compareState.w - 920) < 2, String(compareState.w))
   check('compare.arrow', compareState.arrowAccent && compareState.noSmallLine, JSON.stringify({ accent: compareState.arrowAccent, noLine: compareState.noSmallLine }))
@@ -245,6 +255,17 @@ async function main() {
   check('compare.sizeStable', Math.abs(compareState.w - beforeRect.w) < 2 && Math.abs(compareState.h - beforeRect.h) < 2,
     `before=${beforeRect.w}x${beforeRect.h} after=${compareState.w}x${compareState.h}`)
   await page.screenshot({ path: path.join(OUT, 'agent_versions_compare.png') })
+
+  const syncState = await page.evaluate(async () => {
+    const panes = [...document.querySelectorAll('.agent-version-compare__pane')]
+    if (panes.length !== 2) return { error: panes.length }
+    const [left, right] = panes
+    left.scrollTop = 120
+    left.scrollLeft = 60
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    return { top: right.scrollTop, left: right.scrollLeft }
+  })
+  check('compare.scrollSync', syncState.top === 120 && syncState.left === 60, JSON.stringify(syncState))
 
   await page.evaluate(() => {
     const btn = [...document.querySelectorAll('.agent-version-compare__bar button')][0]
