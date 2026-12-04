@@ -231,7 +231,17 @@ async function main() {
       })(),
       centered: Math.abs(r.y + r.h / 2 - window.innerHeight / 2) <= 10,
       rect: { y: Math.round(r.y), h: Math.round(r.h), vh: window.innerHeight },
-      arrowAccent: !!arrow && getComputedStyle(arrow).color === accent,
+      alignment: (() => {
+        const back = document.querySelector('.agent-version-back')
+        const close = [...document.querySelectorAll('.t-dialog__close')].find((el) => el.offsetHeight > 0)
+        if (!back || !close) return { ok: false, reason: `back=${!!back} close=${!!close}` }
+        const b = back.getBoundingClientRect()
+        const c = close.getBoundingClientRect()
+        const host = back.closest('.t-dialog')?.getBoundingClientRect()
+        const dy = Math.abs((b.top + b.height / 2) - (c.top + c.height / 2))
+        const nearLeft = host ? Math.abs(b.left - host.left) <= 40 : false
+        return { ok: dy <= 2 && nearLeft, dy: Math.round(dy * 10) / 10, nearLeft, back: { x: Math.round(b.left), y: Math.round(b.top) }, close: { x: Math.round(c.left), y: Math.round(c.top) } }
+      })(),
       noSmallLine: !head.innerText.includes('原始 Markdown') && !head.innerText.includes('对比 V'),
       noTitle: !document.querySelector('.agent-versions-dialog')?.innerText.includes('版本历史'),
       fullBleed: !!hostRect && !!gridRect && Math.abs(gridRect.left - hostRect.left) <= 1 && Math.abs(gridRect.right - hostRect.right) <= 1,
@@ -255,7 +265,9 @@ async function main() {
     JSON.stringify({ fullBleed: compareState.fullBleed, hiddenScroll: compareState.hiddenScroll }))
   check('compare.centered', compareState.centered, JSON.stringify(compareState.rect))
   check('compare.width', Math.abs(compareState.w - 920) < 2, String(compareState.w))
-  check('compare.arrow', compareState.arrowAccent && compareState.noSmallLine, JSON.stringify({ accent: compareState.arrowAccent, noLine: compareState.noSmallLine }))
+  check('compare.backAlign', compareState.alignment.ok, JSON.stringify(compareState.alignment))
+  const noArrow = await page.evaluate((dialogRectSource) => !document.querySelector('.agent-version-arrow'), dialogRect.toString())
+  check('compare.noArrow', noArrow, 'arrow removed')
   check('compare.noTitle', compareState.noTitle, 'compare view has no title')
   check('compare.sizeStable', Math.abs(compareState.w - beforeRect.w) < 2 && Math.abs(compareState.h - beforeRect.h) < 2,
     `before=${beforeRect.w}x${beforeRect.h} after=${compareState.w}x${compareState.h}`)

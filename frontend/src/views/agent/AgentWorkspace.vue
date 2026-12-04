@@ -848,18 +848,18 @@
           </template>
         </template>
         <template v-else>
+          <button
+            type="button"
+            class="agent-version-back"
+            :aria-label="$t('agentWorkspace.compareBack')"
+            @click="versionsView = 'list'"
+          >&lt;</button>
           <p v-if="comparing" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
           <p v-else-if="!compareData" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
           <template v-else>
             <div class="agent-version-compare__grid">
               <div class="agent-version-compare__head">
                 <div class="agent-version-compare__head-cell">
-                  <button
-                    type="button"
-                    class="agent-version-back"
-                    :aria-label="$t('agentWorkspace.compareBack')"
-                    @click="versionsView = 'list'"
-                  >&lt;</button>
                   <label class="agent-version-select">
                     <select v-model="compareFrom" @change="runCompare">
                       <option v-for="version in currentVersions" :key="version.id" :value="version.id">{{ version.version_label }}</option>
@@ -873,9 +873,6 @@
                     </select>
                   </label>
                 </div>
-                <svg class="agent-version-arrow" width="30" height="14" viewBox="0 0 30 14" fill="none" aria-hidden="true">
-                  <path d="M1 7h26M22 2l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
               </div>
               <div class="agent-version-compare__panes">
                 <div ref="comparePaneLeft" class="agent-version-compare__pane" @scroll="onCompareScroll('left')">
@@ -5406,7 +5403,10 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-version-back {
-  padding: 0 2px;
+  position: absolute;
+  top: -20px;
+  left: 4px;
+  padding: 4px 6px;
   color: var(--ag-ink);
   font-family: var(--app-font-family-mono, monospace);
   font-size: 16px;
@@ -5414,15 +5414,6 @@ html[theme-mode="dark"] .agent-page {
   background: none;
   border: 0;
   cursor: pointer;
-}
-
-.agent-version-arrow {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  color: var(--ag-accent);
-  pointer-events: none;
-  transform: translate(-50%, -50%);
 }
 
 /* Dialog host: strip TDesign body padding so the compare panes can run
