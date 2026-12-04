@@ -848,31 +848,34 @@
           </template>
         </template>
         <template v-else>
-          <div class="agent-version-compare__bar">
-            <button type="button" class="agent-version-bar__btn" @click="versionsView = 'list'">
-              {{ $t('agentWorkspace.compareBack') }}
-            </button>
-            <label class="agent-version-select">
-              <select v-model="compareFrom" @change="runCompare">
-                <option v-for="version in currentVersions" :key="version.id" :value="version.id">{{ version.version_label }}</option>
-              </select>
-            </label>
-            <svg class="agent-version-arrow" width="30" height="14" viewBox="0 0 30 14" fill="none" aria-hidden="true">
-              <path d="M1 7h26M22 2l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <label class="agent-version-select">
-              <select v-model="compareTo" @change="runCompare">
-                <option v-for="version in currentVersions" :key="version.id" :value="version.id">{{ version.version_label }}</option>
-              </select>
-            </label>
-          </div>
           <p v-if="comparing" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
           <p v-else-if="!compareData" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
           <template v-else>
             <div class="agent-version-compare__grid">
               <div class="agent-version-compare__head">
-                <span>{{ compareData.from.version_label }}</span>
-                <span>{{ compareData.to.version_label }}</span>
+                <div class="agent-version-compare__head-cell">
+                  <button
+                    type="button"
+                    class="agent-version-back"
+                    :aria-label="$t('agentWorkspace.compareBack')"
+                    @click="versionsView = 'list'"
+                  >&lt;</button>
+                  <label class="agent-version-select">
+                    <select v-model="compareFrom" @change="runCompare">
+                      <option v-for="version in currentVersions" :key="version.id" :value="version.id">{{ version.version_label }}</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="agent-version-compare__head-cell">
+                  <label class="agent-version-select">
+                    <select v-model="compareTo" @change="runCompare">
+                      <option v-for="version in currentVersions" :key="version.id" :value="version.id">{{ version.version_label }}</option>
+                    </select>
+                  </label>
+                </div>
+                <svg class="agent-version-arrow" width="30" height="14" viewBox="0 0 30 14" fill="none" aria-hidden="true">
+                  <path d="M1 7h26M22 2l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
               </div>
               <div class="agent-version-compare__panes">
                 <div ref="comparePaneLeft" class="agent-version-compare__pane" @scroll="onCompareScroll('left')">
@@ -5383,27 +5386,10 @@ html[theme-mode="dark"] .agent-page {
   border-top: 1px solid var(--ag-border-soft);
 }
 
-.agent-version-compare__bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.agent-version-bar__btn {
-  height: 32px;
-  padding: 0 12px;
-  color: var(--ag-ink);
-  font-size: 13px;
-  background: transparent;
-  border: 1px solid var(--ag-border);
-  border-radius: 3px;
-  cursor: pointer;
-}
-
 .agent-version-select {
   display: flex;
   align-items: center;
-  height: 32px;
+  height: 30px;
   padding: 0 8px 0 10px;
   border: 1px solid var(--ag-border);
   border-radius: 3px;
@@ -5419,9 +5405,24 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
+.agent-version-back {
+  padding: 0 2px;
+  color: var(--ag-ink);
+  font-family: var(--app-font-family-mono, monospace);
+  font-size: 16px;
+  line-height: 1;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
 .agent-version-arrow {
-  flex: 0 0 auto;
+  position: absolute;
+  top: 50%;
+  left: 50%;
   color: var(--ag-accent);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
 }
 
 /* Dialog host: strip TDesign body padding so the compare panes can run
@@ -5451,6 +5452,7 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-version-compare__head {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   background: var(--ag-code-bg);
@@ -5459,11 +5461,15 @@ html[theme-mode="dark"] .agent-page {
   font-weight: 600;
 }
 
-.agent-version-compare__head span {
+.agent-version-compare__head-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   padding: 6px 12px;
 }
 
-.agent-version-compare__head span + span {
+.agent-version-compare__head-cell + .agent-version-compare__head-cell {
   border-left: 1px solid var(--ag-border-soft);
 }
 

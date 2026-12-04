@@ -205,7 +205,7 @@ async function main() {
     const lines = [...document.querySelectorAll('.agent-version-compare__line')]
     const panes = [...document.querySelectorAll('.agent-version-compare__pane')]
     const grid = document.querySelector('.agent-version-compare__grid')
-    const bar = document.querySelector('.agent-version-compare__bar')
+    const head = document.querySelector('.agent-version-compare__head')
     const arrow = document.querySelector('.agent-version-arrow')
     const page = document.querySelector('.agent-page') || document.body
     const probe = document.createElement('span')
@@ -222,12 +222,17 @@ async function main() {
       rows: lines.length / 2,
       dels: lines.filter((c) => c.classList.contains('is-del')).length,
       adds: lines.filter((c) => c.classList.contains('is-add')).length,
-      selects: document.querySelectorAll('.agent-version-compare__bar select').length,
-      back: [...document.querySelectorAll('.agent-version-compare__bar button')].some((el) => el.textContent?.includes('返回')),
+      selects: document.querySelectorAll('.agent-version-compare__head select').length,
+      back: (() => {
+        const btn = document.querySelector('.agent-version-back')
+        if (!btn) return false
+        const cs = getComputedStyle(btn)
+        return (btn.textContent || '').trim() === '<' && cs.borderTopWidth === '0px' && cs.backgroundColor === 'rgba(0, 0, 0, 0)'
+      })(),
       centered: Math.abs(r.y + r.h / 2 - window.innerHeight / 2) <= 10,
       rect: { y: Math.round(r.y), h: Math.round(r.h), vh: window.innerHeight },
       arrowAccent: !!arrow && getComputedStyle(arrow).color === accent,
-      noSmallLine: !bar.innerText.includes('原始 Markdown') && !bar.innerText.includes('对比 V'),
+      noSmallLine: !head.innerText.includes('原始 Markdown') && !head.innerText.includes('对比 V'),
       noTitle: !document.querySelector('.agent-versions-dialog')?.innerText.includes('版本历史'),
       fullBleed: !!hostRect && !!gridRect && Math.abs(gridRect.left - hostRect.left) <= 1 && Math.abs(gridRect.right - hostRect.right) <= 1,
 
@@ -268,8 +273,7 @@ async function main() {
   check('compare.scrollSync', syncState.top === 120 && syncState.left === 60, JSON.stringify(syncState))
 
   await page.evaluate(() => {
-    const btn = [...document.querySelectorAll('.agent-version-compare__bar button')][0]
-    btn?.click()
+    document.querySelector('.agent-version-back')?.click()
   })
   await page.waitForSelector('.agent-version-list', { timeout: 10000 })
   check('compare.back', true, 'back to list')
