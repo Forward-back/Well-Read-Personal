@@ -41,6 +41,9 @@ export interface CodeMirrorController {
   requestMeasure: () => void
   focus: () => void
   scrollDOM: () => HTMLElement | null
+  /** Vertical offset (px) of a 0-based line's top relative to the visible
+   *  scroller; negative when the line sits above the viewport. */
+  lineViewportTop: (lineIndex: number) => number | null
 }
 
 /** Marks transactions whose value came from the parent, so they skip emit and history. */
@@ -217,7 +220,9 @@ export function useCodeMirror(options: UseCodeMirrorOptions): CodeMirrorControll
     const target = view.value
     if (!target) return
     const line = target.state.doc.line(Math.min(target.state.doc.lines, Math.max(1, lineIndex + 1)))
-    const effects: StateEffect<unknown>[] = [EditorView.scrollIntoView(line.from, { y: 'center' })]
+    // Outline jumps land the heading at the top so the outline highlight
+    // matches the clicked item.
+    const effects: StateEffect<unknown>[] = [EditorView.scrollIntoView(line.from, { y: 'start' })]
     foldedRanges(target.state).between(0, target.state.doc.length, (from, to) => {
       if (from <= line.from && line.from < to) effects.push(unfoldEffect.of({ from, to }))
     })
@@ -240,5 +245,12 @@ export function useCodeMirror(options: UseCodeMirrorOptions): CodeMirrorControll
     requestMeasure: () => view.value?.requestMeasure(),
     focus: () => view.value?.focus(),
     scrollDOM: () => view.value?.scrollDOM ?? null,
+    lineViewportTop: (lineIndex: number) => {
+      const target = view.value
+      if (!target) return null
+      const lineNo = Math.min(target.state.doc.lines, Math.max(1, lineIndex + 1))
+      const line = target.state.doc.line(lineNo)
+      return target.lineBlockAt(line.from).top - target.scrollDOM.scrollTop
+    },
   }
 }

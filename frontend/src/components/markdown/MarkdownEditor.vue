@@ -217,6 +217,7 @@ watch(
 watch(mode, () => {
   floating.visible = false
   nextTick(() => editor.requestMeasure())
+  nextTick(() => recomputeHeadingIndex())
   void renderPreviewMermaid()
 })
 
@@ -224,13 +225,42 @@ const headings = computed(() => scanHeadings(docText.value))
 const wordCount = computed(() => (docText.value.match(/[一-龥A-Za-z0-9]+/g) || []).length)
 const wikiCount = computed(() => (docText.value.match(/\[\[[^\]]+\]\]/g) || []).length)
 
-const currentHeadingIndex = computed(() => {
-  let current = -1
-  headings.value.forEach((heading) => {
-    if (heading.index <= cursorLine.value - 1) current = heading.index
+// The outline highlight follows the scroll position in every mode (edit and
+// split via the CodeMirror scroller, preview via the rendered pane); it no
+// longer follows the cursor.
+const activeHeadingIndex = ref(-1)
+const currentHeadingIndex = computed(() => activeHeadingIndex.value)
+
+function computePreviewHeadingIndex() {
+  const preview = previewEl.value
+  if (!preview) return
+  const elements = preview.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')
+  if (!elements.length) {
+    activeHeadingIndex.value = -1
+    return
+  }
+  const previewTop = preview.getBoundingClientRect().top
+  let active = -1
+  elements.forEach((element, ordinal) => {
+    const offset = element.getBoundingClientRect().top - previewTop
+    if (offset <= 28 && headings.value[ordinal]) active = headings.value[ordinal].index
   })
-  return current
-})
+  activeHeadingIndex.value = active
+}
+
+function computeSourceHeadingIndex() {
+  let active = -1
+  headings.value.forEach((heading) => {
+    const top = editor.lineViewportTop(heading.index)
+    if (top !== null && top <= 28) active = heading.index
+  })
+  activeHeadingIndex.value = active
+}
+
+function recomputeHeadingIndex() {
+  if (mode.value === 'preview') computePreviewHeadingIndex()
+  else computeSourceHeadingIndex()
+}
 
 const saveLabelKey = computed(() => {
   if (props.saveState === 'saving') return 'saving'
@@ -240,6 +270,9 @@ const saveLabelKey = computed(() => {
 })
 
 const previewHtml = computed(() => renderDocumentPreviewMarkdown(props.modelValue))
+watch(previewHtml, () => {
+  nextTick(() => recomputeHeadingIndex())
+})
 
 let mermaidSeq = 0
 async function renderPreviewMermaid() {
@@ -424,6 +457,7 @@ function scrollToLine(lineIndex: number) {
     return
   }
   editor.jumpToLine(lineIndex)
+  nextTick(() => computeSourceHeadingIndex())
 }
 
 /** Outline jump in preview mode: scroll the rendered pane to the Nth heading. */
@@ -438,6 +472,7 @@ function scrollPreviewToHeading(lineIndex: number) {
   if (!target) return
   const offset = target.getBoundingClientRect().top - preview.getBoundingClientRect().top
   preview.scrollTop = Math.max(0, preview.scrollTop + offset - 12)
+  computePreviewHeadingIndex()
   // Flash the landed heading so the jump destination is obvious, then clear.
   preview.querySelectorAll('.is-jump-target').forEach((el) => el.classList.remove('is-jump-target'))
   target.classList.add('is-jump-target')
@@ -470,6 +505,7 @@ function stopSplitDrag() {
 }
 
 function onSourceScroll() {
+  if (mode.value === 'edit' || mode.value === 'split') computeSourceHeadingIndex()
   if (mode.value !== 'split' || internalScroll || !sourceScroller) return
   const preview = previewEl.value
   if (!preview) return
@@ -483,6 +519,7 @@ function onSourceScroll() {
 }
 
 function onPreviewScroll(event: Event) {
+  if (mode.value === 'preview' || mode.value === 'split') computePreviewHeadingIndex()
   if (mode.value !== 'split' || internalScroll || !sourceScroller) return
   const target = event.target as HTMLElement
   const ratio = target.scrollTop / Math.max(1, target.scrollHeight - target.clientHeight)
@@ -497,6 +534,7 @@ onMounted(() => {
   nextTick(() => {
     sourceScroller = editor.scrollDOM()
     sourceScroller?.addEventListener('scroll', onSourceScroll, { passive: true })
+    recomputeHeadingIndex()
     void renderPreviewMermaid()
   })
 })
