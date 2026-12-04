@@ -798,11 +798,18 @@
 
     <t-dialog
       v-model:visible="versionsDialogVisible"
-      :header="$t('agentWorkspace.versionHistory')"
-      width="760px"
+      width="920px"
       :footer="false"
+      :header="false"
+      placement="center"
     >
       <div class="agent-dialog agent-versions-dialog">
+        <button
+          type="button"
+          class="agent-versions-close"
+          :aria-label="$t('common.close')"
+          @click="versionsDialogVisible = false"
+        >✕</button>
         <template v-if="versionsView === 'list'">
           <p v-if="versionsLoading" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
           <p v-else-if="!currentVersions.length" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
@@ -821,11 +828,11 @@
                   <span>{{ versionSourceLabel(version) }} · {{ formatTime(version.created_at) }}</span>
                   <small>{{ version.title || version.description || '—' }}</small>
                 </div>
-                <span v-if="version.is_current" class="agent-state is-done">{{ $t('agentWorkspace.versionCurrent') }}</span>
+                <span v-if="version.is_current" class="agent-version-action is-disabled">{{ $t('agentWorkspace.versionCurrent') }}</span>
                 <button
                   v-else
                   type="button"
-                  class="agent-text-btn"
+                  class="agent-version-action"
                   @click.stop="rollbackToVersion(version)"
                 >
                   {{ $t('agentWorkspace.versionRollback') }}
@@ -847,17 +854,18 @@
         </template>
         <template v-else>
           <div class="agent-version-compare__bar">
-            <button type="button" class="agent-btn" @click="versionsView = 'list'">
+            <button type="button" class="agent-version-bar__btn" @click="versionsView = 'list'">
               {{ $t('agentWorkspace.compareBack') }}
             </button>
-            <label class="agent-field is-inline">
-              <span>{{ $t('agentWorkspace.compareFrom') }}</span>
+            <label class="agent-version-select">
               <select v-model="compareFrom" @change="runCompare">
                 <option v-for="version in currentVersions" :key="version.id" :value="version.id">{{ version.version_label }}</option>
               </select>
             </label>
-            <label class="agent-field is-inline">
-              <span>{{ $t('agentWorkspace.compareTo') }}</span>
+            <svg class="agent-version-arrow" width="30" height="14" viewBox="0 0 30 14" fill="none" aria-hidden="true">
+              <path d="M1 7h26M22 2l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <label class="agent-version-select">
               <select v-model="compareTo" @change="runCompare">
                 <option v-for="version in currentVersions" :key="version.id" :value="version.id">{{ version.version_label }}</option>
               </select>
@@ -866,10 +874,6 @@
           <p v-if="comparing" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
           <p v-else-if="!compareData" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
           <template v-else>
-            <p class="agent-hint">
-              {{ $t('agentWorkspace.compareSummary', { from: compareData.from.version_label, to: compareData.to.version_label }) }}
-              · {{ $t('agentWorkspace.compareRawMarkdown') }}
-            </p>
             <div class="agent-version-compare__grid">
               <div class="agent-version-compare__head">
                 <span>{{ compareData.from.version_label }}</span>
@@ -5252,11 +5256,25 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-versions-dialog {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
   height: min(68vh, 680px);
   min-height: 360px;
+}
+
+.agent-versions-close {
+  position: absolute;
+  top: -10px;
+  right: -12px;
+  padding: 4px 6px;
+  color: var(--ag-muted);
+  font-size: 15px;
+  line-height: 1;
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
 
 .agent-versions-dialog > .agent-hint {
@@ -5309,6 +5327,24 @@ html[theme-mode="dark"] .agent-page {
   transform: rotate(45deg);
 }
 
+.agent-version-action {
+  flex: 0 0 auto;
+  min-width: 54px;
+  padding: 3px 10px;
+  color: var(--ag-ink);
+  font-size: 12px;
+  text-align: center;
+  background: transparent;
+  border: 1px solid var(--ag-border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.agent-version-action.is-disabled {
+  color: var(--ag-muted);
+  cursor: default;
+}
+
 .agent-version-actions {
   display: flex;
   align-items: center;
@@ -5321,9 +5357,43 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-version-compare__bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-version-bar__btn {
+  height: 32px;
+  padding: 0 12px;
+  color: var(--ag-ink);
+  font-size: 13px;
+  background: transparent;
+  border: 1px solid var(--ag-border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.agent-version-select {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--ag-border);
+  border-radius: 3px;
+}
+
+.agent-version-select select {
+  min-width: 84px;
+  color: var(--ag-ink);
+  font-size: 13px;
+  background: transparent;
+  border: 0;
+  outline: none;
+  cursor: pointer;
+}
+
+.agent-version-arrow {
+  flex: 0 0 auto;
+  color: var(--ag-accent);
 }
 
 .agent-version-compare__grid {

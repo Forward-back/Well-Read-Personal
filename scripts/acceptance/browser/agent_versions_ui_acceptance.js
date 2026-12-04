@@ -153,12 +153,28 @@ async function main() {
   })
   check('versions.list', listState.rows >= 2 && listState.selected === 2, JSON.stringify(listState))
   check('versions.scroll', listState.scrollbarHidden, listState.maxHeight)
+  const rowActions = await page.evaluate(() => {
+    const dialog = document.querySelector('.agent-versions-dialog')
+    const actions = [...document.querySelectorAll('.agent-version-action')]
+    const styles = actions.map((el) => {
+      const cs = getComputedStyle(el)
+      return `${cs.borderTopWidth}/${cs.borderTopStyle}/${Math.round(el.getBoundingClientRect().height)}`
+    })
+    return {
+      texts: actions.map((el) => (el.textContent || '').trim()),
+      uniform: new Set(styles).size === 1,
+      noHeader: !dialog.innerText.includes('版本历史'),
+    }
+  })
+  check('versions.rowActions', rowActions.texts.includes('当前') && rowActions.texts.includes('回滚') && rowActions.uniform,
+    JSON.stringify(rowActions))
+  check('versions.noTitle', rowActions.noHeader, 'dialog title removed')
 
   const dialogRect = () => {
     const dialog = document.querySelector('.agent-versions-dialog')?.closest('.t-dialog')
-    if (!dialog) return { w: 0, h: 0 }
+    if (!dialog) return { w: 0, h: 0, y: 0 }
     const r = dialog.getBoundingClientRect()
-    return { w: r.width, h: r.height }
+    return { w: r.width, h: r.height, y: r.top }
   }
   await sleep(500)
   const beforeRect = await page.evaluate(dialogRect)
@@ -177,6 +193,14 @@ async function main() {
     const dialogRect = eval(`(${dialogRectSource})`)
     const r = dialogRect()
     const cells = [...document.querySelectorAll('.agent-version-compare__cell')]
+    const bar = document.querySelector('.agent-version-compare__bar')
+    const arrow = document.querySelector('.agent-version-arrow')
+    const page = document.querySelector('.agent-page') || document.body
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--ag-accent)'
+    page.appendChild(probe)
+    const accent = getComputedStyle(probe).color
+    probe.remove()
     return {
       w: r.w,
       h: r.h,
@@ -184,7 +208,11 @@ async function main() {
       dels: cells.filter((c) => c.classList.contains('is-del')).length,
       adds: cells.filter((c) => c.classList.contains('is-add')).length,
       selects: document.querySelectorAll('.agent-version-compare__bar select').length,
-      back: [...document.querySelectorAll('.agent-version-compare__bar .agent-btn')].some((el) => el.textContent?.includes('返回')),
+      back: [...document.querySelectorAll('.agent-version-compare__bar button')].some((el) => el.textContent?.includes('返回')),
+      centered: Math.abs(r.y + r.h / 2 - window.innerHeight / 2) <= 10,
+      rect: { y: Math.round(r.y), h: Math.round(r.h), vh: window.innerHeight },
+      arrowAccent: !!arrow && getComputedStyle(arrow).color === accent,
+      noSmallLine: !bar.innerText.includes('原始 Markdown') && !bar.innerText.includes('对比 V'),
     }
   }, dialogRect.toString())
   const compareMeta = (() => {
@@ -199,12 +227,15 @@ async function main() {
   check('compare.rendered', compareState.rows > 0 && compareState.dels + compareState.adds > 0,
     JSON.stringify({ rows: compareState.rows, dels: compareState.dels, adds: compareState.adds, meta: compareMeta }))
   check('compare.header', compareState.selects === 2 && compareState.back, JSON.stringify(compareState))
+  check('compare.centered', compareState.centered, JSON.stringify(compareState.rect))
+  check('compare.width', Math.abs(compareState.w - 920) < 2, String(compareState.w))
+  check('compare.arrow', compareState.arrowAccent && compareState.noSmallLine, JSON.stringify({ accent: compareState.arrowAccent, noLine: compareState.noSmallLine }))
   check('compare.sizeStable', Math.abs(compareState.w - beforeRect.w) < 2 && Math.abs(compareState.h - beforeRect.h) < 2,
     `before=${beforeRect.w}x${beforeRect.h} after=${compareState.w}x${compareState.h}`)
   await page.screenshot({ path: path.join(OUT, 'agent_versions_compare.png') })
 
   await page.evaluate(() => {
-    const btn = [...document.querySelectorAll('.agent-version-compare__bar .agent-btn')][0]
+    const btn = [...document.querySelectorAll('.agent-version-compare__bar button')][0]
     btn?.click()
   })
   await page.waitForSelector('.agent-version-list', { timeout: 10000 })
