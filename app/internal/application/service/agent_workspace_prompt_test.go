@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"gaze/internal/types"
 )
@@ -84,4 +85,17 @@ func TestBuildWorkspaceAgentSystemPromptIgnoresUnknownStyle(t *testing.T) {
 	settings := &types.AgentSettings{ReplyStyle: "bogus"}
 	prompt := buildWorkspaceAgentSystemPrompt(settings, "")
 	assert.NotContains(t, prompt, "## 回复风格")
+}
+
+func TestWorkspaceToolWhitelistKeepsWriteToolsOutsidePlanMode(t *testing.T) {
+	for _, mode := range []string{types.AgentWriteModeApprove, types.AgentWriteModeFull, ""} {
+		tools := workspaceToolWhitelist(mode)
+		assert.Contains(t, tools, types.AgentToolEditDocumentSection, "mode=%q", mode)
+		assert.Contains(t, tools, types.AgentToolCreateDocument, "mode=%q", mode)
+		assert.Contains(t, tools, types.AgentToolUpdatePlanProgress, "mode=%q", mode)
+	}
+	planTools := workspaceToolWhitelist(types.AgentWriteModePlan)
+	assert.NotContains(t, planTools, types.AgentToolEditDocumentSection)
+	assert.NotContains(t, planTools, types.AgentToolCreateDocument)
+	require.Contains(t, planTools, types.AgentToolSubmitPlan)
 }

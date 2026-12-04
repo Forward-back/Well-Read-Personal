@@ -526,10 +526,7 @@ func (s *agentWorkspaceService) RunTurn(
 		resolvedDraftKnowledgeID = draftKnowledgeID
 	}
 	citationDisabled := false
-	allowedTools := types.AgentWorkspaceToolNames
-	if writeMode == types.AgentWriteModePlan {
-		allowedTools = types.AgentWorkspaceReadOnlyToolNames
-	}
+	allowedTools := workspaceToolWhitelist(writeMode)
 	agentCfg := &types.AgentConfig{
 		MaxIterations:         12,
 		AllowedTools:          allowedTools,

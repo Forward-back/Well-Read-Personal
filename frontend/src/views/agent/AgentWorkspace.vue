@@ -302,7 +302,7 @@
           <div v-if="activePlan.steps.length" class="agent-plan-steps">
             <div v-for="step in activePlan.steps" :key="step.index" class="agent-plan-step" :class="`is-${step.status}`">
               <span class="agent-plan-step__mark">{{ step.status === 'done' ? '✓' : step.status === 'blocked' ? '!' : step.status === 'waiting_confirm' ? '…' : String(step.index + 1) }}</span>
-              <span class="agent-plan-step__title">{{ step.title }}</span>
+              <span class="agent-plan-step__title">{{ cleanPlanStepTitle(step.title) }}</span>
               <span v-if="step.status === 'waiting_confirm'" class="agent-plan-step__hint">{{ $t('agentWorkspace.planStepWaiting') }}</span>
               <span v-else-if="step.status === 'blocked'" class="agent-plan-step__hint">{{ $t('agentWorkspace.planStepBlocked') }}</span>
             </div>
@@ -454,6 +454,22 @@
                         </div>
                       </article>
                     </template>
+                    <article
+                      v-if="activePlan && activePlan.message_id === message.id"
+                      class="agent-plan-card"
+                    >
+                      <header>
+                        <strong>{{ activePlan.title }}</strong>
+                        <span class="agent-state" :class="{ 'is-done': activePlan.status === 'executed', 'is-warn': ['rejected', 'failed'].includes(activePlan.status) }">
+                          {{ planStatusLabel(activePlan.status) }}
+                        </span>
+                        <span class="agent-plan-card__progress">{{ planDoneCount }}/{{ activePlan.steps.length }}</span>
+                      </header>
+                      <p class="agent-plan-card__hint">{{ $t('agentWorkspace.planCardHint') }}</p>
+                      <button type="button" class="agent-btn" @click="openPlanTab()">
+                        {{ $t('agentWorkspace.planOpen') }}
+                      </button>
+                    </article>
                   </div>
                 </section>
                 <section v-else-if="message.content" class="agent-turn is-agent">
@@ -563,14 +579,10 @@
                     </button>
                   </div>
                 </article>
-                <div v-if="liveTurn.content" class="agent-answer" v-html="liveAnswerHtml" />
-              </div>
-            </section>
-
-            <section v-if="activePlan" class="agent-turn">
-              <span class="agent-node is-agent" aria-hidden="true" />
-              <div class="agent-turn__content">
-                <article class="agent-plan-card">
+                <article
+                  v-if="activePlan && activePlan.message_id === liveAssistantMessageId"
+                  class="agent-plan-card"
+                >
                   <header>
                     <strong>{{ activePlan.title }}</strong>
                     <span class="agent-state" :class="{ 'is-done': activePlan.status === 'executed', 'is-warn': ['rejected', 'failed'].includes(activePlan.status) }">
@@ -583,6 +595,7 @@
                     {{ $t('agentWorkspace.planOpen') }}
                   </button>
                 </article>
+                <div v-if="liveTurn.content" class="agent-answer" v-html="liveAnswerHtml" />
               </div>
             </section>
           </div>
@@ -789,50 +802,94 @@
       width="760px"
       :footer="false"
     >
-      <div class="agent-dialog">
-        <p v-if="versionsLoading" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
-        <p v-else-if="!currentVersions.length" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
-        <div v-else class="agent-version-list">
-          <div v-for="version in currentVersions" :key="version.id" class="agent-version-row">
-            <div class="agent-version-row__main">
-              <strong>{{ version.version_label }}</strong>
-              <span>{{ versionSourceLabel(version) }} · {{ formatTime(version.created_at) }}</span>
-              <small>{{ version.title || version.description || '—' }}</small>
+      <div class="agent-dialog agent-versions-dialog">
+        <template v-if="versionsView === 'list'">
+          <p v-if="versionsLoading" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
+          <p v-else-if="!currentVersions.length" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
+          <template v-else>
+            <div class="agent-version-list is-scroll">
+              <div
+                v-for="version in currentVersions"
+                :key="version.id"
+                class="agent-version-row"
+                :class="{ 'is-selected': compareSelection.includes(version.id) }"
+                @click="toggleCompareSelection(version.id)"
+              >
+                <span class="agent-version-check" :class="{ 'is-on': compareSelection.includes(version.id) }" aria-hidden="true" />
+                <div class="agent-version-row__main">
+                  <strong>{{ version.version_label }}</strong>
+                  <span>{{ versionSourceLabel(version) }} · {{ formatTime(version.created_at) }}</span>
+                  <small>{{ version.title || version.description || '—' }}</small>
+                </div>
+                <span v-if="version.is_current" class="agent-state is-done">{{ $t('agentWorkspace.versionCurrent') }}</span>
+                <button
+                  v-else
+                  type="button"
+                  class="agent-text-btn"
+                  @click.stop="rollbackToVersion(version)"
+                >
+                  {{ $t('agentWorkspace.versionRollback') }}
+                </button>
+              </div>
             </div>
-            <span v-if="version.is_current" class="agent-state is-done">{{ $t('agentWorkspace.versionCurrent') }}</span>
-            <button
-              v-else
-              type="button"
-              class="agent-text-btn"
-              @click="rollbackToVersion(version)"
-            >
-              {{ $t('agentWorkspace.versionRollback') }}
+            <div class="agent-version-actions">
+              <span class="agent-hint">{{ $t('agentWorkspace.comparePickHint') }}</span>
+              <button
+                type="button"
+                class="agent-btn is-primary"
+                :disabled="compareSelection.length !== 2 || comparing"
+                @click="openCompareView"
+              >
+                {{ $t('agentWorkspace.compare') }}
+              </button>
+            </div>
+          </template>
+        </template>
+        <template v-else>
+          <div class="agent-version-compare__bar">
+            <button type="button" class="agent-btn" @click="versionsView = 'list'">
+              {{ $t('agentWorkspace.compareBack') }}
             </button>
-          </div>
-        </div>
-        <div v-if="currentVersions.length > 1" class="agent-version-compare">
-          <div class="agent-version-compare__row">
             <label class="agent-field is-inline">
               <span>{{ $t('agentWorkspace.compareFrom') }}</span>
-              <select v-model="compareFrom">
+              <select v-model="compareFrom" @change="runCompare">
                 <option v-for="version in currentVersions" :key="version.id" :value="version.id">{{ version.version_label }}</option>
               </select>
             </label>
             <label class="agent-field is-inline">
               <span>{{ $t('agentWorkspace.compareTo') }}</span>
-              <select v-model="compareTo">
+              <select v-model="compareTo" @change="runCompare">
                 <option v-for="version in currentVersions" :key="version.id" :value="version.id">{{ version.version_label }}</option>
               </select>
             </label>
-            <button type="button" class="agent-btn" :disabled="comparing" @click="runCompare">
-              {{ $t('agentWorkspace.compare') }}
-            </button>
           </div>
-          <div v-if="compareData" class="agent-version-diff">
-            <p class="agent-hint">{{ $t('agentWorkspace.compareSummary', { from: compareData.from.version_label, to: compareData.to.version_label }) }}</p>
-            <LineDiffView :lines="compareDiffLines" max-height="360px" />
-          </div>
-        </div>
+          <p v-if="comparing" class="agent-hint">{{ $t('agentWorkspace.loading') }}</p>
+          <p v-else-if="!compareData" class="agent-hint">{{ $t('agentWorkspace.noVersions') }}</p>
+          <template v-else>
+            <p class="agent-hint">
+              {{ $t('agentWorkspace.compareSummary', { from: compareData.from.version_label, to: compareData.to.version_label }) }}
+              · {{ $t('agentWorkspace.compareRawMarkdown') }}
+            </p>
+            <div class="agent-version-compare__grid">
+              <div class="agent-version-compare__head">
+                <span>{{ compareData.from.version_label }}</span>
+                <span>{{ compareData.to.version_label }}</span>
+              </div>
+              <div class="agent-version-compare__body">
+                <div v-for="(row, index) in sideBySideRows" :key="`cmp-${index}`" class="agent-version-compare__row">
+                  <div class="agent-version-compare__cell" :class="row.left ? `is-${row.left.type}` : 'is-empty'">
+                    <span class="agent-version-compare__no">{{ row.left ? row.left.no : '' }}</span>
+                    <pre>{{ row.left ? row.left.text : '' }}</pre>
+                  </div>
+                  <div class="agent-version-compare__cell" :class="row.right ? `is-${row.right.type}` : 'is-empty'">
+                    <span class="agent-version-compare__no">{{ row.right ? row.right.no : '' }}</span>
+                    <pre>{{ row.right ? row.right.text : '' }}</pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </template>
       </div>
     </t-dialog>
 
@@ -1104,6 +1161,8 @@ const historyDialogVisible = ref(false)
 const sessionsLoading = ref(false)
 const versionsDialogVisible = ref(false)
 const versionsLoading = ref(false)
+const versionsView = ref<'list' | 'compare'>('list')
+const compareSelection = ref<string[]>([])
 const compareFrom = ref('')
 const compareTo = ref('')
 const compareData = ref<DocVersionCompare | null>(null)
@@ -1158,28 +1217,64 @@ const visibleHistoryMessages = computed(() =>
 const liveRenderedContent = ref('')
 const liveAnswerHtml = computed(() => renderDocumentPreviewMarkdown(liveRenderedContent.value))
 const changedDocTitlesInTurn = new Map<string, string>()
+// Reveal streamed answers from a backlog at a steady pace instead of painting
+// every provider burst: the model can emit whole sentences at once, which made
+// the typewriter jump and stutter.
+const LIVE_REVEAL_TICK_MS = 50
 let liveAnswerTimer: number | null = null
-let liveAnswerLastRender = 0
-function queueLiveAnswerRender(immediate = false) {
-  const render = () => {
-    liveAnswerTimer = null
-    liveAnswerLastRender = Date.now()
-    liveRenderedContent.value = liveTurn.value?.content || ''
-  }
-  if (immediate || Date.now() - liveAnswerLastRender >= 100) {
-    if (liveAnswerTimer) {
-      window.clearTimeout(liveAnswerTimer)
-      liveAnswerTimer = null
+let liveAnswerTarget = ''
+let liveAnswerDrainWaiters: Array<() => void> = []
+function liveRevealStep(backlog: number): number {
+  return Math.min(16, Math.max(2, Math.ceil(backlog / 12)))
+}
+function resolveLiveAnswerDrainWaiters() {
+  const waiters = liveAnswerDrainWaiters
+  liveAnswerDrainWaiters = []
+  for (const resolve of waiters) resolve()
+}
+function waitLiveAnswerDrained(timeout = 1500): Promise<void> {
+  if (liveRenderedContent.value.length >= liveAnswerTarget.length) return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => {
+      liveAnswerDrainWaiters = liveAnswerDrainWaiters.filter((waiter) => waiter !== done)
+      resolve()
+    }, timeout)
+    const done = () => {
+      window.clearTimeout(timer)
+      resolve()
     }
-    render()
+    liveAnswerDrainWaiters.push(done)
+  })
+}
+function liveAnswerPump() {
+  liveAnswerTimer = null
+  const target = liveAnswerTarget
+  const current = liveRenderedContent.value
+  if (target.length <= current.length) {
+    if (target !== current) liveRenderedContent.value = target
+    resolveLiveAnswerDrainWaiters()
     return
   }
-  if (liveAnswerTimer) return
-  liveAnswerTimer = window.setTimeout(render, 100 - (Date.now() - liveAnswerLastRender))
+  const step = liveRevealStep(target.length - current.length)
+  liveRenderedContent.value = target.slice(0, current.length + step)
+  if (liveRenderedContent.value.length >= target.length) {
+    resolveLiveAnswerDrainWaiters()
+    return
+  }
+  liveAnswerTimer = window.setTimeout(liveAnswerPump, LIVE_REVEAL_TICK_MS)
 }
 watch(
   () => liveTurn.value?.content,
-  () => queueLiveAnswerRender(),
+  (value) => {
+    liveAnswerTarget = value || ''
+    if (liveAnswerTarget.length < liveRenderedContent.value.length) {
+      // A new turn replaced the stream; jump instead of replaying the diff.
+      liveRenderedContent.value = liveAnswerTarget
+    }
+    if (!liveAnswerTimer && liveAnswerTarget.length > liveRenderedContent.value.length) {
+      liveAnswerPump()
+    }
+  },
 )
 function toolOutputPreview(toolName: string, output: unknown): string {
   const text = String(output || '')
@@ -2354,16 +2449,39 @@ async function openVersionsDialog() {
     return
   }
   versionsDialogVisible.value = true
+  versionsView.value = 'list'
   versionsLoading.value = true
   compareData.value = null
   try {
     await loadVersions()
     const list = currentVersions.value
-    compareTo.value = list[0]?.id || ''
-    compareFrom.value = list[1]?.id || list[0]?.id || ''
+    compareSelection.value = list.slice(0, 2).map((version) => version.id)
   } finally {
     versionsLoading.value = false
   }
+}
+
+function toggleCompareSelection(versionId: string) {
+  const index = compareSelection.value.indexOf(versionId)
+  if (index >= 0) {
+    compareSelection.value.splice(index, 1)
+    return
+  }
+  compareSelection.value.push(versionId)
+  if (compareSelection.value.length > 2) compareSelection.value.shift()
+}
+
+async function openCompareView() {
+  if (compareSelection.value.length !== 2) return
+  const selected = compareSelection.value
+    .map((id) => currentVersions.value.find((version) => version.id === id))
+    .filter((version): version is DocVersion => !!version)
+  if (selected.length !== 2) return
+  const [older, newer] = [...selected].sort((a, b) => a.version_seq - b.version_seq)
+  compareFrom.value = older.id
+  compareTo.value = newer.id
+  versionsView.value = 'compare'
+  await runCompare()
 }
 
 async function runCompare() {
@@ -2723,6 +2841,9 @@ async function finishTurn() {
   streaming.value = false
   streamHandle = null
   liveAssistantMessageId.value = ''
+  // Let the paced reveal catch up so the switch to persisted messages doesn't
+  // pop the remaining tail in one frame.
+  await waitLiveAnswerDrained()
   if (liveAnswerTimer) {
     window.clearTimeout(liveAnswerTimer)
     liveAnswerTimer = null
@@ -2785,9 +2906,44 @@ function assistantEvents(message: AgentWorkspaceMessage): WorkspaceStreamItem[] 
   return messageEvents.value.get(message.id) || []
 }
 
-const compareDiffLines = computed<LineDiffRow[]>(() => {
+type SideBySideLine = { no: number; type: 'same' | 'add' | 'del'; text: string }
+type SideBySideRow = { left: SideBySideLine | null; right: SideBySideLine | null }
+
+// Split-view rows: replacement blocks pair deleted/added lines row by row the
+// way mainstream diff viewers do; unpaired lines leave the other side blank.
+const sideBySideRows = computed<SideBySideRow[]>(() => {
   if (!compareData.value) return []
-  return diffGazeLines(compareData.value.from_markdown || '', compareData.value.to_markdown || '')
+  const diff = diffGazeLines(compareData.value.from_markdown || '', compareData.value.to_markdown || '')
+  const rows: SideBySideRow[] = []
+  let leftNo = 1
+  let rightNo = 1
+  let index = 0
+  while (index < diff.length) {
+    const line = diff[index]
+    if (line.type === 'same') {
+      rows.push({
+        left: { no: leftNo++, type: 'same', text: line.text },
+        right: { no: rightNo++, type: 'same', text: line.text },
+      })
+      index += 1
+      continue
+    }
+    const dels: string[] = []
+    const adds: string[] = []
+    while (index < diff.length && diff[index].type !== 'same') {
+      if (diff[index].type === 'del') dels.push(diff[index].text)
+      else adds.push(diff[index].text)
+      index += 1
+    }
+    const block = Math.max(dels.length, adds.length)
+    for (let offset = 0; offset < block; offset += 1) {
+      rows.push({
+        left: offset < dels.length ? { no: leftNo++, type: 'del', text: dels[offset] } : null,
+        right: offset < adds.length ? { no: rightNo++, type: 'add', text: adds[offset] } : null,
+      })
+    }
+  }
+  return rows
 })
 
 type PendingCard = {
@@ -2860,6 +3016,21 @@ function planStatusLabel(status: string): string {
   const key = `agentWorkspace.planStatus_${status}`
   const label = t(key)
   return label === key ? status : label
+}
+
+// The plan pane numbers steps itself; model-authored step text sometimes keeps
+// its own numbering ("1."、"一、"、"P0"), which reads as a second numbering
+// system. Strip it for display.
+function cleanPlanStepTitle(title: string): string {
+  const raw = String(title || '').trim()
+  const cleaned = raw
+    .replace(/^(?:[-*+]\s*)?(?:\[[ xX]\]\s*)?/, '')
+    .replace(
+      /^(?:(?:\d+(?:\.\d+)*)[.、)）:：]\s*|[（(]\d+[）)]\s*|[一二三四五六七八九十百]+[、.．)）:：]\s*|第[一二三四五六七八九十百0-9]+(?:步|章节|部分)[：:、.．]?\s*)+/,
+      '',
+    )
+    .trim()
+  return cleaned || raw
 }
 
 function toolLabel(name: string): string {
@@ -5080,31 +5251,160 @@ html[theme-mode="dark"] .agent-page {
   font-size: 12px;
 }
 
-.agent-version-compare {
+.agent-versions-dialog {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 8px;
+  height: min(68vh, 680px);
+  min-height: 360px;
 }
 
-.agent-version-compare__row {
+.agent-versions-dialog > .agent-hint {
+  margin: 0;
+}
+
+.agent-version-row {
+  cursor: pointer;
+}
+
+.agent-version-row.is-selected {
+  background: var(--ag-selection);
+  border-color: var(--ag-accent);
+}
+
+.agent-version-list.is-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.agent-version-list.is-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.agent-version-check {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--ag-border-soft);
+  border-radius: 3px;
+  position: relative;
+}
+
+.agent-version-check.is-on {
+  background: var(--ag-accent);
+  border-color: var(--ag-accent);
+}
+
+.agent-version-check.is-on::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--ag-paper);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.agent-version-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--ag-border-soft);
+}
+
+.agent-version-compare__bar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
 }
 
-.agent-version-diff pre {
-  max-height: 260px;
-  padding: 10px;
+.agent-version-compare__grid {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin-top: 4px;
+  overflow: hidden;
+  border: 1px solid var(--ag-border-soft);
+  border-radius: 4px;
+}
+
+.agent-version-compare__head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--ag-code-bg);
+  border-bottom: 1px solid var(--ag-border-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.agent-version-compare__head span {
+  padding: 6px 10px;
+}
+
+.agent-version-compare__head span + span {
+  border-left: 1px solid var(--ag-border-soft);
+}
+
+.agent-version-compare__body {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   font-family: var(--app-font-family-mono, monospace);
   font-size: 12px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  background: var(--ag-code-bg);
-  border: 1px solid var(--ag-border-soft);
-  border-radius: 3px;
+  line-height: 1.55;
+  scrollbar-width: none;
+}
+
+.agent-version-compare__body::-webkit-scrollbar {
+  display: none;
+}
+
+.agent-version-compare__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.agent-version-compare__cell {
+  display: flex;
+  min-width: 0;
+}
+
+.agent-version-compare__cell + .agent-version-compare__cell {
+  border-left: 1px solid var(--ag-border-soft);
+}
+
+.agent-version-compare__cell.is-del {
+  background: var(--ag-danger-soft);
+}
+
+.agent-version-compare__cell.is-add {
+  background: var(--ag-add-soft);
+}
+
+.agent-version-compare__no {
+  flex: 0 0 34px;
+  padding: 0 6px;
+  color: var(--ag-muted);
+  text-align: right;
+  user-select: none;
+}
+
+.agent-version-compare__cell pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px;
+  overflow-x: auto;
+  white-space: pre;
 }
 
 @media (max-width: 1100px) {

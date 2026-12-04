@@ -47,8 +47,19 @@ const workspaceFullModeRules = `- 当前会话为「完全权限」：edit_docum
 const workspacePlanModeRules = `## 计划模式
 - 当前会话为计划模式：只能调用只读工具（use_skill、list_documents、list_folders、get_document、search_documents、extract_knowledge_points）；所有写工具不可用，不要声称已修改任何文档。
 - 先充分读文档，再用 submit_plan 提交执行计划。计划正文必须包含至少一个 Markdown 复选框步骤（形如 "- [ ] 步骤"），写清目标文档、章节、改动要点与验证方式；不要编造 ID、标题或版本。
+- 步骤清单只用 "- [ ] " 这一种标记，界面会统一编号；步骤文本不要自带序号（如 "1."、"一、"、"P0"），需要分组时用标题分段，不要把编号混进步骤。
 - 计划会在用户批准后执行；批准前不要重复提交同一计划，除非用户要求修订。
 - 用户通过「提修改意见」要求修订时，重新提交完整计划（同一计划的新修订），不要只回一段说明。`
+
+// workspaceToolWhitelist maps the effective write mode to the registered tool
+// set. Only plan mode is read-only; approve and full must both keep the write
+// tools (approve defers them through pending cards, full applies directly).
+func workspaceToolWhitelist(writeMode string) []string {
+	if types.NormalizeAgentWriteMode(writeMode) == types.AgentWriteModePlan {
+		return types.AgentWorkspaceReadOnlyToolNames
+	}
+	return types.AgentWorkspaceToolNames
+}
 
 // buildWorkspaceAgentSystemPrompt layers the owner's personalisation around
 // the fixed rules: identity block, mode rules, optional global instruction,

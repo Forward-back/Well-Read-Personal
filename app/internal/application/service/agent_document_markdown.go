@@ -14,6 +14,11 @@ const agentDocumentMaxRunes = 200000
 // assembleChunksMarkdown stitches enabled text chunks in chunk_index order,
 // trimming overlap using rune offsets. exact=false means the offsets were
 // inconsistent and the caller received a plain "\n\n" join instead.
+//
+// Split table rows carry a synthetic table header prefix that is not covered by
+// StartAt/EndAt; the prefix is detected and stripped so the offsets still map
+// to the body. Code-project chunks use line numbers as offsets and keep falling
+// back.
 func assembleChunksMarkdown(chunks []*types.Chunk) (string, bool) {
 	texts := make([]*types.Chunk, 0, len(chunks))
 	for _, chunk := range chunks {
@@ -31,8 +36,16 @@ func assembleChunksMarkdown(chunks []*types.Chunk) (string, bool) {
 	for _, chunk := range texts {
 		runes := []rune(chunk.Content)
 		start, end := chunk.StartAt, chunk.EndAt
-		if start < 0 || end <= start || end-start != len(runes) {
+		if start < 0 || end <= start {
 			return joinTextChunks(texts), false
+		}
+		span := end - start
+		body := runes
+		if len(runes) != span {
+			body = stripSyntheticTableHeader(runes, span)
+			if body == nil {
+				return joinTextChunks(texts), false
+			}
 		}
 		if prevEnd >= 0 && start > prevEnd {
 			if start-prevEnd >= 2 {
@@ -45,15 +58,67 @@ func assembleChunksMarkdown(chunks []*types.Chunk) (string, bool) {
 		if prevEnd > start {
 			trim = prevEnd - start
 		}
-		if trim >= len(runes) {
+		if trim >= len(body) {
 			return joinTextChunks(texts), false
 		}
-		builder.WriteString(string(runes[trim:]))
+		builder.WriteString(string(body[trim:]))
 		if end > prevEnd {
 			prevEnd = end
 		}
 	}
 	return builder.String(), true
+}
+
+const syntheticTableHeaderMaxRunes = 400
+
+// stripSyntheticTableHeader removes a repeated markdown table header prepended
+// to a split row. Returns nil when the content cannot be mapped onto span.
+func stripSyntheticTableHeader(runes []rune, span int) []rune {
+	if span <= 0 || len(runes) <= span {
+		return nil
+	}
+	extra := len(runes) - span
+	if extra > syntheticTableHeaderMaxRunes {
+		return nil
+	}
+	prefix := string(runes[:extra])
+	body := runes[extra:]
+	if !looksLikeMarkdownTableHeader(prefix) || !startsWithTableRow(body) {
+		return nil
+	}
+	return body
+}
+
+func looksLikeMarkdownTableHeader(prefix string) bool {
+	if !strings.Contains(prefix, "---") {
+		return false
+	}
+	lines := 0
+	for _, line := range strings.Split(prefix, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if !strings.HasPrefix(trimmed, "|") {
+			return false
+		}
+		lines++
+	}
+	return lines >= 2
+}
+
+func startsWithTableRow(body []rune) bool {
+	for _, r := range body {
+		switch r {
+		case '\n', '\r', ' ', '\t':
+			continue
+		case '|':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 func joinTextChunks(chunks []*types.Chunk) string {

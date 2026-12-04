@@ -48,6 +48,43 @@ func TestAssembleChunksMarkdownSkipsParentAndDisabled(t *testing.T) {
 	require.Equal(t, "ghi", markdown)
 }
 
+func TestAssembleChunksMarkdownStripsSyntheticTableHeaders(t *testing.T) {
+	header := "| 项目 | A | B |\n| --- | --- | --- |\n"
+	full := header + "| x | 1 | 2 |\n" + "| y | 3 | 4 |\n"
+	headerRunes := len([]rune(header))
+	// Row 1 starts at the header and covers it; row 2's offsets start after
+	// row 1, but its stored content repeats the header.
+	markdown, exact := assembleChunksMarkdown([]*types.Chunk{
+		textChunk("a", 0, 0, headerRunes+len([]rune("| x | 1 | 2 |\n")), header+"| x | 1 | 2 |\n"),
+		textChunk("b", 1, headerRunes+len([]rune("| x | 1 | 2 |\n")), headerRunes+len([]rune("| x | 1 | 2 |\n| y | 3 | 4 |\n")), header+"| y | 3 | 4 |\n"),
+	})
+	require.True(t, exact)
+	require.Equal(t, full, markdown)
+}
+
+func TestAssembleChunksMarkdownStripsHeaderWithOverlap(t *testing.T) {
+	header := "| 项目 | A |\n| --- | --- |\n"
+	rowOne := "| x | 1 |\n"
+	rowTwo := "| y | 2 |\n"
+	headerRunes := len([]rune(header))
+	rowOneRunes := len([]rune(rowOne))
+	// Second chunk overlaps the tail of row one by 3 runes.
+	markdown, exact := assembleChunksMarkdown([]*types.Chunk{
+		textChunk("a", 0, 0, headerRunes+rowOneRunes, header+rowOne),
+		textChunk("b", 1, headerRunes+rowOneRunes-3, headerRunes+rowOneRunes+len([]rune(rowTwo)), header+rowTwo),
+	})
+	require.True(t, exact)
+	require.Equal(t, header+rowOne+rowTwo, markdown)
+}
+
+func TestAssembleChunksMarkdownRejectsNonTablePrefix(t *testing.T) {
+	markdown, exact := assembleChunksMarkdown([]*types.Chunk{
+		textChunk("a", 0, 0, 5, "definition of something long"),
+	})
+	require.False(t, exact)
+	require.Equal(t, "definition of something long", markdown)
+}
+
 func TestAssembleChunksMarkdownFallsBackOnBadOffsets(t *testing.T) {
 	markdown, exact := assembleChunksMarkdown([]*types.Chunk{
 		textChunk("a", 0, 0, 5, "abc"),
