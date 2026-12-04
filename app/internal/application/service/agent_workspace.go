@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -423,8 +424,34 @@ func (s *agentWorkspaceService) ListMessages(
 	return s.messageRepo.GetMessagesBySession(ctx, id, page, pageSize)
 }
 
-// agentWorkspaceWebSearchMaxResults caps external search pages per call.
-const agentWorkspaceWebSearchMaxResults = 3
+// agentWorkspaceWebSearchMaxResults caps external search pages per call;
+// agentWorkspaceWebSearchMaxCalls caps calls per turn (model cannot override).
+const (
+	agentWorkspaceWebSearchMaxResults = 3
+	agentWorkspaceWebSearchMaxCalls   = 2
+)
+
+// cappedWebSearchTool enforces the per-turn web_search call cap server-side;
+// the prompt states the cap, this wrapper makes it real.
+type cappedWebSearchTool struct {
+	inner     types.Tool
+	remaining int
+}
+
+func (t *cappedWebSearchTool) Name() string                { return t.inner.Name() }
+func (t *cappedWebSearchTool) Description() string         { return t.inner.Description() }
+func (t *cappedWebSearchTool) Parameters() json.RawMessage { return t.inner.Parameters() }
+func (t *cappedWebSearchTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	if t.remaining <= 0 {
+		return &types.ToolResult{
+			Success: false,
+			Error:   "本轮 web_search 调用已达上限（2 次），请基于已有结果作答并如实说明来源",
+			Output:  "工具调用失败：本轮 web_search 调用已达上限（2 次），请基于已有结果作答并如实说明来源",
+		}, nil
+	}
+	t.remaining--
+	return t.inner.Execute(ctx, args)
+}
 
 // RunTurn drives one workspace conversation turn on the shared agent runtime.
 func (s *agentWorkspaceService) RunTurn(
@@ -587,7 +614,10 @@ func (s *agentWorkspaceService) RunTurn(
 			}
 		}
 		if providerID != "" {
-			registry.RegisterTool(agenttools.NewWebSearchTool(s.webSearch, agentWorkspaceWebSearchMaxResults, providerID))
+			registry.RegisterTool(&cappedWebSearchTool{
+				inner:     agenttools.NewWebSearchTool(s.webSearch, agentWorkspaceWebSearchMaxResults, providerID),
+				remaining: agentWorkspaceWebSearchMaxCalls,
+			})
 		}
 	}
 
