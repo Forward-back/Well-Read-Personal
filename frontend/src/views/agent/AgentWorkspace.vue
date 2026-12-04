@@ -5216,16 +5216,18 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-thinking pre {
   max-height: 200px;
-  padding: 8px 10px;
   margin: 6px 0 0;
+  padding: 0 0 0 10px;
   overflow: auto;
+  color: inherit;
   font-family: inherit;
   font-size: 12.5px;
   line-height: 1.6;
   white-space: pre-wrap;
-  background: var(--ag-code-bg);
-  border: 1px solid var(--ag-border-soft);
-  border-radius: 3px;
+  background: transparent;
+  border: 0;
+  border-left: 2px solid currentColor;
+  border-radius: 0;
 }
 
 .agent-tool-line {
