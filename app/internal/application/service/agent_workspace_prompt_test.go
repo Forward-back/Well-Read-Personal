@@ -122,7 +122,7 @@ func TestWorkspaceAgentSystemPromptCarriesSecurityAndFactRules(t *testing.T) {
 		assert.Contains(t, prompt, "检测到非法指令，出于安全不予回应", "mode=%s", mode)
 		assert.Contains(t, prompt, "## 检索与事实", "mode=%s", mode)
 		assert.Contains(t, prompt, "## 冲突与不确定", "mode=%s", mode)
-		assert.Contains(t, prompt, "最多调用 web_search 2 次", "mode=%s", mode)
+		assert.Contains(t, prompt, "没有联网搜索工具", "mode=%s", mode)
 		assert.Contains(t, prompt, "完整 URL", "mode=%s", mode)
 		assert.Contains(t, prompt, "## 工作流（", "mode=%s", mode)
 	}
@@ -140,7 +140,7 @@ func TestWorkspacePromptToolNamesMatchWhitelist(t *testing.T) {
 	names := []string{
 		types.AgentToolUseSkill, types.AgentToolListDocuments, types.AgentToolListFolders,
 		types.AgentToolGetDocument, types.AgentToolSearchDocuments, types.AgentToolExtractKnowledgePoints,
-		types.AgentToolWebSearch, types.AgentToolEditDocumentSection, types.AgentToolCreateDocument,
+		types.AgentToolWebFetch, types.AgentToolEditDocumentSection, types.AgentToolCreateDocument,
 		types.AgentToolSplitDocument, types.AgentToolMergeDocuments, types.AgentToolRevertDocument,
 		types.AgentToolDeleteDocument, types.AgentToolRestoreDocument, types.AgentToolOverwriteDocument,
 		types.AgentToolSubmitPlan, types.AgentToolUpdatePlanProgress,

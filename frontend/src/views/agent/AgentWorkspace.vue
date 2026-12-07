@@ -3213,6 +3213,7 @@ function toolLabel(name: string): string {
     get_document: t('agentWorkspace.toolGetDocument'),
     search_documents: t('agentWorkspace.toolSearchDocuments'),
     web_search: t('agentWorkspace.toolWebSearch'),
+    web_fetch: t('agentWorkspace.toolWebFetch'),
     extract_knowledge_points: t('agentWorkspace.toolExtractPoints'),
     edit_document_section: t('agentWorkspace.toolEditSection'),
     create_document: t('agentWorkspace.toolCreateDocument'),

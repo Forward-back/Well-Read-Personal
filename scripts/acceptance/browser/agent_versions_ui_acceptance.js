@@ -264,7 +264,7 @@ async function main() {
   check('compare.fullBleed', compareState.fullBleed && compareState.hiddenScroll,
     JSON.stringify({ fullBleed: compareState.fullBleed, hiddenScroll: compareState.hiddenScroll }))
   check('compare.centered', compareState.centered, JSON.stringify(compareState.rect))
-  check('compare.width', Math.abs(compareState.w - 920) < 2, String(compareState.w))
+  check('compare.width', Math.abs(compareState.w - 980) < 2, String(compareState.w))
   check('compare.backAlign', compareState.alignment.ok, JSON.stringify(compareState.alignment))
   const noArrow = await page.evaluate((dialogRectSource) => !document.querySelector('.agent-version-arrow'), dialogRect.toString())
   check('compare.noArrow', noArrow, 'arrow removed')

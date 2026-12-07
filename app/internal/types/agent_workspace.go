@@ -24,7 +24,7 @@ const (
 	AgentToolOverwriteDocument      = "overwrite_document"       // L3 (dry-run)
 	AgentToolSubmitPlan             = "submit_plan"              // L0 (plan mode)
 	AgentToolUpdatePlanProgress     = "update_plan_progress"     // L0 (plan execution)
-	AgentToolWebSearch              = "web_search"               // L0 (read-only, capped results)
+	AgentToolWebFetch               = "web_fetch"                // L0 (read-only URL fetch)
 )
 
 // AgentIllegalInstructionRefusal is the fixed reply for privilege-escalation
@@ -41,7 +41,7 @@ var AgentWorkspaceToolNames = []string{
 	AgentToolGetDocument,
 	AgentToolSearchDocuments,
 	AgentToolExtractKnowledgePoints,
-	AgentToolWebSearch,
+	AgentToolWebFetch,
 	AgentToolEditDocumentSection,
 	AgentToolCreateDocument,
 	AgentToolSplitDocument,
@@ -61,7 +61,7 @@ var AgentWorkspaceReadOnlyToolNames = []string{
 	AgentToolGetDocument,
 	AgentToolSearchDocuments,
 	AgentToolExtractKnowledgePoints,
-	AgentToolWebSearch,
+	AgentToolWebFetch,
 	AgentToolSubmitPlan,
 }
 

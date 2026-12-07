@@ -321,14 +321,15 @@ func (h *Handler) AgentWorkspaceChat(c *gin.Context) {
 
 	go func() {
 		defer cancel()
-		if err := h.agentWorkspaceService.RunTurn(asyncCtx, session, assistantMessage.ID, query, strings.TrimSpace(req.PlanID), strings.TrimSpace(req.DraftKnowledgeID), eventBus); err != nil {
-			logger.Errorf(asyncCtx, "agent workspace turn failed: %v", err)
+		turnErr := h.agentWorkspaceService.RunTurn(asyncCtx, session, assistantMessage.ID, query, strings.TrimSpace(req.PlanID), strings.TrimSpace(req.DraftKnowledgeID), eventBus)
+		if turnErr != nil {
+			logger.Errorf(asyncCtx, "agent workspace turn failed: %v", turnErr)
 			if asyncCtx.Err() == nil {
 				_ = eventBus.Emit(asyncCtx, event.Event{
 					Type:      event.EventError,
 					SessionID: sessionID,
 					Data: event.ErrorData{
-						Error:     err.Error(),
+						Error:     turnErr.Error(),
 						Stage:     "agent_workspace",
 						SessionID: sessionID,
 					},

@@ -109,8 +109,31 @@ async function main() {
     check('session.default_mode', !session.body?.data?.write_mode, 'new session follows settings default')
 
     await page.goto(`${BASE}/platform/agent`, { waitUntil: 'networkidle2' })
-    await page.waitForSelector('.agent-foot-mode select', { timeout: 20000 })
-    const initial = await page.$eval('.agent-foot-mode select', (el) => el.value)
+    // The 2026-12-04 input bar renders the write mode as a popover trigger
+    // ("Ask before edits" / "Edit automatically" / "Plan mode"), not a <select>.
+    const modeTitleToValue = {
+      'Ask before edits': 'approve',
+      'Edit automatically': 'full',
+      'Plan mode': 'plan',
+    }
+    const readMode = async () => {
+      const title = await page.$eval('.agent-mode-trigger span', (el) => (el.textContent || '').trim())
+      return modeTitleToValue[title] || title
+    }
+    const pickMode = async (title) => {
+      await page.click('.agent-mode-trigger')
+      await page.waitForSelector('.agent-mode-popover', { timeout: 10000 })
+      const clicked = await page.evaluate((wanted) => {
+        const item = Array.from(document.querySelectorAll('.agent-mode-item'))
+          .find((el) => el.textContent?.includes(wanted))
+        item?.click()
+        return Boolean(item)
+      }, title)
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      return clicked
+    }
+    await page.waitForSelector('.agent-mode-trigger', { timeout: 20000 })
+    const initial = await readMode()
     check('selector', initial === (settings.body?.data?.write_mode || 'approve'), `selector initial=${initial}`)
 
     // Select the temporary session from the left workspace list.
@@ -124,13 +147,13 @@ async function main() {
     check('session.select', sessionLoaded, 'temporary session selected')
     await new Promise((resolve) => setTimeout(resolve, 800))
 
-    await page.select('.agent-foot-mode select', 'plan')
+    check('mode.pick', await pickMode('Plan mode'), 'Plan mode item clicked')
     await new Promise((resolve) => setTimeout(resolve, 800))
     const saved = await api('GET', `/api/v1/agent-workspace/sessions/${sessionID}`)
     check('session.mode.update', saved.body?.data?.write_mode === 'plan', `saved mode=${saved.body?.data?.write_mode}`)
 
     await page.reload({ waitUntil: 'networkidle2' })
-    await page.waitForSelector('.agent-foot-mode select', { timeout: 20000 })
+    await page.waitForSelector('.agent-mode-trigger', { timeout: 20000 })
     await page.waitForFunction(
       () => Array.from(document.querySelectorAll('.agent-workspace__main')).some((button) => button.textContent?.includes('写入模式验收工作区')),
       { timeout: 20000 },
@@ -156,7 +179,7 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, 1000))
     const debugTitles = await page.evaluate(() => Array.from(document.querySelectorAll('.agent-session-item__title')).map((el) => el.textContent))
     record('session.titles', JSON.stringify(debugTitles))
-    const afterReload = await page.$eval('.agent-foot-mode select', (el) => el.value)
+    const afterReload = await readMode()
     check('session.mode.persist', afterReload === 'plan', `mode after reload=${afterReload}`)
   } catch (error) {
     failures.push({ step: 'exception', detail: String(error && error.stack || error) })

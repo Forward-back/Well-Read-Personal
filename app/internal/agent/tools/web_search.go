@@ -106,12 +106,14 @@ func (t *WebSearchTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 
 	maxResults := t.maxResults
 	if input.Count != nil {
-		if *input.Count < 1 || *input.Count > maxResults {
+		if *input.Count < 1 {
 			return &types.ToolResult{
 				Success: false, Error: fmt.Sprintf("count must be between 1 and %d", maxResults),
 			}, nil
 		}
-		maxResults = *input.Count
+		if *input.Count < maxResults {
+			maxResults = *input.Count
+		}
 	}
 	filters := types.WebSearchFilters{
 		Country: strings.ToUpper(strings.TrimSpace(input.Country)), Freshness: strings.TrimSpace(input.Freshness),
