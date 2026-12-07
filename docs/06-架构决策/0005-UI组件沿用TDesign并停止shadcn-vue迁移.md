@@ -31,7 +31,7 @@ status: accepted
 - 复习 V3 需要重写现有 shadcn 复习页，工作量高于在旧页面上小修。
 - 删除 shadcn 目录与依赖前，必须先完成后端契约与 TDesign 页面替换，避免页面不可用。
 - 旧 TDesign 页面不受影响；不再存在「历史页 8px / 新页 6px」的圆角分叉。
-- 2026-11-17 已完成：复习 V3 替换主路由，生成/合并/重绑/JSON 导出已移植；`src/components/ui`、`components.json`、shadcn/reka 依赖与 `tailwind.css` 语义 token 已删除，Tailwind 只保留布局 utility。
+- 实施于 2026-11-17 完成：复习 V3 替换主路由，shadcn 目录、依赖与 Tailwind 语义 token 已删除；过程见[复习 V3 对等与清理阶段记录](../03-进度与交接/阶段记录/2026-11-17-复习V3对等与清理.md)。
 - 2026-11-19 更正：决策 5 原写「图标使用 lucide」，与界面规范、ADR 0007 及实际组件路线冲突；已改为 Icons8 手绘 + TDesign/自绘，并移除复习模式最后的 3 个 lucide 引用与 `@lucide/vue` 依赖。
 - 视觉验收仍由 owner 实机或截图确认；自动化测试只证明功能与布局，不代表审美通过。
 - [ADR 0003](0003-UI组件渐进迁移到shadcn-vue.md) 标记为 superseded；本文成为 UI 组件的长期决策。

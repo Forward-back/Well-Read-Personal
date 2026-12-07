@@ -1,12 +1,13 @@
 # Agent：Markdown 文档版本控制技术方案
 
+> 状态：规划
 > 版本：V1.2（对齐稿，设计未实现；2026-11-28 补充人工编辑）
 > 日期：2026-11-28（2026-11-29 压缩整理）
 > 适用对象：WellRead Personal 后端 / Agent / RAG 开发者
 > 关联文档：[Agent 功能说明](Agent-功能说明.md)（本文的 Agent 工作台与风险分级以此为准）
-> 目标：为平台内唯一文字性维护格式 Markdown 提供版本控制、Diff 预览、回滚能力，并与 chunk 切分管线、Agent 写操作确认机制（apply_change / confirm_token）衔接。
+> 目标：为平台内唯一用文本维护的格式 Markdown 提供版本控制、Diff 预览、回滚能力，并与 chunk 切分管线、Agent 写操作确认机制（apply_change / confirm_token）衔接。
 
-## 0.1 已对齐决策（2026-11-26）
+## 0. 已对齐决策与设计要点（2026-11-26 对齐）
 
 | 决策点 | 结论 |
 |---|---|
@@ -18,13 +19,6 @@
 | 人工编辑 | 知识库文档详情页与 Agent 工作台双入口；编辑实时保存后端草稿；显式提交生成 `user_edit` 版本；提交携带基础版本，冲突返回 409；草稿不参与检索，Agent 只读已提交版本 |
 | 运行环境 | 个人版单 owner；内部 tenant 只作归属，不引入 RBAC、协作者、共享空间或分支合并 |
 | 当前状态 | 仅设计文档；本轮不修改业务代码。实际 P0 落地按 owner 对齐复用现有 `doc_versions` 快照链，不新建本方案的 `document`/`content_blob`/`version_patch` 表；差异见[当前进度](../../03-进度与交接/当前进度.md) |
-
-文中「V3 §N.N」是旧需求稿的追溯引用，落地以[Agent 功能说明](Agent-功能说明.md)与本节为准。
-
-## 0. 设计总览（TL;DR）
-
-| 决策点 | 结论 |
-|---|---|
 | 存储模型 | 自建版本链（document + version + commit 链）落业务库，内容用「内容寻址 blob（CAS）+ 快照/补丁混合」，不引入 git 引擎 |
 | 版本模型 | 线性版本链（单文档单分支），版本号用单调递增 `seq`；不开放 branch，跨文档整合用「文档血缘（lineage）」表达 |
 | Diff | 行级 Myers + patience 优化；存储快照 + patch 混合：首版及每 N 版存全量快照，中间版本存 unified patch |
@@ -33,6 +27,8 @@
 | Agent 衔接 | L1 成功后自动 commit；L2/L3 在 `apply_change` 消费 confirm_token 成功后自动 commit；dry_run 的 Diff 预览 = `diff(current_version, proposed_content)` |
 | 并发 | 文档级写锁（沿用 V3 §4.3 续租锁）+ 乐观版本校验（`base_seq` 不符 409，调用方 rebase 重试） |
 | 清理 | 软删除文档 → 冷归档版本 → 快照重压实，版本数按「时间 + 数量」双阈值控制 |
+
+文中「V3 §N.N」是旧需求稿的追溯引用，落地以[Agent 功能说明](Agent-功能说明.md)与本节为准。
 
 ## 1. 存储模型选型
 
@@ -299,7 +295,7 @@ CREATE INDEX idx_chunk_hash ON chunk(doc_id, content_hash);
 
 ### 3.4 失败与一致性
 
-- 事件消费失败：重试 5 次指数退避后进死信队列，文档标 `chunk_lag`，检索层降权并告警（宁缺毋旧，对齐 V3 §3.5）。
+- 事件消费失败：重试 5 次指数退避后进死信队列，文档标 `chunk_lag`，检索层降权并告警：宁可文档滞后，也不返回过期结果（对齐 V3 §3.5）。
 - chunk 状态与版本一致性以 `doc_chunk_map` 为准；检索层只信任 active 且 `last_version ≤ current_seq` 的 chunk。
 - parser_version 升级：沿用 V3 §3.4 双版本并行 + 惰性迁移；升级会改变 chunk 边界导致指纹大面积失配，按知识库灰度重切，不复用跨 parser 版本的指纹。
 

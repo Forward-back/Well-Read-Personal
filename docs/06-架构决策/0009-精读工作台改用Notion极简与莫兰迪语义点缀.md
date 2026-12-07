@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-# 精读工作台改用 Notion 极简与莫兰迪语义点缀
+# 精读工作台改用 Notion 极简与莫兰迪语义色
 
 ## 背景
 

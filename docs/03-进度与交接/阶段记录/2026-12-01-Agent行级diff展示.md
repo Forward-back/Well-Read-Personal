@@ -25,7 +25,7 @@ P1 第二项（视觉对齐按 owner 决定跳过）：待确认卡与版本对�
 
 ### 2.3 确认延迟修复（同日 owner 反馈"点确认像卡住"）
 
-- **根因**：确认执行 → `CommitAgentMarkdown` → `publishKnowledgeChange` **同步等待** RAG 重嵌入与索引完成，上限 `engineSyncPublishWait = 5s`；本地/远程嵌入耗时经常吃满窗口，点击确认到 toast 约 4–5 秒。次因是前端确认后顺序刷新多个只读接口（毫秒级）。
+- **根因**：确认执行 → `CommitAgentMarkdown` → `publishKnowledgeChange` **同步等待** RAG 重嵌入与索引完成，上限 `engineSyncPublishWait = 5s`；本地/远程嵌入耗时经常占满这个等待窗口，点击确认到 toast 约 4–5 秒。次因是前端确认后顺序刷新多个只读接口（毫秒级）。
 - **修复**：`PublishKnowledgeChange` 改为**后台同步**——先同步标记 `engine_sync_status=pending`，DB 事务提交后立即返回，`syncOne` 在 goroutine 里跑；失败仍走原有日志/重推/每日 reconcile。前端确认后的刷新逻辑不变。
 - **代价**：提交后数秒内的检索可能读到旧索引，由「入库中」状态点与每日 reconcile 兜底（已知行为变化）。
 
