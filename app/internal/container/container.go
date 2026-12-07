@@ -132,6 +132,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewMCPOAuthRepository))
 	must(container.Provide(repository.NewTenantSandboxConfigRepository))
 	must(container.Provide(repository.NewTenantSkillRepository))
+	must(container.Provide(repository.NewSkillUsageRepository))
 	must(container.Provide(repository.NewRetrievalAuditRepository))
 	must(container.Provide(repository.NewReadingRunRepository))
 	must(container.Provide(repository.NewReviewRepository))
@@ -275,6 +276,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	}))
 	must(container.Provide(service.NewSessionService))
 	must(container.Provide(service.NewTenantSkillService))
+	must(container.Provide(service.NewSkillUsageService))
 	must(container.Provide(service.NewReadingRunService))
 	must(container.Provide(service.NewReviewServiceWithGeneration))
 	// Reading self-test import depends on this narrow slice of the review
@@ -384,8 +386,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewModelCredentialsHandler))
 	must(container.Provide(handler.NewDataSourceCredentialsHandler))
 	must(container.Provide(handler.NewStorageBackendHandler))
-	must(container.Provide(func(s *service.TenantSkillService) *handler.SkillHandler {
-		return handler.NewSkillHandler(s, s)
+	must(container.Provide(func(s *service.TenantSkillService, usage *service.SkillUsageService) *handler.SkillHandler {
+		return handler.NewSkillHandlerWithUsage(s, s, usage)
 	}))
 	must(container.Provide(handler.NewReadingHandler))
 	must(container.Provide(handler.NewReviewHandler))

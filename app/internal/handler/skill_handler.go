@@ -20,6 +20,7 @@ type usableSkillLister interface {
 type SkillHandler struct {
 	usableSkills usableSkillLister
 	catalog      skillCatalogService
+	usage        skillUsageStatsService
 }
 
 type skillCatalogService interface {
@@ -42,6 +43,15 @@ type skillCatalogService interface {
 // that only exercise the chat picker.
 func NewSkillHandler(usableSkills usableSkillLister, catalog skillCatalogService) *SkillHandler {
 	return &SkillHandler{usableSkills: usableSkills, catalog: catalog}
+}
+
+// NewSkillHandlerWithUsage also serves the Agent usage statistics panel.
+func NewSkillHandlerWithUsage(
+	usableSkills usableSkillLister,
+	catalog skillCatalogService,
+	usage skillUsageStatsService,
+) *SkillHandler {
+	return &SkillHandler{usableSkills: usableSkills, catalog: catalog, usage: usage}
 }
 
 // SkillInfoResponse represents the skill info returned to frontend

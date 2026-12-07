@@ -68,6 +68,7 @@ var baselineSQLiteTables = []string{
 	"agent_workspaces",
 	"doc_drafts",
 	"agent_plans",
+	"agent_skill_usages",
 	"doc_version_chunks",
 	"chunk_citation_daily",
 	"knowledge_folders",
@@ -127,7 +128,7 @@ func TestSQLiteMigrationsCreateBaselineSchema(t *testing.T) {
 
 	db := openSQLiteDB(t, dbPath)
 	version, dirty := sqliteMigrationState(t, db)
-	require.Equal(t, 17, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes and plans")
+	require.Equal(t, 18, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes, plans and Agent skill usage")
 	require.False(t, dirty)
 
 	for _, table := range baselineSQLiteTables {

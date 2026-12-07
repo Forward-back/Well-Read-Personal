@@ -136,6 +136,112 @@
                 "responses": {}
             }
         },
+        "/agent-workspace/plans": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "会话计划列表",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/plans/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "计划详情",
+                "responses": {}
+            },
+            "put": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "保存计划正文",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/plans/{id}/approve": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "批准计划",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/plans/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "驳回计划",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/plans/{id}/revision": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "保存计划版本",
+                "responses": {}
+            }
+        },
         "/agent-workspace/sessions": {
             "get": {
                 "security": [
@@ -5592,6 +5698,26 @@
                 "responses": {}
             }
         },
+        "/knowledge/{id}/draft/conflict": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识文档"
+                ],
+                "summary": "激活草稿冲突合并",
+                "responses": {}
+            }
+        },
         "/knowledge/{id}/preview": {
             "get": {
                 "security": [
@@ -10401,6 +10527,44 @@
                 }
             }
         },
+        "/skills/catalog/{id}/usage": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Returns Agent turn usage aggregates for one catalog skill. Only successful turns that ran with the skill bound to the session are counted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Skills"
+                ],
+                "summary": "技能使用统计",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Skill catalog ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/storage-backends": {
             "get": {
                 "security": [
@@ -14257,6 +14421,10 @@
             "properties": {
                 "agent_skill_id": {
                     "description": "AgentSkillID is the session-level tenant catalog skill whose instructions\nare injected into the Agent system prompt. Empty means no skill. The row\nis resolved on every turn so a disabled or deleted skill fails closed.",
+                    "type": "string"
+                },
+                "agent_write_mode": {
+                    "description": "AgentWriteMode overrides the owner's default Agent write mode for this\nsession. Empty follows agent_settings.write_mode.",
                     "type": "string"
                 },
                 "created_at": {

@@ -506,6 +506,7 @@ html[theme-mode="light"] .skills-page {
 .skp-stat-row { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .skp-stat-box { flex: 1; min-width: 110px; background: var(--skp-surface-sage); border: 1px solid #dfe4d9; border-radius: 11px 8px 12px 9px / 9px 12px 8px 11px; padding: 14px 16px; }
 .skp-stat-n { font-size: 22px; font-weight: 700; font-family: var(--skp-mono); color: var(--skp-accent-deep); }
+.skp-stat-n.small { font-size: 14px; line-height: 1.5; }
 .skp-stat-l { margin-top: 2px; font-size: 11.5px; color: var(--skp-ink-3); }
 .skp-bars { display: flex; align-items: flex-end; gap: 7px; height: 90px; padding: 4px 2px 0; }
 .skp-bar { flex: 1; background: #dfe4d9; border-radius: 3px 3px 1px 1px; }

@@ -17,6 +17,7 @@ func RegisterSkillRoutes(
 		skills.GET("", skillHandler.ListSkills)
 		skills.GET("/selectable", skillHandler.ListSelectableCatalog)
 		skills.GET("/catalog", skillHandler.ListCatalog)
+		skills.GET("/catalog/:id/usage", skillHandler.GetCatalogUsage)
 	}
 	catalogWrite := g.apiKeyGroup(r.Group("/skills/catalog"), apiKeyFullAccess())
 	{

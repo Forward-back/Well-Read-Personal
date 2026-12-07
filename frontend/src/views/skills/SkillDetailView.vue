@@ -30,45 +30,34 @@
         <section class="skp-panel">
           <div class="skp-sec-title">{{ $t('skillCatalog.usageTitle') }}</div>
           <div class="skp-stat-row">
-            <div class="skp-stat-box"><div class="skp-stat-n">—</div><div class="skp-stat-l">{{ $t('skillCatalog.calls30') }}</div></div>
-            <div class="skp-stat-box"><div class="skp-stat-n">—</div><div class="skp-stat-l">{{ $t('skillCatalog.lastUsed') }}</div></div>
+            <div class="skp-stat-box">
+              <div class="skp-stat-n">{{ stats ? stats.calls_30_days : '—' }}</div>
+              <div class="skp-stat-l">{{ $t('skillCatalog.calls30') }}</div>
+            </div>
+            <div class="skp-stat-box">
+              <div class="skp-stat-n small">{{ formatDateTime(stats?.last_used_at) }}</div>
+              <div class="skp-stat-l">{{ $t('skillCatalog.lastUsed') }}</div>
+            </div>
           </div>
           <div class="skp-faint">{{ $t('skillCatalog.trendHint') }}</div>
           <div class="skp-bars">
-            <div v-for="index in 12" :key="index" class="skp-bar" :style="{ height: '14%' }" />
+            <div
+              v-for="(week, index) in weeks"
+              :key="index"
+              class="skp-bar"
+              :title="`${week.week_start} · ${week.count}`"
+              :style="{ height: barHeight(week.count) }"
+            />
           </div>
           <div class="skp-xlabels">
-            <span v-for="index in 12" :key="index">W{{ 37 + index }}</span>
+            <span v-for="(week, index) in weeks" :key="index">{{ week.week_start.slice(5) }}</span>
           </div>
-          <div class="skp-faint skp-note">{{ $t('skillCatalog.statsPending') }}</div>
+          <div v-if="statsFailed" class="skp-faint skp-note">{{ $t('skillCatalog.statsFailed') }}</div>
           <div class="skp-faint skp-note">{{ $t('skillCatalog.usageNote') }}</div>
-        </section>
-
-        <section class="skp-try">
-          <div class="skp-sec-title">{{ $t('skillCatalog.tryTitle') }}</div>
-          <textarea disabled :placeholder="$t('skillCatalog.tryPlaceholder')" />
-          <div class="skp-try-actions">
-            <button type="button" class="skp-btn pri sm" disabled>{{ $t('skillCatalog.tryRun') }}</button>
-          </div>
-          <div class="skp-try-result">{{ $t('skillCatalog.tryPending') }}</div>
         </section>
       </div>
 
       <div class="skp-detail-col">
-        <section class="skp-panel">
-          <div class="skp-sec-title">{{ $t('skillCatalog.versionsTitle') }}</div>
-          <ul class="skp-vlist">
-            <li class="cur">
-              <div class="skp-vhead">
-                <span class="skp-v">{{ item.version || '—' }}</span>
-                <span class="skp-tag on">{{ $t('skillCatalog.current') }}</span>
-                <span class="skp-vdate">{{ formatDate(item.updated_at) }}</span>
-              </div>
-              <div class="skp-vnote">{{ $t('skillCatalog.versionsPending') }}</div>
-            </li>
-          </ul>
-        </section>
-
         <section class="skp-panel">
           <div class="skp-sec-title">{{ $t('skillCatalog.enableTitle') }}</div>
           <ul class="skp-qa-list">
@@ -86,9 +75,10 @@
 </template>
 
 <script setup lang="ts">
-import type { SkillCatalogItem } from '@/api/skill'
+import { computed, ref, watch } from 'vue'
+import { getSkillCatalogUsage, type SkillCatalogItem, type SkillUsageStats } from '@/api/skill'
 
-defineProps<{ item: SkillCatalogItem }>()
+const props = defineProps<{ item: SkillCatalogItem }>()
 defineEmits<{
   (e: 'back'): void
   (e: 'edit', item: SkillCatalogItem): void
@@ -96,9 +86,32 @@ defineEmits<{
   (e: 'delete', item: SkillCatalogItem): void
 }>()
 
-const formatDate = (value?: string) => {
+const stats = ref<SkillUsageStats | null>(null)
+const statsFailed = ref(false)
+
+const weeks = computed(() => {
+  const rows = stats.value?.weeks ?? []
+  return Array.from({ length: 12 }, (_, index) => rows[index] ?? { week_start: '', count: 0 })
+})
+const maxWeekCount = computed(() => Math.max(1, ...weeks.value.map((week) => week.count)))
+const barHeight = (count: number) => (count <= 0 ? '0%' : `${Math.max(6, Math.round((count / maxWeekCount.value) * 100))}%`)
+
+async function loadStats() {
+  statsFailed.value = false
+  try {
+    const response = await getSkillCatalogUsage(props.item.id)
+    stats.value = response.data
+  } catch {
+    stats.value = null
+    statsFailed.value = true
+  }
+}
+
+watch(() => props.item.id, loadStats, { immediate: true })
+
+const formatDateTime = (value?: string) => {
   if (!value) return '—'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString()
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
 }
 </script>

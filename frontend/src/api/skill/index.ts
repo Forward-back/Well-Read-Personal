@@ -65,6 +65,25 @@ export function listSelectableSkills() {
   return get<{ data: SelectableSkill[] }>('/api/v1/skills/selectable');
 }
 
+export interface SkillUsageWeek {
+  week_start: string
+  count: number
+}
+
+export interface SkillUsageStats {
+  skill_id: string
+  calls_30_days: number
+  last_used_at?: string
+  weeks: SkillUsageWeek[]
+}
+
+// 技能使用统计：只统计智能体回合；成功绑定技能的执行每次记一条。
+export function getSkillCatalogUsage(id: string) {
+  return get<{ data: SkillUsageStats }>(
+    '/api/v1/skills/catalog/' + encodeURIComponent(id) + '/usage',
+  )
+}
+
 export function setSkillCatalogEnabled(id: string, enabled: boolean) {
   return put('/api/v1/skills/catalog/' + encodeURIComponent(id) + '/enabled', { enabled });
 }
