@@ -10,6 +10,12 @@ CREATE TABLE IF NOT EXISTS documents (
     id              INT AUTO_INCREMENT PRIMARY KEY,
     knowledge_base_id VARCHAR(64) COMMENT 'app 侧知识库 ID(外部传入,离线管线为空)',
     source_doc_id   VARCHAR(64)  COMMENT 'app 侧文档 UUID(/ingest 幂等键,离线管线为空)',
+    document_kind   VARCHAR(20)  NOT NULL DEFAULT 'content' COMMENT 'content/node_card',
+    node_id         VARCHAR(64)  NULL COMMENT '图谱节点 ID',
+    node_kind       VARCHAR(20)  NULL COMMENT 'code_file/doc/doc_section',
+    parent_node_id  VARCHAR(64)  NULL COMMENT '父节点 ID',
+    knowledge_id    VARCHAR(64)  NULL COMMENT 'App 文档节点归属',
+    knowledge_status VARCHAR(20) NOT NULL DEFAULT 'normal' COMMENT 'normal/archived/recycled',
     file_name       VARCHAR(500) NOT NULL,
     file_type       VARCHAR(20)  NOT NULL COMMENT 'pdf/docx/xlsx/txt/doc',
     file_size       BIGINT,
@@ -47,6 +53,8 @@ CREATE TABLE IF NOT EXISTS documents (
     INDEX idx_doc_number (doc_number),
     INDEX idx_org_name (org_name),
     INDEX idx_kb (knowledge_base_id),
+    INDEX idx_doc_kind (document_kind),
+    INDEX idx_doc_node (node_id),
     UNIQUE KEY uk_source_doc (source_doc_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -83,6 +91,12 @@ CREATE TABLE IF NOT EXISTS chunks (
     -- app 数据归属：YLSW 内部 chunk 回指 app chunk id
     source_chunk_id VARCHAR(64) COMMENT 'app 侧 chunk UUID(引用/锚点/统计使用)',
 
+    -- 图谱节点绑定（内容块与卡片文档共用）
+    document_kind VARCHAR(20) NOT NULL DEFAULT 'content' COMMENT 'content/node_card',
+    node_id       VARCHAR(64) NULL,
+    node_kind     VARCHAR(20) NULL,
+    section_id    VARCHAR(64) NULL,
+
     -- 多模态：图片块（text=普通文本；image=图片 OCR/描述合并记录）
     chunk_type VARCHAR(20) DEFAULT 'text' COMMENT 'text/image',
     image_url TEXT COMMENT 'resource:// 图片句柄',
@@ -111,6 +125,9 @@ CREATE TABLE IF NOT EXISTS chunks (
     INDEX idx_product (product_name),
     INDEX idx_kb (knowledge_base_id),
     INDEX idx_image_parent (parent_source_chunk_id),
+    INDEX idx_chunk_node (node_id),
+    INDEX idx_chunk_section (section_id),
+    INDEX idx_chunk_kind (document_kind),
     FULLTEXT idx_keywords (keywords),
 
     CONSTRAINT fk_chunks_doc FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE

@@ -2,7 +2,7 @@
 Flask HTTP API 主服务 —— 暴露 POST /query 接口。
 """
 
-import os, sys, re, atexit, logging, threading, time, json, queue, shutil, hashlib
+import os, sys, re, atexit, logging, threading, time, json, queue, shutil, hashlib, html
 from difflib import SequenceMatcher
 from concurrent.futures import ThreadPoolExecutor
 
@@ -89,6 +89,7 @@ def init_services():
         blocking=True, autocommit=True, **MYSQL_CONFIG,
     )
     _ensure_image_columns(db_pool)
+    _ensure_graph_columns(db_pool)
     faiss_searcher = FAISSSearcher()
     fusion = FusionEngine()
     chunk_store = ChunkStore(db_pool)
@@ -144,6 +145,47 @@ def _ensure_image_columns(pool):
         conn.close()
 
 
+def _ensure_graph_columns(pool):
+    """存量库补齐图谱节点字段；旧库启动后卡片契约才可用。"""
+    doc_columns = {
+        "document_kind": "VARCHAR(20) NOT NULL DEFAULT 'content'",
+        "node_id": "VARCHAR(64) NULL",
+        "node_kind": "VARCHAR(20) NULL",
+        "parent_node_id": "VARCHAR(64) NULL",
+        "knowledge_id": "VARCHAR(64) NULL",
+        "knowledge_status": "VARCHAR(20) NOT NULL DEFAULT 'normal'",
+    }
+    chunk_columns = {
+        "document_kind": "VARCHAR(20) NOT NULL DEFAULT 'content'",
+        "node_id": "VARCHAR(64) NULL",
+        "node_kind": "VARCHAR(20) NULL",
+        "section_id": "VARCHAR(64) NULL",
+    }
+    conn = pool.connection()
+    try:
+        with conn.cursor() as cur:
+            for table, columns in (("documents", doc_columns), ("chunks", chunk_columns)):
+                cur.execute(f"SHOW COLUMNS FROM {table}")
+                existing = {row[0] for row in cur.fetchall()}
+                for name, ddl in columns.items():
+                    if name not in existing:
+                        cur.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+                        logger.info(f"[schema] {table}.{name} 已补齐")
+            for table, name, ddl in (
+                ("documents", "idx_doc_kind", "document_kind"),
+                ("documents", "idx_doc_node", "node_id"),
+                ("chunks", "idx_chunk_node", "node_id"),
+                ("chunks", "idx_chunk_section", "section_id"),
+                ("chunks", "idx_chunk_kind", "document_kind"),
+            ):
+                cur.execute(f"SHOW INDEX FROM {table} WHERE Key_name=%s", (name,))
+                if not cur.fetchall():
+                    cur.execute(f"ALTER TABLE {table} ADD INDEX {name} ({ddl})")
+                    logger.info(f"[schema] {table}.{name} 已补齐")
+    finally:
+        conn.close()
+
+
 def _cleanup():
     if db_pool:
         db_pool.close()
@@ -153,6 +195,11 @@ def _run_query(question: str, collect_timing: bool = False, collect_trace: bool 
                collect_refs: bool = False, on_refs=None, on_delta=None,
                on_images=None, on_stage=None,
                kb_ids: list | None = None,
+               document_ids: list | None = None,
+               node_ids: list | None = None,
+               document_kinds: list | None = None,
+               node_kinds: list | None = None,
+               context_blocks: list | None = None,
                skill: dict | None = None,
                skill_skipped: bool = False,
                include_expired: bool = False,
@@ -166,6 +213,9 @@ def _run_query(question: str, collect_timing: bool = False, collect_trace: bool 
     on_delta(text)：LLM 增量回调（SSE delta 事件）。
     on_stage(name, counts)：检索阶段回调（SSE stage 事件，前端状态栏如实展示）。
     kb_ids：KB 白名单（RRF 融合后过滤）；None/空 = 全库检索。
+    document_ids/node_ids/document_kinds/node_kinds：图谱过滤；未传
+    document_kinds 时默认只检索 content。context_blocks 为 App 组装的
+    节点卡与关系说明，只注入受控上下文，不进入引用。
     skill：App 校验后的技能 instructions；None = 不注入。
     """
     _any = collect_timing or collect_trace or collect_refs
@@ -289,6 +339,11 @@ def _run_query(question: str, collect_timing: bool = False, collect_trace: bool 
             merged = _filter_by_kb(merged, kb_ids)
             merged = _expand_siblings(merged)
             merged = _attach_doc_meta(merged)
+            merged = _filter_by_graph_scope(
+                merged, kb_ids, document_ids, document_kinds, node_kinds, node_ids, None)
+            merged = _scoped_bm25_fallback(question, merged, FINAL_TOP_K,
+                                           kb_ids, document_ids, document_kinds,
+                                           node_kinds, node_ids)
             _stage("retrieval_done", {})
             t_rrf = time.perf_counter()
             _rec("RRF融合", t_rewrite, t_rrf)
@@ -304,19 +359,20 @@ def _run_query(question: str, collect_timing: bool = False, collect_trace: bool 
                 logger.info(f"[MULTI-QUERY] 变体 {len(variants)} 条: {variants}")
             queries = [expanded_query] + variants
             embs = get_bge_embeddings(queries) if queries else None
+            retrieval_k = max(FINAL_TOP_K * 10, 200)
             with ThreadPoolExecutor(max_workers=2 + 2 * len(queries)) as executor:
                 if embs:
                     faiss_futures = [
-                        submit_with_trace(executor, faiss_searcher.search_vec, emb, FAISS_TOP_K)
+                        submit_with_trace(executor, faiss_searcher.search_vec, emb, retrieval_k)
                         for emb in embs
                     ]
                 else:
                     faiss_futures = [
-                        submit_with_trace(executor, faiss_searcher.search, q, FAISS_TOP_K)
+                        submit_with_trace(executor, faiss_searcher.search, q, retrieval_k)
                         for q in queries
                     ]
                 bm25_futures = [
-                    submit_with_trace(executor, bm25_searcher.search, q, BM25_TOP_K)
+                    submit_with_trace(executor, bm25_searcher.search, q, retrieval_k)
                     for q in queries
                 ] if (bm25_searcher and bm25_searcher.ready) else []
 
@@ -338,6 +394,10 @@ def _run_query(question: str, collect_timing: bool = False, collect_trace: bool 
 
             faiss_results = _resolve_faiss_results(faiss_hits)
             _stage("retrieval_done", {"faiss": len(faiss_results), "bm25": len(bm25_results)})
+            faiss_results = _filter_by_graph_scope(
+                faiss_results, kb_ids, document_ids, document_kinds, node_kinds, node_ids, None)
+            bm25_results = _filter_by_graph_scope(
+                bm25_results, kb_ids, document_ids, document_kinds, node_kinds, node_ids, None)
             if collect_trace:
                 trace["query_type"] = query_type
                 trace["planner_multi"] = False
@@ -347,6 +407,12 @@ def _run_query(question: str, collect_timing: bool = False, collect_trace: bool 
             merged = _filter_by_kb(merged, kb_ids)
             merged = _expand_siblings(merged)
             merged = _attach_doc_meta(merged)
+            merged = _filter_by_graph_scope(
+                merged, kb_ids=kb_ids, document_ids=document_ids,
+                document_kinds=document_kinds, node_kinds=node_kinds, node_ids=node_ids)
+            merged = _scoped_bm25_fallback(question, merged, FINAL_TOP_K,
+                                           kb_ids, document_ids, document_kinds,
+                                           node_kinds, node_ids)
             t_rrf = time.perf_counter()
             _rec("RRF融合", t_bm25, t_rrf)
             _stage("rrf_done", {"merged": len(merged)}, {"strategy": f"RRF (k={RRF_K})"})
@@ -416,6 +482,9 @@ def _run_query(question: str, collect_timing: bool = False, collect_trace: bool 
         contexts = _expand_to_parent_contexts(
             text_reranked, planner_multi=planner_multi,
         )
+        graph_context = _context_blocks_text(context_blocks)
+        if graph_context:
+            contexts = contexts + [graph_context]
         if not contexts and image_candidates:
             contexts = [
                 f"[图片说明] {img.get('caption') or ''}\n{img.get('ocr') or ''}".strip()
@@ -879,6 +948,22 @@ def handle_chat_stream():
     if kb_ids:
         logger.info(f"[fusion] kb_ids={kb_ids}（KB 过滤已启用）")
 
+    def _list_param(name, default=None):
+        value = body.get(name)
+        if value is None:
+            return default
+        if isinstance(value, str):
+            value = [value]
+        if not isinstance(value, list):
+            return default
+        return [str(item).strip() for item in value if str(item).strip()]
+
+    document_ids = _list_param("document_ids")
+    node_ids = _list_param("node_ids")
+    document_kinds = _list_param("document_kinds", ["content"])
+    node_kinds = _list_param("node_kinds")
+    context_blocks = _parse_context_blocks(body)
+
     def generate():
         q: queue.Queue = queue.Queue()
 
@@ -900,6 +985,9 @@ def handle_chat_stream():
                     question, collect_refs=True, on_refs=_refs, on_delta=_delta,
                     on_images=_images, on_stage=_stage,
                     kb_ids=kb_ids, skill=skill,
+                    document_ids=document_ids, node_ids=node_ids,
+                    document_kinds=document_kinds, node_kinds=node_kinds,
+                    context_blocks=context_blocks,
                     skill_skipped=skill_skipped, include_expired=include_expired,
                     answer_mode=answer_mode,
                 )))
@@ -1347,6 +1435,10 @@ def _expand_to_parent_contexts(reranked: list[dict], max_contexts: int = FINAL_T
 def _run_retrieval(question: str, top_k: int = None,
                    kb_ids: list | None = None,
                    document_ids: list | None = None,
+                   document_kinds: list | None = None,
+                   node_kinds: list | None = None,
+                   node_ids: list | None = None,
+                   section_ids: list | None = None,
                    include_expired: bool = False) -> list[dict]:
     """纯检索子管线（无规划器/LLM 生成）：实体检测 → 类1并行检索 → RRF → 精排 → 邻域补全。
 
@@ -1354,25 +1446,56 @@ def _run_retrieval(question: str, top_k: int = None,
     不做规划器改写；不生成答案，返回精排后的 chunk 候选（含 text 与元数据）。
     kb_ids：KB 白名单（RRF 融合后过滤）；None/空 = 全库检索。
     document_ids：App 文档 UUID 白名单（融合后过滤）；None/空 = 不按文档过滤。
+    图谱过滤在 RRF 前应用到 FAISS 候选与 BM25 结果；未传 document_kinds
+    时默认只检索 content，卡片文档必须显式请求 node_card。
     """
     query_type = _detect_query_type(question)
+    retrieval_k = max((top_k or FINAL_TOP_K) * 10, 200)
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         future_faiss = submit_with_trace(
-            executor, faiss_searcher.search, question, FAISS_TOP_K
+            executor, faiss_searcher.search, question, retrieval_k
         )
         future_bm25 = submit_with_trace(
-            executor, bm25_searcher.search, question, BM25_TOP_K,
+            executor, bm25_searcher.search, question, retrieval_k,
         ) if (bm25_searcher and bm25_searcher.ready) else None
 
         faiss_hits = future_faiss.result()
         bm25_results = future_bm25.result() if future_bm25 else []
 
     faiss_results = _resolve_faiss_results(faiss_hits)
+    kinds = list(document_kinds) if document_kinds else ["content"]
+    faiss_results = _filter_by_graph_scope(
+        faiss_results, kb_ids=kb_ids, document_kinds=kinds,
+        node_kinds=node_kinds, node_ids=node_ids, section_ids=section_ids)
+    bm25_results = _filter_by_graph_scope(
+        bm25_results, kb_ids=kb_ids, document_kinds=kinds,
+        node_kinds=node_kinds, node_ids=node_ids, section_ids=section_ids)
+    # If ANN/BM25 candidate pools were consumed by filtered-out cards, run a
+    # scoped lexical scan over the exact allowed chunk set. This is the
+    # deterministic fallback when the ANN top-k cannot satisfy the filter.
+    if (bm25_searcher and bm25_searcher.ready and chunk_store and
+            len(faiss_results) + len(bm25_results) < (top_k or FINAL_TOP_K)):
+        allowed = chunk_store.scoped_chunk_ids(
+            kb_ids=kb_ids, document_ids=document_ids, document_kinds=kinds,
+            node_kinds=node_kinds, node_ids=node_ids, section_ids=section_ids)
+        if allowed:
+            extra = _filter_by_graph_scope(
+                bm25_searcher.search(question, retrieval_k, allowed_chunk_ids=allowed),
+                kb_ids=kb_ids, document_ids=document_ids, document_kinds=kinds,
+                node_kinds=node_kinds, node_ids=node_ids, section_ids=section_ids)
+            seen = {str(c.get("chunk_id")) for c in bm25_results}
+            for candidate in extra:
+                if str(candidate.get("chunk_id")) not in seen:
+                    bm25_results.append(candidate)
+                    seen.add(str(candidate.get("chunk_id")))
     merged = fusion.rrf_fusion(faiss_results, None, [], bm25_results)
     merged = _filter_by_kb(merged, kb_ids)
     merged = _expand_siblings(merged)
     merged = _attach_doc_meta(merged)
+    merged = _filter_by_graph_scope(
+        merged, kb_ids=kb_ids, document_ids=document_ids, document_kinds=kinds,
+        node_kinds=node_kinds, node_ids=node_ids, section_ids=section_ids)
     merged = _filter_by_documents(merged, document_ids)
     reranked = fusion.rerank(
         question, merged, top_k=(top_k or FINAL_TOP_K) + 4, query_type=query_type,
@@ -1382,6 +1505,68 @@ def _run_retrieval(question: str, top_k: int = None,
     if not include_expired:
         reranked = _drop_expired(reranked)
     return reranked
+
+
+def _scoped_bm25_fallback(question, candidates, top_k, kb_ids, document_ids,
+                           document_kinds, node_kinds, node_ids, section_ids=None):
+    """Fill a starved graph-scoped candidate set with a lexical scan."""
+    if len(candidates) >= (top_k or FINAL_TOP_K):
+        return candidates
+    if not (bm25_searcher and bm25_searcher.ready and chunk_store):
+        return candidates
+    allowed = chunk_store.scoped_chunk_ids(
+        kb_ids=kb_ids, document_ids=document_ids, document_kinds=document_kinds,
+        node_kinds=node_kinds, node_ids=node_ids, section_ids=section_ids)
+    if not allowed:
+        return candidates
+    extra = _filter_by_graph_scope(
+        bm25_searcher.search(question, max((top_k or FINAL_TOP_K) * 10, 200),
+                             allowed_chunk_ids=allowed),
+        kb_ids=kb_ids, document_ids=document_ids, document_kinds=document_kinds,
+        node_kinds=node_kinds, node_ids=node_ids, section_ids=section_ids)
+    seen = {str(c.get("chunk_id")) for c in candidates}
+    for candidate in extra:
+        if str(candidate.get("chunk_id")) not in seen:
+            candidates.append(candidate)
+            seen.add(str(candidate.get("chunk_id")))
+    return candidates
+
+
+def _filter_by_graph_scope(candidates: list[dict], kb_ids=None, document_ids=None,
+                           document_kinds=None, node_kinds=None, node_ids=None,
+                           section_ids=None) -> list[dict]:
+    """Apply KB, document, kind, node and knowledge-status filters before ranking."""
+    wanted_kb = {str(v) for v in (kb_ids or []) if str(v).strip()}
+    wanted_docs = {str(v) for v in (document_ids or []) if str(v).strip()}
+    wanted_doc_kind = {str(v) for v in (document_kinds or ["content"]) if str(v).strip()}
+    wanted_node_kind = {str(v) for v in (node_kinds or []) if str(v).strip()}
+    wanted_nodes = {str(v) for v in (node_ids or []) if str(v).strip()}
+    wanted_sections = {str(v) for v in (section_ids or []) if str(v).strip()}
+    kept = []
+    for c in candidates:
+        if wanted_kb and str(c.get("knowledge_base_id") or "") not in wanted_kb:
+            continue
+        if wanted_doc_kind and str(c.get("document_kind") or "content") not in wanted_doc_kind:
+            continue
+        if wanted_node_kind and str(c.get("node_kind") or "") not in wanted_node_kind:
+            continue
+        if wanted_nodes and str(c.get("node_id") or "") not in wanted_nodes:
+            continue
+        if wanted_sections and str(c.get("section_id") or "") not in wanted_sections:
+            continue
+        meta = chunk_store.doc_meta(c.get("document_id")) if chunk_store else {}
+        if wanted_docs:
+            doc_source = str(c.get("source_doc_id") or meta.get("source_doc_id") or "")
+            if doc_source not in wanted_docs:
+                continue
+        status = str(meta.get("knowledge_status") or "normal")
+        if status in ("archived", "recycled"):
+            continue
+        kept.append(c)
+    dropped = len(candidates) - len(kept)
+    if dropped:
+        logger.info(f"[图谱过滤] 剔除 {dropped} 条候选，保留 {len(kept)} 条")
+    return kept
 
 
 @app.route("/search", methods=["POST"])
@@ -1411,6 +1596,21 @@ def handle_search():
     if not isinstance(document_ids, list):
         document_ids = []
     document_ids = [str(item).strip() for item in document_ids if str(item).strip()]
+
+    def _string_list(name, default=None):
+        value = body.get(name)
+        if value is None:
+            return default
+        if isinstance(value, str):
+            value = [value]
+        if not isinstance(value, list):
+            return default
+        return [str(item).strip() for item in value if str(item).strip()]
+
+    document_kinds = _string_list("document_kinds", ["content"])
+    node_kinds = _string_list("node_kinds")
+    node_ids = _string_list("node_ids")
+    section_ids = _string_list("section_ids")
     include_expired = bool(body.get("include_expired"))
     try:
         top_k = int(body.get("top_k") or 0)
@@ -1431,6 +1631,10 @@ def handle_search():
         try:
             reranked = _run_retrieval(q, top_k=top_k, kb_ids=kb_ids,
                                       document_ids=document_ids,
+                                      document_kinds=document_kinds,
+                                      node_kinds=node_kinds,
+                                      node_ids=node_ids,
+                                      section_ids=section_ids,
                                       include_expired=include_expired)
         except Exception as e:
             logger.error(f"[search] 查询 {q[:60]} 检索异常: {e}", exc_info=True)
@@ -1467,6 +1671,10 @@ def handle_search():
             "doc_number": c.get("doc_number", ""),
             "doc_date": str(c.get("doc_date", "") or ""),
             "source": c.get("source", ""),
+            "document_kind": c.get("document_kind") or "content",
+            "node_id": c.get("node_id") or "",
+            "node_kind": c.get("node_kind") or "",
+            "section_id": c.get("section_id") or "",
         })
     logger.info(f"[search] {len(queries)} 查询 → {len(out)} 条结果 (top_k={top_k})")
     return jsonify({"results": out})
@@ -1488,6 +1696,49 @@ def _filter_by_kb(candidates: list[dict], kb_ids) -> list[dict]:
     if dropped:
         logger.info(f"[KB过滤] kb={sorted(kbs)} 剔除 {dropped} 条候选，保留 {len(kept)} 条")
     return kept
+
+
+def _context_blocks_text(blocks) -> str:
+    """Render App-supplied node cards / relations as bounded, non-citable data."""
+    if not isinstance(blocks, list) or not blocks:
+        return ""
+    parts = []
+    total = 0
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        text = str(block.get("text") or "").strip()
+        if not text:
+            continue
+        text = text.replace("<graph_context>", "").replace("</graph_context>", "")
+        text = re.sub(r"(?i)</?(?:graph_context|block)(?:\s[^>]*)?>", "", text)
+        text = text[:1200]
+        if total + len(text) > 6000:
+            text = text[: max(0, 6000 - total)]
+        if not text:
+            break
+        kind = html.escape(str(block.get("kind") or "node_card"), quote=True)
+        node_id = html.escape(str(block.get("node_id") or ""), quote=True)
+        parts.append(f'<block kind="{kind}" node_id="{node_id}">\n{text}\n</block>')
+        total += len(text)
+        if total >= 6000:
+            break
+    if not parts:
+        return ""
+    return (
+        "<graph_context>\n"
+        "以下是知识库节点卡与关系说明，只用于判断范围，不是证据；"
+        "引用只能来自正文内容块，不得引用本区块。\n"
+        + "\n".join(parts)
+        + "\n</graph_context>"
+    )
+
+
+def _parse_context_blocks(body):
+    raw = body.get("context_blocks")
+    if not isinstance(raw, list):
+        return None
+    return [item for item in raw if isinstance(item, dict)]
 
 
 def _filter_by_documents(candidates: list[dict], document_ids) -> list[dict]:
@@ -1522,6 +1773,12 @@ def _attach_doc_meta(candidates: list[dict]) -> list[dict]:
             c["source_doc_id"] = meta.get("source_doc_id") or ""
         if not c.get("knowledge_base_id"):
             c["knowledge_base_id"] = meta.get("knowledge_base_id") or ""
+        c["document_kind"] = meta.get("document_kind") or c.get("document_kind") or "content"
+        c["node_id"] = meta.get("node_id") or c.get("node_id") or ""
+        c["node_kind"] = meta.get("node_kind") or c.get("node_kind") or ""
+        c["parent_node_id"] = meta.get("parent_node_id") or ""
+        c["knowledge_id"] = meta.get("knowledge_id") or ""
+        c["knowledge_status"] = meta.get("knowledge_status") or "normal"
     return candidates
 
 
@@ -1686,6 +1943,11 @@ def _ingest_markdown(kb_id: str, doc_uid: str, file_name: str,
                     cur.execute("DELETE FROM documents WHERE id=%s", (old[0],))
                 logger.info(f"[ingest] 文档 {doc_uid} 已存在(doc_id={old[0]})，事务内替换")
 
+            document_kind = str(meta.get("document_kind") or "content").strip().lower()
+            node_id = str(meta.get("node_id") or "")
+            node_kind = str(meta.get("node_kind") or "")
+            knowledge_id = str(meta.get("knowledge_id") or "")
+            knowledge_status = str(meta.get("knowledge_status") or "normal")
             doc_id = db.insert_document(
                 file_name=file_name, file_type=file_type,
                 file_size=len(markdown.encode("utf-8")), file_path="",
@@ -1694,6 +1956,9 @@ def _ingest_markdown(kb_id: str, doc_uid: str, file_name: str,
                 doc_title=meta.get("doc_title") or file_name,
                 doc_type=meta.get("doc_type", ""), product_name=meta.get("product_name", ""),
                 source_doc_id=doc_uid, knowledge_base_id=kb_id,
+                document_kind=document_kind, node_id=node_id, node_kind=node_kind,
+                parent_node_id=str(meta.get("parent_node_id") or ""),
+                knowledge_id=knowledge_id, knowledge_status=knowledge_status,
                 lifecycle_status=life["lifecycle_status"],
                 effective_date=life["effective_date"], expiry_date=life["expiry_date"],
                 superseded_by=life["superseded_by"],
@@ -1716,6 +1981,10 @@ def _ingest_markdown(kb_id: str, doc_uid: str, file_name: str,
                     doc_type=meta.get("doc_type", ""),
                     product_name=meta.get("product_name", ""),
                     knowledge_base_id=kb_id,
+                    document_kind=document_kind,
+                    node_id=str(chunk.get("node_id") or node_id),
+                    node_kind=str(chunk.get("node_kind") or node_kind),
+                    section_id=str(chunk.get("section_id") or ""),
                     lifecycle_status=life["lifecycle_status"],
                     effective_date=life["effective_date"],
                     expiry_date=life["expiry_date"],
@@ -1800,7 +2069,8 @@ def handle_ingest():
     meta = {k: (body.get(k) or "").strip() for k in (
         "doc_number", "org_name", "doc_date", "doc_title", "doc_type", "product_name",
         "lifecycle_status", "effective_date", "expiry_date",
-        "superseded_by",
+        "superseded_by", "document_kind", "node_id", "node_kind",
+        "parent_node_id", "knowledge_id", "knowledge_status",
     )}
     app_chunks = body.get("chunks") or []
     if not isinstance(app_chunks, list) or not app_chunks:
@@ -1864,6 +2134,7 @@ def handle_update_metadata():
     if not doc_uid:
         return jsonify({"error": "document_id 必填"}), 400
     life = _lifecycle_fields(body)
+    knowledge_status = str(body.get("knowledge_status") or "").strip()
 
     from ingest.pipeline import DB as IngestDB
     db = IngestDB()
@@ -1875,15 +2146,27 @@ def handle_update_metadata():
             if not row:
                 return jsonify({"updated": 0, "document_id": doc_uid})
             doc_id = row[0]
-            cur.execute(
-                "UPDATE documents SET lifecycle_status=%s, effective_date=%s, "
-                "expiry_date=%s, superseded_by=%s "
-                "WHERE id=%s",
-                (
-                    life["lifecycle_status"], life["effective_date"] or None,
-                    life["expiry_date"] or None, life["superseded_by"] or None, doc_id,
-                ),
-            )
+            if knowledge_status:
+                cur.execute(
+                    "UPDATE documents SET lifecycle_status=%s, effective_date=%s, "
+                    "expiry_date=%s, superseded_by=%s, knowledge_status=%s "
+                    "WHERE id=%s",
+                    (
+                        life["lifecycle_status"], life["effective_date"] or None,
+                        life["expiry_date"] or None, life["superseded_by"] or None,
+                        knowledge_status, doc_id,
+                    ),
+                )
+            else:
+                cur.execute(
+                    "UPDATE documents SET lifecycle_status=%s, effective_date=%s, "
+                    "expiry_date=%s, superseded_by=%s "
+                    "WHERE id=%s",
+                    (
+                        life["lifecycle_status"], life["effective_date"] or None,
+                        life["expiry_date"] or None, life["superseded_by"] or None, doc_id,
+                    ),
+                )
         db.commit()
         logger.info(
             f"[update_metadata] doc={doc_uid} (doc_id={doc_id}) "
@@ -1899,6 +2182,7 @@ def handle_update_metadata():
                 lifecycle_status=life["lifecycle_status"],
                 effective_date=life["effective_date"],
                 expiry_date=life["expiry_date"],
+                knowledge_status=knowledge_status or None,
             )
         else:
             _reload_memory_state()

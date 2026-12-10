@@ -67,6 +67,7 @@ type knowledgeService struct {
 	task            interfaces.TaskEnqueuer
 	taskInspector   interfaces.TaskInspector
 	graphEngine     interfaces.RetrieveGraphRepository
+	graphRepo       interfaces.KnowledgeGraphRepository
 	redisClient     *redis.Client
 	imageResolver   *docparser.ImageResolver
 	taskPendingRepo interfaces.TaskPendingOpsRepository
@@ -81,10 +82,11 @@ type knowledgeService struct {
 	// pipeline. Best-effort: a nil tracker (test harness) is safely
 	// handled because the public surface is the SpanTracker interface,
 	// which has a no-op fallback. See knowledge_span_tracker.go.
-	spanTracker SpanTracker
-	ragEngine   engine.RAGEngine
-	engineSync  *EngineSyncService
-	docVersions interfaces.DocumentVersionService
+	spanTracker  SpanTracker
+	ragEngine    engine.RAGEngine
+	engineSync   *EngineSyncService
+	docVersions  interfaces.DocumentVersionService
+	assetService interfaces.KnowledgeAssetService
 }
 
 const (
@@ -113,6 +115,7 @@ func NewKnowledgeService(
 	task interfaces.TaskEnqueuer,
 	taskInspector interfaces.TaskInspector,
 	graphEngine interfaces.RetrieveGraphRepository,
+	graphRepo interfaces.KnowledgeGraphRepository,
 	retrieveEngine interfaces.RetrieveEngineRegistry,
 	ownership retriever.TenantStoreOwnership,
 	redisClient *redis.Client,
@@ -124,6 +127,7 @@ func NewKnowledgeService(
 	ragEngine engine.RAGEngine,
 	engineSync *EngineSyncService,
 	docVersions interfaces.DocumentVersionService,
+	assetService interfaces.KnowledgeAssetService,
 ) (interfaces.KnowledgeService, error) {
 	return &knowledgeService{
 		config:          config,
@@ -144,6 +148,7 @@ func NewKnowledgeService(
 		task:            task,
 		taskInspector:   taskInspector,
 		graphEngine:     graphEngine,
+		graphRepo:       graphRepo,
 		retrieveEngine:  retrieveEngine,
 		ownership:       ownership,
 		redisClient:     redisClient,
@@ -155,6 +160,7 @@ func NewKnowledgeService(
 		ragEngine:       ragEngine,
 		engineSync:      engineSync,
 		docVersions:     docVersions,
+		assetService:    assetService,
 	}, nil
 }
 

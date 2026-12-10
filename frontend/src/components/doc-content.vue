@@ -2424,6 +2424,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                   <MarkdownEditor
                     class="doc-knowledge-editor"
                     :model-value="editorContent"
+                    :knowledge-base-id="kbId"
                     default-mode="split"
                     :save-state="editorSaveState"
                     @update:model-value="onDocEditorChange"
@@ -2436,6 +2437,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
               v-else
               class="doc-knowledge-editor"
               :model-value="editorContent"
+              :knowledge-base-id="kbId"
               default-mode="split"
               :save-state="editorSaveState"
               :readonly="editorLocked && !editorMergeMode"

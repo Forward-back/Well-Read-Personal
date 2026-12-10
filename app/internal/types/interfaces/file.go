@@ -29,3 +29,16 @@ type FileService interface {
 	// when srcPath belongs to a different storage provider than this service.
 	CopyFile(ctx context.Context, srcPath string, tenantID uint64, knowledgeID string) (string, error)
 }
+
+// DeterministicFileWriter is an optional storage capability used by KB image
+// assets. The base FileService stays unchanged; unsupported backends fall back
+// to SaveBytes and lose only deterministic-path dedupe.
+type DeterministicFileWriter interface {
+	SaveBytesAt(
+		ctx context.Context,
+		data []byte,
+		tenantID uint64,
+		relativePath string,
+		meta ResourceRegistration,
+	) (string, error)
+}

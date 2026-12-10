@@ -90,3 +90,13 @@ func (r *docDraftRepository) Delete(
 		Where("tenant_id = ? AND user_id = ? AND knowledge_id = ?", tenantID, userID, knowledgeID).
 		Delete(&types.DocDraft{}).Error
 }
+
+func (r *docDraftRepository) ListByTenant(
+	ctx context.Context, tenantID uint64,
+) ([]*types.DocDraft, error) {
+	var drafts []*types.DocDraft
+	err := r.db.WithContext(ctx).
+		Where("tenant_id = ?", tenantID).
+		Find(&drafts).Error
+	return drafts, err
+}

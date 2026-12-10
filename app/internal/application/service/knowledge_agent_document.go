@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
+	werrors "gaze/internal/errors"
 	"gaze/internal/infrastructure/chunker"
 	"gaze/internal/types"
 	secutils "gaze/internal/utils"
-	werrors "gaze/internal/errors"
 )
 
 // GetDocumentContent renders a document as markdown, live or at one version.
@@ -70,7 +70,7 @@ func (s *knowledgeService) GetDocumentContent(
 // Commit and dry-run use the same computation so the pending preview matches
 // what confirmation will write.
 type preparedAgentEdit struct {
-	tenantID uint64
+	tenantID  uint64
 	knowledge *types.Knowledge
 	kb        *types.KnowledgeBase
 	markdown  string
@@ -145,6 +145,9 @@ func (s *knowledgeService) prepareAgentEdit(
 	}
 	if strings.TrimSpace(updated) == "" {
 		return nil, werrors.NewValidationError("编辑后文档不能为空")
+	}
+	if err := validateContentImageCount(updated); err != nil {
+		return nil, err
 	}
 	added, removed := estimateChangedLines(markdown, updated)
 	return &preparedAgentEdit{
@@ -263,6 +266,9 @@ func (s *knowledgeService) CreateAgentDocument(
 	}
 	if len([]rune(cleanContent)) > manualContentMaxLength {
 		return nil, werrors.NewValidationError(fmt.Sprintf("内容长度超出限制（最多%d个字符）", manualContentMaxLength))
+	}
+	if err := validateContentImageCount(cleanContent); err != nil {
+		return nil, err
 	}
 	safeTitle, ok := secutils.ValidateInput(req.Title)
 	if !ok {

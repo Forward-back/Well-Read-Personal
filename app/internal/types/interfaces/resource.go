@@ -25,6 +25,11 @@ type ResourceRepository interface {
 	MarkDeleted(ctx context.Context, id string) error
 	CreateBinding(ctx context.Context, binding *types.ResourceBinding) error
 	DeleteBinding(ctx context.Context, resourceID, ownerType, ownerID string) error
+	ReleaseBinding(ctx context.Context, resourceID, ownerType, ownerID, relation string) error
+	ListBindingsByOwner(ctx context.Context, tenantID uint64, ownerType, ownerID, relation string) ([]*types.ResourceBinding, error)
+	FindActiveImage(ctx context.Context, tenantID uint64, kbID, contentHash string) (*types.StoredResource, error)
+	ListOrphanImages(ctx context.Context, tenantID uint64, olderThan time.Time) ([]*types.StoredResource, error)
+	ReleaseMissingKnowledgeBindings(ctx context.Context, tenantID uint64) (int64, error)
 	CountBindings(ctx context.Context, resourceID string) (int64, error)
 	IsReferencedByKnowledgeBase(
 		ctx context.Context,
@@ -46,6 +51,9 @@ type ResourceRegistration struct {
 	Size         int64
 	ContentHash  string
 	Temporary    bool
+	KBID         string
+	AssetGroup   string
+	Metadata     types.JSON
 }
 
 // ResourceCatalog maps public resource references to internal storage

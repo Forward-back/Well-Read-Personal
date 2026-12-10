@@ -35,6 +35,50 @@ func (e *auditedEngine) StreamChat(
 	return answer, refs, err
 }
 
+func (e *auditedEngine) StreamChatOptions(
+	ctx context.Context,
+	question string,
+	knowledgeBaseIDs []string,
+	opts ChatOptions,
+	skill *types.SkillInjection,
+	answerMode string,
+	onDelta func(string),
+	onReferences func([]*types.SearchResult),
+	onStage func(stage string, counts map[string]int, tMs int64, detail map[string]interface{}),
+) (string, []*types.SearchResult, error) {
+	graph, ok := e.inner.(GraphRAGEngine)
+	if !ok {
+		answer, refs, err := e.inner.StreamChat(ctx, question, knowledgeBaseIDs, skill, answerMode,
+			onDelta, onReferences, onStage)
+		e.emit(ctx, question, knowledgeBaseIDs, refs, err)
+		return answer, refs, err
+	}
+	answer, refs, err := graph.StreamChatOptions(
+		ctx, question, knowledgeBaseIDs, opts, skill, answerMode,
+		onDelta, onReferences, onStage,
+	)
+	e.emit(ctx, question, knowledgeBaseIDs, refs, err)
+	return answer, refs, err
+}
+
+func (e *auditedEngine) SearchNodes(
+	ctx context.Context,
+	queries []string,
+	knowledgeBaseIDs []string,
+	opts SearchOptions,
+	topK int,
+) ([]*types.SearchResult, error) {
+	graph, ok := e.inner.(GraphRAGEngine)
+	if !ok {
+		results, err := e.inner.Search(ctx, queries, knowledgeBaseIDs, topK)
+		e.emit(ctx, strings.Join(queries, " | "), knowledgeBaseIDs, results, err)
+		return results, err
+	}
+	results, err := graph.SearchNodes(ctx, queries, knowledgeBaseIDs, opts, topK)
+	e.emit(ctx, strings.Join(queries, " | "), knowledgeBaseIDs, results, err)
+	return results, err
+}
+
 func (e *auditedEngine) Search(
 	ctx context.Context,
 	queries []string,

@@ -13,6 +13,7 @@ type DocumentVersionRepository interface {
 	GetLatestDocVersion(ctx context.Context, tenantID uint64, knowledgeID string) (*types.DocVersion, error)
 	ListDocVersions(ctx context.Context, tenantID uint64, knowledgeID string) ([]*types.DocVersion, error)
 	GetDocVersion(ctx context.Context, tenantID uint64, knowledgeID string, versionID string) (*types.DocVersion, []*types.DocVersionChunk, error)
+	ListVersionChunkContents(ctx context.Context, tenantID uint64, knowledgeID string) ([]string, error)
 	ApplyDocVersionRollback(ctx context.Context, payload *types.DocVersionRollbackTx) error
 	ApplyDocContentReplace(ctx context.Context, payload *types.DocContentReplaceTx) error
 }
@@ -37,4 +38,11 @@ type DocumentVersionService interface {
 	// CommitAgentContent replaces a document's chunk set and snapshots it in one
 	// transaction, marking engine sync pending.
 	CommitAgentContent(ctx context.Context, req *types.AgentContentCommit) (*types.DocVersion, error)
+	// RebuildDocumentGraph refreshes doc/section nodes and cards after a
+	// document copy or non-versioned content change.
+	RebuildDocumentGraph(ctx context.Context, tenantID uint64, kbID, knowledgeID string) error
+	// CloneVersions copies retained snapshots into a newly cloned document and
+	// rewrites image references to the destination KB.
+	CloneVersions(ctx context.Context, srcTenantID uint64, srcKB, srcKnowledge string,
+		dstTenantID uint64, dstKB, dstKnowledge string) error
 }

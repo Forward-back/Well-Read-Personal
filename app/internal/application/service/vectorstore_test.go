@@ -777,6 +777,8 @@ CREATE TABLE IF NOT EXISTS knowledge_bases (
 		storage_backend_id VARCHAR(36),
     gaze_config TEXT,
     indexing_strategy TEXT,
+    graph_enabled BOOLEAN NOT NULL DEFAULT 0,
+    card_coarse_enabled BOOLEAN NOT NULL DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     deleted_at DATETIME

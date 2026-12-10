@@ -423,6 +423,30 @@ func buildEngineMarkdown(chunks []*types.Chunk) string {
 	return strings.Join(parts, "\n\n")
 }
 
+// chunkGraphField reads a graph binding from the chunk metadata, checking the
+// code-specific nested object first and the top-level document fields second.
+func chunkGraphFields(chunk *types.Chunk) (nodeID, nodeKind, sectionID string) {
+	if chunk == nil || len(chunk.Metadata) == 0 {
+		return "", "", ""
+	}
+	var meta map[string]any
+	if json.Unmarshal(chunk.Metadata, &meta) != nil {
+		return "", "", ""
+	}
+	read := func(key string) string {
+		if code, ok := meta["code"].(map[string]any); ok {
+			if value, ok := code[key].(string); ok && value != "" {
+				return value
+			}
+		}
+		if value, ok := meta[key].(string); ok {
+			return value
+		}
+		return ""
+	}
+	return read("node_id"), read("node_kind"), read("section_id")
+}
+
 // toEngineIngestChunks mirrors enabled app chunks for YLSW's app-owner map.
 // Image OCR/caption children are merged per (URL, parent text chunk) into one
 // image record carrying caption/OCR only; the image bytes stay in app storage.
@@ -480,6 +504,7 @@ func toEngineIngestChunks(chunks []*types.Chunk) []engine.IngestChunk {
 		if strings.TrimSpace(chunk.Content) == "" {
 			continue
 		}
+		nodeID, nodeKind, sectionID := chunkGraphFields(chunk)
 		out = append(out, engine.IngestChunk{
 			ID:         chunk.ID,
 			ChunkIndex: chunk.ChunkIndex,
@@ -487,6 +512,9 @@ func toEngineIngestChunks(chunks []*types.Chunk) []engine.IngestChunk {
 			EndAt:      chunk.EndAt,
 			Content:    engineChunkContent(chunk),
 			ChunkType:  "text",
+			NodeID:     nodeID,
+			NodeKind:   nodeKind,
+			SectionID:  sectionID,
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].ChunkIndex < out[j].ChunkIndex })

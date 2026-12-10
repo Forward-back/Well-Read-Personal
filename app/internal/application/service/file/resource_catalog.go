@@ -122,6 +122,37 @@ func (s *resourceCatalogFileService) SaveBytes(
 	return s.register(ctx, physical, tenantID, fileName, int64(len(data)), temp, hex.EncodeToString(sum[:]))
 }
 
+// SaveBytesAt is the deterministic-path counterpart used by KB image assets.
+// It registers the object with the caller's KB metadata so per-KB dedupe and
+// cleanup can rely on the resource row.
+func (s *resourceCatalogFileService) SaveBytesAt(
+	ctx context.Context, data []byte, tenantID uint64, relativePath string,
+	meta interfaces.ResourceRegistration,
+) (string, error) {
+	if writer, ok := s.inner.(interfaces.DeterministicFileWriter); ok {
+		physical, err := writer.SaveBytesAt(ctx, data, tenantID, relativePath, meta)
+		if err != nil {
+			return "", err
+		}
+		ref, err := s.catalog.Register(ctx, tenantID, physical, meta)
+		if err != nil {
+			_ = s.inner.DeleteFile(ctx, physical)
+			return "", fmt.Errorf("register stored resource: %w", err)
+		}
+		return ref, nil
+	}
+	physical, err := s.inner.SaveBytes(ctx, data, tenantID, meta.OriginalName, false)
+	if err != nil {
+		return "", err
+	}
+	ref, err := s.catalog.Register(ctx, tenantID, physical, meta)
+	if err != nil {
+		_ = s.inner.DeleteFile(ctx, physical)
+		return "", fmt.Errorf("register stored resource: %w", err)
+	}
+	return ref, nil
+}
+
 func (s *resourceCatalogFileService) resolve(ctx context.Context, value string) (string, bool, error) {
 	physical, resource, err := s.catalog.ResolvePath(ctx, value)
 	return physical, resource != nil, err

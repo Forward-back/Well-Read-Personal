@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"gaze/internal/application/service/retriever"
+	werrors "gaze/internal/errors"
 	"gaze/internal/logger"
 	"gaze/internal/types"
-	werrors "gaze/internal/errors"
 )
 
 // CommitAgentMarkdown replaces a document's full markdown, re-chunks it and
@@ -49,6 +49,9 @@ func (s *knowledgeService) CommitAgentMarkdown(
 		}
 	}
 	parsed, parents := splitAgentMarkdown(kb, knowledge, markdown)
+	if err := validateContentImageCount(markdown); err != nil {
+		return nil, err
+	}
 	now := time.Now()
 	rows, _ := buildChunkRowsFromParsed(knowledge, parsed, parents, nil, now)
 	sourceType := req.SourceType
@@ -81,6 +84,23 @@ func (s *knowledgeService) CommitAgentMarkdown(
 	return version, nil
 }
 
+// deleteKnowledgeGraph removes graph nodes, edges and their card documents.
+func (s *knowledgeService) deleteKnowledgeGraph(ctx context.Context, tenantID uint64, knowledgeID string) {
+	if s.graphRepo == nil {
+		return
+	}
+	nodeIDs, err := s.graphRepo.DeleteByKnowledge(ctx, tenantID, knowledgeID)
+	if err != nil {
+		logger.Warnf(ctx, "delete graph %s failed: %v", knowledgeID, err)
+		return
+	}
+	if s.ragEngine != nil {
+		for _, nodeID := range nodeIDs {
+			s.deleteFromEngine(ctx, types.CardDocumentID(nodeID))
+		}
+	}
+}
+
 // TrashDocuments moves documents to the recycle bin: soft-delete the row and
 // drop engine/vector entries, but keep chunks, files and tags so restore can
 // rebuild without the original upload.
@@ -99,6 +119,7 @@ func (s *knowledgeService) TrashDocuments(ctx context.Context, knowledgeIDs []st
 	}
 	for _, knowledge := range knowledgeList {
 		s.deleteFromEngine(ctx, knowledge.ID)
+		s.deleteKnowledgeGraph(ctx, tenantID, knowledge.ID)
 	}
 	s.removeKnowledgeFromVectorIndex(ctx, knowledgeList)
 	if err := s.repo.DeleteKnowledgeList(ctx, tenantID, ids); err != nil {
@@ -120,6 +141,7 @@ func (s *knowledgeService) RestoreDocuments(ctx context.Context, knowledgeIDs []
 		return nil, err
 	}
 	restored := make([]string, 0, len(ids))
+	kbsToRebuild := make(map[string]struct{})
 	for _, id := range ids {
 		row, err := s.repo.GetKnowledgeUnscoped(ctx, tenantID, id)
 		if err != nil || row == nil {
@@ -134,7 +156,23 @@ func (s *knowledgeService) RestoreDocuments(ctx context.Context, knowledgeIDs []
 		if _, err := s.ReparseKnowledge(ctx, id, nil); err != nil {
 			logger.Warnf(ctx, "restore knowledge %s reparse enqueue failed: %v", id, err)
 		}
+		kbsToRebuild[row.KnowledgeBaseID] = struct{}{}
 		restored = append(restored, id)
+	}
+	if s.docVersions != nil {
+		for kbID := range kbsToRebuild {
+			docs, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, tenantID, kbID)
+			if err != nil {
+				continue
+			}
+			for _, doc := range docs {
+				if doc != nil {
+					if err := s.docVersions.RebuildDocumentGraph(ctx, tenantID, kbID, doc.ID); err != nil {
+						logger.Warnf(ctx, "restore graph %s failed: %v", doc.ID, err)
+					}
+				}
+			}
+		}
 	}
 	return restored, nil
 }
@@ -170,6 +208,7 @@ func (s *knowledgeService) PurgeDocuments(ctx context.Context, knowledgeIDs []st
 		if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, tenantID, id); err != nil {
 			logger.Warnf(ctx, "purge knowledge %s chunk delete failed: %v", id, err)
 		}
+		s.deleteKnowledgeGraph(ctx, tenantID, id)
 		if err := s.repo.DeleteKnowledgeTagRelations(ctx, id); err != nil {
 			logger.Warnf(ctx, "purge knowledge %s tag delete failed: %v", id, err)
 		}
@@ -268,4 +307,3 @@ func (s *knowledgeService) removeKnowledgeFromVectorIndex(ctx context.Context, k
 		}
 	}
 }
-

@@ -727,6 +727,9 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 	if len([]rune(cleanContent)) > manualContentMaxLength {
 		return nil, werrors.NewValidationError(fmt.Sprintf("内容长度超出限制（最多%d个字符）", manualContentMaxLength))
 	}
+	if err := validateContentImageCount(cleanContent); err != nil {
+		return nil, err
+	}
 
 	safeTitle, ok := secutils.ValidateInput(payload.Title)
 	if !ok {
@@ -958,6 +961,9 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 	}
 	if len([]rune(cleanContent)) > manualContentMaxLength {
 		return nil, werrors.NewValidationError(fmt.Sprintf("内容长度超出限制（最多%d个字符）", manualContentMaxLength))
+	}
+	if err := validateContentImageCount(cleanContent); err != nil {
+		return nil, err
 	}
 
 	safeTitle, ok := secutils.ValidateInput(payload.Title)

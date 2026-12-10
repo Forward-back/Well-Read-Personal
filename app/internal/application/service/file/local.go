@@ -248,6 +248,27 @@ func (s *localFileService) SaveBytes(ctx context.Context, data []byte, tenantID 
 	return localScheme + filepath.ToSlash(relPath), nil
 }
 
+// SaveBytesAt writes bytes to a caller-selected path beneath the storage root.
+// The path is server-generated; SafePathUnderBase still rejects traversal.
+func (s *localFileService) SaveBytesAt(
+	ctx context.Context, data []byte, tenantID uint64, relativePath string,
+	_ interfaces.ResourceRegistration,
+) (string, error) {
+	rel := strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(relativePath)), "/")
+	target, err := secutils.SafePathUnderBase(s.baseDir, filepath.FromSlash(rel))
+	if err != nil {
+		return "", fmt.Errorf("invalid asset path: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return "", fmt.Errorf("failed to create asset directory: %w", err)
+	}
+	if err := os.WriteFile(target, data, 0o644); err != nil {
+		return "", fmt.Errorf("failed to write asset: %w", err)
+	}
+	relPath, _ := filepath.Rel(s.baseDir, target)
+	return localScheme + filepath.ToSlash(relPath), nil
+}
+
 // GetFileURL returns a download URL for the file.
 // When externalURL is configured, returns a presigned HTTP URL suitable for external access.
 // Otherwise returns the local://... path for backward compatibility.

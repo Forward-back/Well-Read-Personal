@@ -38,6 +38,7 @@ type KnowledgeHandler struct {
 	agentDocs     interfaces.AgentDocumentService
 	draftService  interfaces.DocumentDraftService
 	engineSync    interfaces.KnowledgeChangePublisher
+	assetService  interfaces.KnowledgeAssetService
 }
 
 // NewKnowledgeHandler creates a new knowledge handler instance
@@ -53,6 +54,7 @@ func NewKnowledgeHandler(
 	agentDocs interfaces.AgentDocumentService,
 	draftService interfaces.DocumentDraftService,
 	engineSync interfaces.KnowledgeChangePublisher,
+	assetService interfaces.KnowledgeAssetService,
 ) *KnowledgeHandler {
 	return &KnowledgeHandler{
 		kgService:     kgService,
@@ -66,6 +68,7 @@ func NewKnowledgeHandler(
 		agentDocs:     agentDocs,
 		draftService:  draftService,
 		engineSync:    engineSync,
+		assetService:  assetService,
 	}
 }
 

@@ -20,6 +20,8 @@ type AgentPendingRepository interface {
 	// uses it to aggregate L1 edits per document and to block new writes while
 	// a document already has an open confirmation card.
 	ListOpenBySession(ctx context.Context, tenantID uint64, sessionID string) ([]*types.AgentPendingTask, error)
+	// ListOpenByTenant returns pending, unexpired tasks for reconciliation.
+	ListOpenByTenant(ctx context.Context, tenantID uint64) ([]*types.AgentPendingTask, error)
 }
 
 // AgentPendingService plans and executes confirmed structural changes.

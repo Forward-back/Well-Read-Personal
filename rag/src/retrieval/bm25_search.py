@@ -57,6 +57,7 @@ class BM25Searcher:
                     "c.position_start, c.position_end, c.doc_type, c.product_name, "
                     "c.knowledge_base_id, c.source_chunk_id, c.chunk_type, "
                     "c.image_url, c.image_caption, c.image_ocr, c.parent_source_chunk_id, "
+                    "c.document_kind, c.node_id, c.node_kind, c.section_id, "
                     "d.file_name, d.org_name, d.doc_number, d.doc_date, d.doc_title "
                     "FROM chunks c "
                     "JOIN documents d ON c.document_id = d.id "
@@ -86,16 +87,20 @@ class BM25Searcher:
                     "image_caption": row[11] or "",
                     "image_ocr": row[12] or "",
                     "parent_source_chunk_id": row[13] or "",
-                    "file_name": row[14] or "",
-                    "org_name": row[15] or "",
-                    "doc_number": row[16] or "",
-                    "doc_date": str(row[17] or "") if row[17] is not None else "",
-                    "doc_title": row[18] or "",
+                    "document_kind": row[14] or "content",
+                    "node_id": row[15] or "",
+                    "node_kind": row[16] or "",
+                    "section_id": row[17] or "",
+                    "file_name": row[18] or "",
+                    "org_name": row[19] or "",
+                    "doc_number": row[20] or "",
+                    "doc_date": str(row[21] or "") if row[21] is not None else "",
+                    "doc_title": row[22] or "",
                 })
                 # 标题两次加权 + 文件名（含无括号文号/版本号）+ 正文，统一保护归一
                 index_text = _protect_tokens(
-                    (row[18] or "") + " " + (row[18] or "") + " "
-                    + (row[14] or "") + " " + (row[1] or "")
+                    (row[22] or "") + " " + (row[22] or "") + " "
+                    + (row[18] or "") + " " + (row[1] or "")
                 )
                 corpus.append(jieba.lcut(index_text))
 

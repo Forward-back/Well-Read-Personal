@@ -217,6 +217,18 @@ func (r *documentVersionRepository) ApplyDocContentReplace(
 	})
 }
 
+func (r *documentVersionRepository) ListVersionChunkContents(
+	ctx context.Context, tenantID uint64, knowledgeID string,
+) ([]string, error) {
+	var contents []string
+	err := r.db.WithContext(ctx).
+		Table("doc_version_chunks AS c").
+		Joins("JOIN doc_versions AS v ON v.id = c.version_id").
+		Where("v.tenant_id = ? AND v.knowledge_id = ?", tenantID, knowledgeID).
+		Pluck("c.content", &contents).Error
+	return contents, err
+}
+
 func createSnapshotTx(tx *gorm.DB, version *types.DocVersion) error {
 	var chunks []*types.Chunk
 	if err := tx.Where("tenant_id = ? AND knowledge_id = ? AND deleted_at IS NULL AND chunk_type = ?",

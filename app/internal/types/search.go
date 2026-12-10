@@ -208,6 +208,12 @@ type SearchResult struct {
 	// KnowledgeBaseID is the ID of the knowledge base this result belongs to
 	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
 
+	// Graph binding returned by graph-aware retrieval.
+	DocumentKind string `json:"document_kind,omitempty"`
+	NodeID       string `json:"node_id,omitempty"`
+	NodeKind     string `json:"node_kind,omitempty"`
+	SectionID    string `json:"section_id,omitempty"`
+
 	// VersionID/VersionLabel bind the citation to the document version that
 	// was current when the answer was produced, so history can show which
 	// revision an answer relied on. Empty when the document has no version.

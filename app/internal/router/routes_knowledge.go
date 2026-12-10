@@ -49,6 +49,9 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 		kb.With(apiKeyFullAccess()).DELETE("", handler.ClearKnowledgeBaseContents)
 	}
 
+	asset := g.apiKeyGroup(r.Group("/knowledge-bases/:id/assets"), apiKeyIngest(apiKeyFullAccess()))
+	asset.POST("", handler.UploadKnowledgeAsset)
+
 	kgrp := r.Group("/knowledge")
 	k := g.apiKeyGroup(kgrp, apiKeyIngest(apiKeyFullAccess()))
 	kRead := k.With(apiKeyRetrieve(apiKeyFullAccess()))

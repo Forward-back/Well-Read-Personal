@@ -3351,6 +3351,12 @@ export default {
         instructionsDescription: 'Specify audience, scenario, and wording while the system retains the stable output format',
         instructionsPlaceholder: 'For example: generate natural customer-support questions and avoid exam-style wording…'
       },
+      graphRecall: {
+        enableLabel: 'Enable graph recall',
+        enableDescription: 'Locate the scope with file/section cards first, then follow relations for context. Re-sync code projects once; documents are backfilled daily.',
+        cardLabel: 'Enable card coarse recall',
+        cardDescription: 'Keeps graph data but falls back to plain retrieval when off. Requires graph recall.'
+      },
       autoTag: {
         label: 'Automatic Tagging',
         description: 'After parsing, select suitable tags from the existing knowledge-base tags. Tags are never created or deleted, but one extra model call is required.',

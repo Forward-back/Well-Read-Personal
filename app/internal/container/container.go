@@ -229,8 +229,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewVectorStoreRepository))
 	must(container.Provide(repository.NewStorageBackendRepository))
 	must(container.Provide(repository.NewResourceRepository))
+	must(container.Provide(repository.NewKnowledgeGraphRepository))
+	must(container.Provide(service.NewKnowledgeGraphRecallService))
 	must(container.Provide(repository.NewTemporaryDocumentRepository))
 	must(container.Provide(service.NewResourceCatalog))
+	must(container.Provide(service.NewKnowledgeAssetService))
 	// TenantStoreOwnership adapter used by the retriever factory functions
 	// to verify that a resolved VectorStore belongs to the caller's tenant.
 	must(container.Provide(retriever.NewVectorStoreRepoOwnership))
@@ -355,6 +358,12 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewYLSWReconcileService))
 	must(container.Invoke(startYLSWReconcileService))
 	logger.Debugf(ctx, "[Container] YLSW reconcile runner registered")
+	must(container.Provide(service.NewKnowledgeAssetReconcileService))
+	must(container.Invoke(startKnowledgeAssetReconcile))
+	logger.Debugf(ctx, "[Container] Knowledge asset reconcile runner registered")
+	must(container.Provide(service.NewKnowledgeGraphBackfillService))
+	must(container.Invoke(startKnowledgeGraphBackfill))
+	logger.Debugf(ctx, "[Container] Knowledge graph backfill runner registered")
 	must(container.Invoke(startEngineSyncService))
 	must(container.Invoke(startRetentionService))
 	logger.Debugf(ctx, "[Container] Engine sync runner registered")
@@ -1243,6 +1252,34 @@ func startYLSWReconcileService(svc *service.YLSWReconcileService, cleaner interf
 		logger.Warnf(context.Background(), "[Container] YLSW reconcile start failed: %v", err)
 	}
 	cleaner.RegisterWithName("YLSWReconcile", func() error {
+		svc.Stop()
+		return nil
+	})
+}
+
+// startKnowledgeAssetReconcile starts the daily KB image orphan sweep.
+func startKnowledgeAssetReconcile(svc *service.KnowledgeAssetReconcileService, cleaner interfaces.ResourceCleaner) {
+	if svc == nil {
+		return
+	}
+	if err := svc.Start(context.Background()); err != nil {
+		logger.Warnf(context.Background(), "[Container] asset reconcile start failed: %v", err)
+	}
+	cleaner.RegisterWithName("KnowledgeAssetReconcile", func() error {
+		svc.Stop()
+		return nil
+	})
+}
+
+// startKnowledgeGraphBackfill starts the daily document graph backfill.
+func startKnowledgeGraphBackfill(svc *service.KnowledgeGraphBackfillService, cleaner interfaces.ResourceCleaner) {
+	if svc == nil {
+		return
+	}
+	if err := svc.Start(context.Background()); err != nil {
+		logger.Warnf(context.Background(), "[Container] graph backfill start failed: %v", err)
+	}
+	cleaner.RegisterWithName("KnowledgeGraphBackfill", func() error {
 		svc.Stop()
 		return nil
 	})

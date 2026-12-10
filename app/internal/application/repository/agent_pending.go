@@ -94,3 +94,15 @@ func (r *agentPendingRepository) ListOpenBySession(
 		Find(&rows).Error
 	return rows, err
 }
+
+func (r *agentPendingRepository) ListOpenByTenant(
+	ctx context.Context, tenantID uint64,
+) ([]*types.AgentPendingTask, error) {
+	var rows []*types.AgentPendingTask
+	err := r.db.WithContext(ctx).
+		Where("tenant_id = ? AND status = ? AND expires_at > ?",
+			tenantID, types.AgentPendingStatusPending, time.Now()).
+		Order("created_at ASC").
+		Find(&rows).Error
+	return rows, err
+}

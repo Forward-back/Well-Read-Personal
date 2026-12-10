@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"gaze/internal/engine"
 	werrors "gaze/internal/errors"
 	"gaze/internal/event"
 	"gaze/internal/logger"
@@ -96,32 +97,49 @@ func (s *sessionService) KnowledgeQAFusion(
 		return fmt.Errorf("fusion QA failed: resolve skill: %w", err)
 	}
 
-	answer, refs, err := s.ragEngine.StreamChat(ctx, question, qaReq.KnowledgeBaseIDs,
-		skillInjection, qaReq.AnswerMode, func(delta string) {
-			emit(event.EventAgentFinalAnswer, answerID, event.AgentFinalAnswerData{
-				Content: delta,
-				Done:    false,
-			})
-		}, func(r []*types.SearchResult) {
-			// 检索完成即发 references（对齐原版 pre-answer 事件顺序）
-			emit(event.EventAgentReferences, generateEventID("references"), event.AgentReferencesData{
-				References: r,
-				Iteration:  1,
-			})
-		}, func(stage string, counts map[string]int, tMs int64, detail map[string]interface{}) {
-			if stage == "skill_injected" && skillMeta != nil {
-				if status, _ := detail["status"].(string); status != "" {
-					skillMeta.InjectionStatus = status
-				}
+	graphOpts, graphEnabled := s.buildGraphChatOptions(ctx, qaReq.KnowledgeBaseIDs, question)
+	if graphEnabled {
+		logger.Infof(ctx, "[graph] two-stage recall nodes=%d blocks=%d", len(graphOpts.NodeIDs), len(graphOpts.ContextBlocks))
+	} else {
+		logger.Infof(ctx, "[graph] fallback to plain retrieval kb=%s", kbID)
+	}
+
+	streamChat := func(onDelta func(string), onRefs func([]*types.SearchResult), onStage func(string, map[string]int, int64, map[string]interface{})) (string, []*types.SearchResult, error) {
+		if graphEnabled {
+			if graphEngine, ok := s.ragEngine.(engine.GraphRAGEngine); ok {
+				return graphEngine.StreamChatOptions(ctx, question, qaReq.KnowledgeBaseIDs,
+					graphOpts, skillInjection, qaReq.AnswerMode, onDelta, onRefs, onStage)
 			}
-			// 检索阶段状态透传给前端状态栏 + 时间线（Complete 时随消息落库）
-			emit(event.EventAgentStage, generateEventID("stage"), event.AgentStageData{
-				Stage:  stage,
-				TMs:    tMs,
-				Counts: counts,
-				Detail: detail,
-			})
+		}
+		return s.ragEngine.StreamChat(ctx, question, qaReq.KnowledgeBaseIDs,
+			skillInjection, qaReq.AnswerMode, onDelta, onRefs, onStage)
+	}
+
+	answer, refs, err := streamChat(func(delta string) {
+		emit(event.EventAgentFinalAnswer, answerID, event.AgentFinalAnswerData{
+			Content: delta,
+			Done:    false,
 		})
+	}, func(r []*types.SearchResult) {
+		// 检索完成即发 references（对齐原版 pre-answer 事件顺序）
+		emit(event.EventAgentReferences, generateEventID("references"), event.AgentReferencesData{
+			References: r,
+			Iteration:  1,
+		})
+	}, func(stage string, counts map[string]int, tMs int64, detail map[string]interface{}) {
+		if stage == "skill_injected" && skillMeta != nil {
+			if status, _ := detail["status"].(string); status != "" {
+				skillMeta.InjectionStatus = status
+			}
+		}
+		// 检索阶段状态透传给前端状态栏 + 时间线（Complete 时随消息落库）
+		emit(event.EventAgentStage, generateEventID("stage"), event.AgentStageData{
+			Stage:  stage,
+			TMs:    tMs,
+			Counts: counts,
+			Detail: detail,
+		})
+	})
 	if err != nil {
 		logger.Errorf(ctx, "YLSW fusion QA failed: %v", err)
 		return fmt.Errorf("fusion QA failed: %w", err)

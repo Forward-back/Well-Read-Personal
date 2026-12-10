@@ -253,6 +253,7 @@
               <MarkdownEditor
                 class="agent-merge-pane__editor"
                 :model-value="editorContent"
+                :knowledge-base-id="currentDoc?.knowledge_id === currentDocId ? currentDoc?.knowledge_base_id : undefined"
                 default-mode="edit"
                 :show-outline="false"
                 :save-state="draftSaveState"
@@ -324,6 +325,7 @@
           :key="currentDocId"
           class="agent-editor__md"
           :model-value="editorContent"
+          :knowledge-base-id="currentDoc?.knowledge_id === currentDocId ? currentDoc?.knowledge_base_id : undefined"
           default-mode="edit"
           :show-outline="false"
           :save-state="draftSaveState"

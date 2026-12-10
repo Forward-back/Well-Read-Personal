@@ -8,6 +8,7 @@ import (
 
 	"gaze/internal/engine"
 	"gaze/internal/logger"
+	"gaze/internal/types"
 	"gaze/internal/types/interfaces"
 	"github.com/robfig/cron/v3"
 )
@@ -24,15 +25,18 @@ type YLSWReconcileService struct {
 	cron        *cron.Cron
 	svc         interfaces.KnowledgeService
 	engine      engine.RAGEngine
+	graph       interfaces.KnowledgeGraphRepository
 }
 
 // NewYLSWReconcileService creates the reconciliation service.
 func NewYLSWReconcileService(
 	svc interfaces.KnowledgeService, eng engine.RAGEngine,
+	graph interfaces.KnowledgeGraphRepository,
 ) *YLSWReconcileService {
 	return &YLSWReconcileService{
 		svc:    svc,
 		engine: eng,
+		graph:  graph,
 		cron: cron.New(cron.WithSeconds(), cron.WithChain(
 			cron.Recover(cron.DefaultLogger),
 		)),
@@ -151,10 +155,27 @@ func (r *YLSWReconcileService) reconcileOnce(ctx context.Context) {
 	}
 
 	// 差集二:引擎有、app 无 → 删(删除链路失败残留,no-op 语义已确认)。
+	// 卡片文档 ID 是派生 ID，不在 knowledges 表；只有对应节点消失才删除。
 	var deleted int
 	for _, id := range ylswIDs {
 		if _, ok := appSet[id]; ok {
 			continue
+		}
+		if nodeID, isCard := types.CardNodeID(id); isCard {
+			if r.graph != nil {
+				node, nodeErr := r.graph.GetNode(ctx, nodeID)
+				if nodeErr != nil {
+					logger.Warnf(ctx, "[YLSWReconcile] lookup card node %s failed: %v", nodeID, nodeErr)
+					continue
+				}
+				if node != nil {
+					// The node still owns this card; keep it even though the
+					// card document has no row in knowledges.
+					continue
+				}
+			} else {
+				continue
+			}
 		}
 		if err := r.engine.DeleteDocument(ctx, id); err != nil {
 			logger.Warnf(ctx, "[YLSWReconcile] delete stale engine document %s failed: %v", id, err)

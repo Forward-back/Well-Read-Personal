@@ -12,16 +12,6 @@ import (
 
 // DocumentMetadata carries the domain metadata extracted on the app side and
 // passed through to the engine at ingest time.
-type DocumentMetadata struct {
-	DocNumber      string         `json:"doc_number"`
-	OrgName        string         `json:"org_name"`
-	DocDate        string         `json:"doc_date"`
-	DocTitle       string         `json:"doc_title"`
-	DocType        string         `json:"doc_type"`
-	ProductName    string         `json:"product_name"`
-	CustomMetadata map[string]any `json:"custom_metadata"`
-}
-
 // IngestChunk mirrors one app-side chunk so the engine can map its own
 // internal chunks back to the app chunk that owns the content.
 type IngestChunk struct {
@@ -35,6 +25,78 @@ type IngestChunk struct {
 	ImageURL      string `json:"image_url,omitempty"`       // resource:// handle
 	ImageCaption  string `json:"image_caption,omitempty"`
 	ImageOCR      string `json:"image_ocr,omitempty"`
+	NodeID        string `json:"node_id,omitempty"`
+	NodeKind      string `json:"node_kind,omitempty"`
+	SectionID     string `json:"section_id,omitempty"`
+}
+
+// DocumentMetadata carries graph fields alongside the legacy domain metadata.
+type DocumentMetadata struct {
+	DocNumber       string         `json:"doc_number"`
+	OrgName         string         `json:"org_name"`
+	DocDate         string         `json:"doc_date"`
+	DocTitle        string         `json:"doc_title"`
+	DocType         string         `json:"doc_type"`
+	ProductName     string         `json:"product_name"`
+	CustomMetadata  map[string]any `json:"custom_metadata"`
+	DocumentKind    string         `json:"document_kind,omitempty"`
+	NodeID          string         `json:"node_id,omitempty"`
+	NodeKind        string         `json:"node_kind,omitempty"`
+	ParentNodeID    string         `json:"parent_node_id,omitempty"`
+	KnowledgeID     string         `json:"knowledge_id,omitempty"`
+	KnowledgeStatus string         `json:"knowledge_status,omitempty"`
+}
+
+// ContextBlock is an App-rendered node card or relation note injected into a
+// controlled prompt section. It is never citable.
+type ContextBlock struct {
+	Kind   string `json:"kind"`
+	NodeID string `json:"node_id,omitempty"`
+	Text   string `json:"text"`
+}
+
+// ChatOptions carries graph-scoped retrieval filters for one answer.
+type ChatOptions struct {
+	DocumentIDs   []string
+	DocumentKinds []string
+	NodeKinds     []string
+	NodeIDs       []string
+	ContextBlocks []ContextBlock
+}
+
+// SearchOptions carries the graph filters for one pure-retrieval call.
+type SearchOptions struct {
+	DocumentIDs    []string
+	DocumentKinds  []string
+	NodeKinds      []string
+	NodeIDs        []string
+	SectionIDs     []string
+	IncludeExpired bool
+}
+
+// GraphRAGEngine is the optional graph contract implemented by the YLSW
+// engine. Kept separate from RAGEngine so existing callers and mocks do not
+// break; graph-aware code type-asserts to this interface.
+type GraphRAGEngine interface {
+	RAGEngine
+	StreamChatOptions(
+		ctx context.Context,
+		question string,
+		knowledgeBaseIDs []string,
+		opts ChatOptions,
+		skill *types.SkillInjection,
+		answerMode string,
+		onDelta func(string),
+		onReferences func([]*types.SearchResult),
+		onStage func(stage string, counts map[string]int, tMs int64, detail map[string]interface{}),
+	) (string, []*types.SearchResult, error)
+	SearchNodes(
+		ctx context.Context,
+		queries []string,
+		knowledgeBaseIDs []string,
+		opts SearchOptions,
+		topK int,
+	) ([]*types.SearchResult, error)
 }
 
 // RetrievalAuditEvent is a best-effort record emitted after one engine call.

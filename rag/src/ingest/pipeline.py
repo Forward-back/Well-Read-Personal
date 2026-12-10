@@ -88,6 +88,9 @@ class DB:
                         doc_date_str: str, doc_title: str,
                         doc_type: str = "", product_name: str = "",
                         source_doc_id: str = "", knowledge_base_id: str = "",
+                        document_kind: str = "content", node_id: str = "",
+                        node_kind: str = "", parent_node_id: str = "",
+                        knowledge_id: str = "", knowledge_status: str = "normal",
                         lifecycle_status: str = "effective",
                         effective_date: str = "", expiry_date: str = "",
                         superseded_by: str = "", custom_metadata: dict | None = None,
@@ -96,10 +99,13 @@ class DB:
             INSERT INTO documents (file_name, file_type, file_size, file_path,
                                    file_hash, doc_number, org_name, doc_date, doc_title,
                                    doc_type, product_name, source_doc_id, knowledge_base_id,
+                                   document_kind, node_id, node_kind, parent_node_id,
+                                   knowledge_id, knowledge_status,
                                    lifecycle_status, effective_date, expiry_date,
                                    superseded_by, custom_metadata,
                                    parse_status)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s,
                     %s, %s, %s, %s, %s, 'parsing')
         """
         file_hash = _compute_file_hash(os.path.join(
@@ -123,6 +129,9 @@ class DB:
                 file_hash, doc_number, org_name, parsed_date, doc_title,
                 doc_type, product_name,
                 source_doc_id or None, knowledge_base_id or None,
+                document_kind or "content", node_id or None, node_kind or None,
+                parent_node_id or None, knowledge_id or None,
+                knowledge_status or "normal",
                 lifecycle_status or "effective", eff_date, exp_date,
                 superseded_by or None,
                 json.dumps(custom_metadata, ensure_ascii=False) if custom_metadata else None,
@@ -149,6 +158,8 @@ class DB:
                      keywords: str = "", pos_start: int = 0, pos_end: int = 0,
                      org_name: str = "", doc_type: str = "",
                      product_name: str = "", knowledge_base_id: str = "",
+                     document_kind: str = "content", node_id: str = "",
+                     node_kind: str = "", section_id: str = "",
                      lifecycle_status: str = "effective",
                      effective_date: str = "", expiry_date: str = "",
                      source_chunk_id: str = "", chunk_type: str = "text",
@@ -159,11 +170,12 @@ class DB:
             INSERT INTO chunks (document_id, chunk_index, chunk_text, chunk_level,
                                 parent_chunk_id, keywords, position_start, position_end,
                                 org_name, doc_type, product_name, knowledge_base_id,
+                                document_kind, node_id, node_kind, section_id,
                                 lifecycle_status, effective_date, expiry_date,
                                 source_chunk_id, chunk_type, image_url,
                                 image_caption, image_ocr, parent_source_chunk_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         try:
             eff_date = _parse_date(effective_date) if effective_date else None
@@ -178,6 +190,8 @@ class DB:
                 document_id, chunk_index, chunk_text, chunk_level,
                 parent_chunk_id, keywords, pos_start, pos_end,
                 org_name, doc_type, product_name, knowledge_base_id or None,
+                document_kind or "content", node_id or None, node_kind or None,
+                section_id or None,
                 lifecycle_status or "effective", eff_date, exp_date,
                 source_chunk_id or None, chunk_type or "text",
                 image_url or None, image_caption or None, image_ocr or None,

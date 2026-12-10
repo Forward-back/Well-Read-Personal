@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 
 	werrors "gaze/internal/errors"
@@ -102,6 +103,7 @@ func (s *knowledgeService) CreateKnowledgeFromMarkdownArchive(
 	}
 	imageCache := make(map[string]string)
 	imageHashes := make(map[string]string)
+	assetGroup := markdownArchiveGroup(entries, file.Filename)
 
 	result := &types.MarkdownArchiveImportResult{
 		MarkdownCount: len(markdownEntries),
@@ -110,7 +112,7 @@ func (s *knowledgeService) CreateKnowledgeFromMarkdownArchive(
 	for _, entry := range markdownEntries {
 		doc, importErr := s.importMarkdownArchiveEntry(
 			ctx, kb, entry, archiveLookup, imageCache, imageHashes, fileSvc, tenantID,
-			metadata, multimodal, tagIDs, channel, processOverrides,
+			metadata, multimodal, tagIDs, channel, processOverrides, assetGroup,
 		)
 		if importErr != nil {
 			message := importErr.Error()
@@ -131,8 +133,56 @@ func (s *knowledgeService) CreateKnowledgeFromMarkdownArchive(
 	return result, nil
 }
 
-func (s *knowledgeService) importMarkdownArchiveEntry(
-	ctx context.Context,
+var wikiImageEmbedRE = regexp.MustCompile(`!\[\[([^\]]+)\]\]`)
+
+// convertWikiImageEmbeds turns Obsidian-style image embeds into standard
+// Markdown so the existing relative-image resolver can migrate them. Non-image
+// wiki embeds are left untouched.
+func convertWikiImageEmbeds(markdown string) string {
+	return wikiImageEmbedRE.ReplaceAllStringFunc(markdown, func(match string) string {
+		inner := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(match, "![["), "]]"))
+		target := inner
+		alt := ""
+		if idx := strings.IndexByte(inner, '|'); idx >= 0 {
+			target = strings.TrimSpace(inner[:idx])
+			alt = strings.TrimSpace(inner[idx+1:])
+		}
+		ext := strings.TrimPrefix(strings.ToLower(path.Ext(target)), ".")
+		if _, ok := markdownArchiveImageExtensions[ext]; !ok {
+			return match
+		}
+		if alt == "" {
+			alt = strings.TrimSuffix(path.Base(target), path.Ext(target))
+		}
+		return "![" + alt + "](" + target + ")"
+	})
+}
+
+func markdownArchiveGroup(entries []markdownArchiveEntry, archiveName string) string {
+	roots := make(map[string]struct{})
+	for _, entry := range entries {
+		name := strings.TrimPrefix(path.Clean(entry.name), "./")
+		if idx := strings.IndexByte(name, '/'); idx > 0 {
+			roots[name[:idx]] = struct{}{}
+		} else {
+			roots[""] = struct{}{}
+		}
+	}
+	group := ""
+	if len(roots) == 1 {
+		for root := range roots {
+			group = root
+		}
+	}
+	if group == "" {
+		group = strings.TrimSuffix(path.Base(archiveName), path.Ext(archiveName))
+	}
+	group = strings.TrimSpace(group)
+	group = truncateUTF8(group, 128)
+	return group
+}
+
+func (s *knowledgeService) importMarkdownArchiveEntry(ctx context.Context,
 	kb *types.KnowledgeBase,
 	entry markdownArchiveEntry,
 	lookup *markdownArchiveLookup,
@@ -145,6 +195,7 @@ func (s *knowledgeService) importMarkdownArchiveEntry(
 	tagIDs []string,
 	channel string,
 	processOverrides *types.KnowledgeProcessOverrides,
+	assetGroup string,
 ) (*types.MarkdownArchiveDocument, error) {
 	source, err := readZipEntry(entry.file, maxMarkdownArchiveMarkdownMax)
 	if err != nil {
@@ -169,7 +220,7 @@ func (s *knowledgeService) importMarkdownArchiveEntry(
 		skipped = append(skipped, reason)
 	}
 
-	rewritten := docparser.RewriteMarkdownImageTargets(string(source), func(target string) (string, bool) {
+	rewritten := docparser.RewriteMarkdownImageTargets(convertWikiImageEmbeds(string(source)), func(target string) (string, bool) {
 		resolved, local, reason := resolveArchiveImagePath(mdDir, target)
 		if !local {
 			recordSkip(target + "：" + reason)
@@ -217,10 +268,23 @@ func (s *knowledgeService) importMarkdownArchiveEntry(
 			mimeType = http.DetectContentType(data)
 		}
 		fileName := uuid.New().String() + ext
-		servingURL, saveErr := fileSvc.SaveBytes(ctx, data, tenantID, fileName, false)
-		if saveErr != nil {
-			recordSkip(target + "：图片保存失败")
-			return "", false
+		servingURL := ""
+		if s.assetService != nil {
+			asset, assetErr := s.assetService.ImportBytes(
+				ctx, kb.ID, tenantID, data, path.Base(matched), assetGroup, target,
+			)
+			if assetErr != nil {
+				recordSkip(target + "：图片保存失败")
+				return "", false
+			}
+			servingURL = asset.Reference
+		} else {
+			var saveErr error
+			servingURL, saveErr = fileSvc.SaveBytes(ctx, data, tenantID, fileName, false)
+			if saveErr != nil {
+				recordSkip(target + "：图片保存失败")
+				return "", false
+			}
 		}
 		imageCache[matched] = servingURL
 		imageHashes[contentHash] = servingURL
@@ -239,6 +303,11 @@ func (s *knowledgeService) importMarkdownArchiveEntry(
 	)
 	if err != nil {
 		return nil, err
+	}
+	if s.assetService != nil {
+		if _, bindErr := s.assetService.BindContent(ctx, kb.ID, knowledge.ID, rewritten); bindErr != nil {
+			logger.Warnf(ctx, "[MarkdownArchive] bind assets %s failed: %v", knowledge.ID, bindErr)
+		}
 	}
 
 	return &types.MarkdownArchiveDocument{

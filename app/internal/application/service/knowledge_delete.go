@@ -582,6 +582,9 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	// gone avoids "file missing but row present" zombies that break reparse /
 	// re-delete when an earlier cleanup step failed (issue #2192). A failure below
 	// only orphans storage.
+	for _, k := range knowledgeList {
+		s.deleteKnowledgeGraph(ctx, tenantInfo.ID, k.ID)
+	}
 	if err := s.repo.DeleteKnowledgeList(ctx, tenantInfo.ID, ids); err != nil {
 		return err
 	}

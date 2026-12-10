@@ -61,6 +61,31 @@
 
       <div class="setting-row">
         <div class="setting-info">
+          <label>{{ $t('knowledgeEditor.advanced.graphRecall.enableLabel') }}</label>
+          <p class="desc">{{ $t('knowledgeEditor.advanced.graphRecall.enableDescription') }}</p>
+        </div>
+        <div class="setting-control">
+          <t-switch v-model="localGraphEnabled" size="medium" @change="handleGraphEnabledChange" />
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <label>{{ $t('knowledgeEditor.advanced.graphRecall.cardLabel') }}</label>
+          <p class="desc">{{ $t('knowledgeEditor.advanced.graphRecall.cardDescription') }}</p>
+        </div>
+        <div class="setting-control">
+          <t-switch
+            v-model="localCardCoarseEnabled"
+            size="medium"
+            :disabled="!localGraphEnabled"
+            @change="emitGraphSettings"
+          />
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
           <label>{{ $t('knowledgeEditor.advanced.autoTag.label') }}</label>
           <p class="desc">{{ $t('knowledgeEditor.advanced.autoTag.description') }}</p>
         </div>
@@ -155,6 +180,8 @@ interface Props {
   questionGeneration?: QuestionGenerationConfig
   autoTag?: AutoTagConfig
   ragEnabled?: boolean
+  graphEnabled?: boolean
+  cardCoarseEnabled?: boolean
   allModels?: any[]
   embedded?: boolean
   tableMetadataInstructions?: string
@@ -168,7 +195,33 @@ const emit = defineEmits<{
   'update:questionGeneration': [value: QuestionGenerationConfig]
   'update:autoTag': [value: AutoTagConfig]
   'update:tableMetadataInstructions': [value: string]
+  'update:graphEnabled': [value: boolean]
+  'update:cardCoarseEnabled': [value: boolean]
 }>()
+
+const localGraphEnabled = ref(props.graphEnabled ?? false)
+const localCardCoarseEnabled = ref(props.cardCoarseEnabled ?? true)
+
+watch(() => props.graphEnabled, (value) => {
+  localGraphEnabled.value = !!value
+})
+watch(() => props.cardCoarseEnabled, (value) => {
+  localCardCoarseEnabled.value = value !== false
+})
+
+function emitGraphSettings() {
+  if (!localGraphEnabled.value) {
+    localCardCoarseEnabled.value = false
+  }
+  emit('update:graphEnabled', localGraphEnabled.value)
+  emit('update:cardCoarseEnabled', localCardCoarseEnabled.value)
+}
+
+function handleGraphEnabledChange(value: boolean | string | number) {
+  localGraphEnabled.value = Boolean(value)
+  localCardCoarseEnabled.value = localGraphEnabled.value
+  emitGraphSettings()
+}
 
 const localQuestionGeneration = ref<QuestionGenerationConfig>(
   props.questionGeneration

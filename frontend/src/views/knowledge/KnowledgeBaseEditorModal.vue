@@ -344,10 +344,14 @@
                     :question-generation="formData.questionGenerationConfig"
                     :auto-tag="formData.autoTagConfig"
                     :rag-enabled="formData.indexingStrategy?.vectorEnabled || formData.indexingStrategy?.keywordEnabled"
+                    :graph-enabled="formData.graphEnabled"
+                    :card-coarse-enabled="formData.cardCoarseEnabled"
                     :all-models="allModels"
                     :table-metadata-instructions="formData.chunkingConfig.tableMetadataInstructions"
                     @update:question-generation="handleQuestionGenerationUpdate"
                     @update:auto-tag="(value) => { if (formData) formData.autoTagConfig = value }"
+                    @update:graph-enabled="(value) => { if (formData) formData.graphEnabled = value }"
+                    @update:card-coarse-enabled="(value) => { if (formData) formData.cardCoarseEnabled = value }"
                     @update:table-metadata-instructions="(value: string) => { if (formData) formData.chunkingConfig.tableMetadataInstructions = value }"
                   />
                 </div>
@@ -669,6 +673,8 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
       gazeEnabled: false,
       graphEnabled: false,
     },
+    graphEnabled: false,
+    cardCoarseEnabled: true,
   }
 }
 
@@ -803,6 +809,8 @@ const loadKBData = async (
         gazeEnabled: kb.indexing_strategy?.gaze_enabled ?? false,
         graphEnabled: kb.indexing_strategy?.graph_enabled ?? false,
       },
+      graphEnabled: kb.graph_enabled ?? false,
+      cardCoarseEnabled: kb.card_coarse_enabled ?? true,
     }
     initialStorageProvider.value = formData.value.storageProvider
     initialIndexingStrategy.value = { ...formData.value.indexingStrategy }
@@ -1048,7 +1056,9 @@ const buildSubmitData = () => {
         : {})
     },
     embedding_model_id: formData.value.modelConfig.embeddingModelId,
-    summary_model_id: formData.value.modelConfig.llmModelId
+    summary_model_id: formData.value.modelConfig.llmModelId,
+    graph_enabled: formData.value.graphEnabled ?? false,
+    card_coarse_enabled: formData.value.cardCoarseEnabled ?? true,
   }
 
   // 添加多模态配置
@@ -1233,6 +1243,8 @@ const doSubmit = async () => {
       }
       if (formData.value.type !== 'faq') {
         updateConfig.auto_tag_config = data.auto_tag_config
+        updateConfig.graph_enabled = formData.value.graphEnabled ?? false
+        updateConfig.card_coarse_enabled = formData.value.cardCoarseEnabled ?? true
         updateConfig.indexing_strategy = {
           vector_enabled: formData.value.indexingStrategy?.vectorEnabled ?? true,
           keyword_enabled: formData.value.indexingStrategy?.keywordEnabled ?? true,

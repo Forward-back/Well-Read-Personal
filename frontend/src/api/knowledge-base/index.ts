@@ -1,6 +1,24 @@
 import { get, post, put, del, postUpload, getDown } from "../../utils/request";
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess';
 
+export interface KnowledgeAssetUpload {
+  reference: string
+  handle: string
+  mime_type: string
+  size: number
+  original_name: string
+  deduped: boolean
+  asset_group?: string
+}
+
+// Upload one image into the knowledge-base asset store. The server writes a
+// stable resource:// reference; the editor inserts it into the Markdown body.
+export function uploadKnowledgeAsset(kbId: string, file: File): Promise<KnowledgeAssetUpload> {
+  const form = new FormData()
+  form.append('file', file)
+  return postUpload(`/api/v1/knowledge-bases/${kbId}/assets`, form) as Promise<KnowledgeAssetUpload>
+}
+
 function buildQuery(params?: Record<string, unknown>): string {
   if (!params) return ''
   const query = new URLSearchParams()
@@ -103,6 +121,8 @@ export function createKnowledgeBase(data: {
     gaze_enabled: boolean;
     graph_enabled: boolean;
   };
+  graph_enabled?: boolean;
+  card_coarse_enabled?: boolean;
 }) {
   return post(`/api/v1/knowledge-bases`, data);
 }
@@ -136,6 +156,8 @@ export function updateKnowledgeBase(id: string, data: {
       gaze_enabled: boolean;
       graph_enabled: boolean;
     };
+    graph_enabled?: boolean;
+    card_coarse_enabled?: boolean;
   }
 }) {
   return put(`/api/v1/knowledge-bases/${id}`, data);

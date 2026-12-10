@@ -115,6 +115,7 @@ type agentService struct {
 	sandboxPinner        *SessionSandboxPinner
 	sandboxPolicy        WorkspaceSandboxPolicy
 	ragEngine            engine.RAGEngine
+	graphRecall          interfaces.KnowledgeGraphRecallService
 }
 
 // NewAgentService creates a new agent service
@@ -142,6 +143,7 @@ func NewAgentService(
 	sandboxPinner *SessionSandboxPinner,
 	sandboxPolicy WorkspaceSandboxPolicy,
 	ragEngine engine.RAGEngine,
+	graphRecall interfaces.KnowledgeGraphRecallService,
 ) interfaces.AgentService {
 	return &agentService{
 		cfg:                  cfg,
@@ -167,6 +169,7 @@ func NewAgentService(
 		sandboxPinner:        sandboxPinner,
 		sandboxPolicy:        sandboxPolicy,
 		ragEngine:            ragEngine,
+		graphRecall:          graphRecall,
 	}
 }
 
@@ -1013,6 +1016,7 @@ func (s *agentService) registerTools(
 				s.chunkService,
 				config.SearchTargets,
 				s.ragEngine,
+				s.graphRecall,
 				s.cfg,
 			)
 		case tools.ToolGrepChunks:

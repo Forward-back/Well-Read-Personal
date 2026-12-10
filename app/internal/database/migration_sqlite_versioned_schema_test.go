@@ -91,6 +91,8 @@ var baselineSQLiteTables = []string{
 	"review_logs",
 	"review_sessions",
 	"user_backgrounds",
+	"knowledge_nodes",
+	"knowledge_edges",
 }
 
 // baselineSQLiteColumns maps tables to columns the baseline must define
@@ -112,7 +114,8 @@ var baselineSQLiteColumns = map[string][]string{
 	"reading_questions":     {"kind", "gap_type", "options", "judgment", "judgment_reason", "judged_at"},
 	"reading_terms":         {"round"},
 	"reading_runs":          {"extraction_model_id", "synthesis_model_id", "phase"},
-	"knowledge_bases":       {"auto_tag_config"},
+	"knowledge_bases":       {"auto_tag_config", "graph_enabled", "card_coarse_enabled"},
+	"resources":             {"kb_id", "asset_group", "metadata"},
 	"review_cards":          {"review_level", "stability", "forget_streak", "due_at", "question_hash", "deleted_at"},
 	"review_card_sources":   {"knowledge_id", "chunk_id", "content_hash", "status"},
 	"review_logs":           {"client_request_id", "session_id", "stability_before", "stability_after", "level_before", "level_after"},
@@ -128,7 +131,7 @@ func TestSQLiteMigrationsCreateBaselineSchema(t *testing.T) {
 
 	db := openSQLiteDB(t, dbPath)
 	version, dirty := sqliteMigrationState(t, db)
-	require.Equal(t, 18, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes, plans and Agent skill usage")
+	require.Equal(t, 20, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes, plans, Agent skill usage, knowledge graph and image assets")
 	require.False(t, dirty)
 
 	for _, table := range baselineSQLiteTables {

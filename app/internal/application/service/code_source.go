@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gaze/internal/engine"
 	werrors "gaze/internal/errors"
 	"gaze/internal/logger"
 	"gaze/internal/types"
@@ -144,6 +145,7 @@ func (s *knowledgeService) SyncCodeSource(
 	now := time.Now()
 	createdBy, _ := types.UserIDFromContext(ctx)
 	currentIDs := make(map[string]struct{}, len(files))
+	knowledgeByPath := make(map[string]string, len(files))
 
 	for _, file := range files {
 		chunks := chunkCodeFile(file)
@@ -153,6 +155,8 @@ func (s *knowledgeService) SyncCodeSource(
 		}
 		knowledgeID := codeKnowledgeID(kbID, sourceKey, file.RelPath)
 		currentIDs[knowledgeID] = struct{}{}
+		knowledgeByPath[file.RelPath] = knowledgeID
+		nodeID := "k:" + knowledgeID
 
 		knowledge := &types.Knowledge{
 			ID:               knowledgeID,
@@ -220,7 +224,7 @@ func (s *knowledgeService) SyncCodeSource(
 				ChunkType:       types.ChunkTypeText,
 				ContextHeader:   codeChunkHeader(file, chunk),
 				IndexStatus:     "ready",
-				Metadata:        codeChunkMetadata(sourceKey, commit, file, chunk),
+				Metadata:        codeChunkMetadata(sourceKey, commit, file, chunk, nodeID, index, len(chunks)),
 				StartAt:         chunk.StartLine,
 				EndAt:           chunk.EndLine,
 			})
@@ -236,7 +240,14 @@ func (s *knowledgeService) SyncCodeSource(
 			markdown := codeFileMarkdown(file, chunks)
 			pushErr := s.ragEngine.IngestDocument(
 				pushCtx, kbID, knowledgeID, knowledge.FileName, knowledge.FileType,
-				markdown, toEngineIngestChunks(appChunks), nil,
+				markdown, toEngineIngestChunks(appChunks), &engine.DocumentMetadata{
+					DocTitle:        file.RelPath,
+					DocumentKind:    "content",
+					NodeID:          nodeID,
+					NodeKind:        types.NodeTypeCodeFile,
+					KnowledgeID:     knowledgeID,
+					KnowledgeStatus: "normal",
+				},
 			)
 			cancel()
 			if pushErr != nil {
@@ -260,6 +271,24 @@ func (s *knowledgeService) SyncCodeSource(
 		}
 	}
 
+	if err := s.rebuildCodeSourceGraph(ctx, kb, sourceKey, commit, files, knowledgeByPath); err != nil {
+		logger.Warnf(ctx, "[code-source] graph rebuild %s failed: %v", sourceKey, err)
+	} else if s.graphRepo != nil {
+		enabled := true
+		kb.GraphEnabled = true
+		kb.CardCoarseEnabled = true
+		if _, err := s.kbService.UpdateKnowledgeBase(ctx, kb.ID, kb.Name, kb.Description,
+			&types.KnowledgeBaseConfig{
+				ChunkingConfig:        kb.ChunkingConfig,
+				ImageProcessingConfig: kb.ImageProcessingConfig,
+				IndexingStrategy:      &kb.IndexingStrategy,
+				GraphEnabled:          &enabled,
+				CardCoarseEnabled:     &enabled,
+			}); err != nil {
+			logger.Warnf(ctx, "[code-source] enable graph for kb %s failed: %v", kb.ID, err)
+		}
+	}
+
 	logger.Infof(ctx, "[code-source] %s files=%d chunks=%d skipped=%d deleted=%d commit=%s",
 		sourceKey, result.Files, result.Chunks, result.Skipped, result.Deleted, result.Commit)
 	return result, nil
@@ -279,6 +308,13 @@ func codeKnowledgeID(kbID, sourceKey, relPath string) string {
 // is hard-deleted instead of leaving a tombstone. The source file on disk is
 // not touched (local mode may point at a user-owned directory).
 func (s *knowledgeService) deleteCodeKnowledgeEntry(ctx context.Context, tenantID uint64, id string) error {
+	if s.graphRepo != nil {
+		if nodeIDs, err := s.graphRepo.DeleteByKnowledge(ctx, tenantID, id); err == nil && s.ragEngine != nil {
+			for _, nodeID := range nodeIDs {
+				s.deleteFromEngine(ctx, types.CardDocumentID(nodeID))
+			}
+		}
+	}
 	if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, tenantID, id); err != nil {
 		return err
 	}
@@ -461,10 +497,32 @@ func chunkCodeFile(file codeFile) []codeChunk {
 		file.Language == "json" || file.Language == "toml" || file.Language == "ini" {
 		return chunkSpanLines(lines, markdownHeading)
 	}
-	if patterns := symbolPatterns[file.Language]; len(patterns) > 0 {
-		return chunkBySymbols(lines, patterns)
+	return chunkFileWindows(lines)
+}
+
+// chunkFileWindows splits a code file into continuous, non-overlapping windows.
+// Windows serve embedding and fine recall only; file cards carry the structure.
+func chunkFileWindows(lines []string) []codeChunk {
+	var chunks []codeChunk
+	start := 0
+	for start < len(lines) {
+		end := start
+		chars := 0
+		for end < len(lines) && end-start < codeChunkMaxLines {
+			next := chars + len(lines[end]) + 1
+			if end > start && next > codeChunkMaxChars {
+				break
+			}
+			chars = next
+			end++
+		}
+		if end == start {
+			end = start + 1
+		}
+		chunks = append(chunks, makeCodeChunk(lines, start, end-1, ""))
+		start = end
 	}
-	return chunkSpanLines(lines, nil)
+	return chunks
 }
 
 func chunkBySymbols(lines []string, patterns []*regexp.Regexp) []codeChunk {
@@ -564,34 +622,40 @@ func codeChunkHeader(file codeFile, chunk codeChunk) string {
 	return header
 }
 
-func codeChunkMetadata(sourceKey, commit string, file codeFile, chunk codeChunk) types.JSON {
+func codeChunkMetadata(sourceKey, commit string, file codeFile, chunk codeChunk, nodeID string, windowIndex, windowCount int) types.JSON {
 	payload := map[string]any{
 		"code": map[string]any{
-			"source_key": sourceKey,
-			"commit":     commit,
-			"path":       file.RelPath,
-			"language":   file.Language,
-			"symbol":     chunk.Symbol,
-			"start_line": chunk.StartLine,
-			"end_line":   chunk.EndLine,
+			"source_key":   sourceKey,
+			"commit":       commit,
+			"path":         file.RelPath,
+			"language":     file.Language,
+			"symbol":       chunk.Symbol,
+			"start_line":   chunk.StartLine,
+			"end_line":     chunk.EndLine,
+			"node_id":      nodeID,
+			"window_index": windowIndex,
+			"window_count": windowCount,
 		},
 	}
 	raw, _ := json.Marshal(payload)
 	return types.JSON(raw)
 }
 
-func codeFileSummary(file codeFile, chunks []codeChunk) string {
+func codeFileSummary(file codeFile, _ []codeChunk) string {
+	lines := strings.Split(strings.ReplaceAll(file.Content, "\r\n", "\n"), "\n")
 	symbols := make([]string, 0, 8)
 	seen := map[string]struct{}{}
-	for _, chunk := range chunks {
-		if chunk.Symbol == "" {
+	patterns := symbolPatterns[file.Language]
+	for _, line := range lines {
+		name := matchSymbol(line, patterns)
+		if name == "" {
 			continue
 		}
-		if _, ok := seen[chunk.Symbol]; ok {
+		if _, ok := seen[name]; ok {
 			continue
 		}
-		seen[chunk.Symbol] = struct{}{}
-		symbols = append(symbols, chunk.Symbol)
+		seen[name] = struct{}{}
+		symbols = append(symbols, name)
 		if len(symbols) == 8 {
 			break
 		}

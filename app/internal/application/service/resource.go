@@ -94,6 +94,9 @@ func (s *resourceCatalog) Register(
 			Size:             meta.Size,
 			ContentHash:      meta.ContentHash,
 			Lifecycle:        lifecycle,
+			KBID:             meta.KBID,
+			AssetGroup:       meta.AssetGroup,
+			Metadata:         meta.Metadata,
 		}
 		if err := s.repo.Create(ctx, resource); err == nil {
 			return types.BuildResourcePath(handle), nil

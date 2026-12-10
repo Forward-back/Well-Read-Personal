@@ -122,7 +122,12 @@ type KnowledgeBase struct {
 	// the application — both fields are tagged `gorm:"-"` so GORM
 	// ignores them on every CRUD call and the list handler stamps them
 	// after enriching with the caller's pin set.
-	IsPinned bool `yaml:"is_pinned"               json:"is_pinned"               gorm:"-"`
+	// GraphEnabled turns on node-card coarse recall for this knowledge base.
+	GraphEnabled bool `yaml:"graph_enabled" json:"graph_enabled" gorm:"column:graph_enabled;not null;default:false"`
+	// CardCoarseEnabled allows falling back to plain retrieval without
+	// deleting graph data.
+	CardCoarseEnabled bool `yaml:"card_coarse_enabled" json:"card_coarse_enabled" gorm:"column:card_coarse_enabled;not null;default:true"`
+	IsPinned          bool `yaml:"is_pinned"               json:"is_pinned"               gorm:"-"`
 	// PinnedAt records when the current caller pinned this knowledge
 	// base; nil when they have not.
 	PinnedAt *time.Time `yaml:"pinned_at"               json:"pinned_at"               gorm:"-"`
@@ -163,6 +168,10 @@ type KnowledgeBaseConfig struct {
 	// IndexingStrategy controls which indexing pipelines are active.
 	// nil means "no change" when updating (preserves existing strategy).
 	IndexingStrategy *IndexingStrategy `yaml:"indexing_strategy"       json:"indexing_strategy"`
+	// GraphEnabled / CardCoarseEnabled control card coarse recall. Pointers
+	// distinguish "no change" from an explicit false.
+	GraphEnabled      *bool `yaml:"graph_enabled" json:"graph_enabled"`
+	CardCoarseEnabled *bool `yaml:"card_coarse_enabled" json:"card_coarse_enabled"`
 }
 
 const (
@@ -768,6 +777,9 @@ func (kb *KnowledgeBase) EnsureDefaults() {
 	if kb.ExtractConfig != nil && kb.ExtractConfig.Enabled && !kb.IndexingStrategy.GraphEnabled {
 		kb.IndexingStrategy.GraphEnabled = true
 	}
+	// The graph retrieval switch is explicit: extraction can stay enabled
+	// while retrieval is off, and vice versa. Code sync/backfill persists the
+	// enable instead of deriving it on every read.
 }
 
 // KBCapabilities describes the functional features a knowledge base exposes.

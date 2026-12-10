@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"gaze/internal/errors"
+	"gaze/internal/logger"
 	"gaze/internal/types"
 	secutils "gaze/internal/utils"
 )
@@ -44,6 +45,7 @@ func (h *KnowledgeHandler) SaveKnowledgeDraft(c *gin.Context) {
 		c.Error(err)
 		return
 	}
+	h.bindDraftAssets(c, draft.Content)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": draft})
 }
 
@@ -93,10 +95,40 @@ func (h *KnowledgeHandler) CommitKnowledgeDraft(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	result, err := h.draftService.Commit(c.Request.Context(), secutils.SanitizeForLog(c.Param("id")), &req)
+	knowledgeID := secutils.SanitizeForLog(c.Param("id"))
+	content := req.Content
+	if content == "" {
+		if draft, err := h.draftService.Get(c.Request.Context(), knowledgeID); err == nil && draft != nil {
+			content = draft.Content
+		}
+	}
+	if refs := types.ScanResourceReferences(content); len(refs) > 60 {
+		c.Error(errors.NewBadRequestError("单文档引用图片不能超过 60 张"))
+		return
+	}
+	result, err := h.draftService.Commit(c.Request.Context(), knowledgeID, &req)
 	if err != nil {
 		c.Error(err)
 		return
 	}
+	h.bindDraftAssets(c, content)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+}
+
+func (h *KnowledgeHandler) bindDraftAssets(c *gin.Context, content string) {
+	if h.assetService == nil || content == "" {
+		return
+	}
+	knowledgeID := secutils.SanitizeForLog(c.Param("id"))
+	tenantID, _ := types.TenantIDFromContext(c.Request.Context())
+	if tenantID == 0 || h.knowledgeRepo == nil {
+		return
+	}
+	knowledge, err := h.knowledgeRepo.GetKnowledgeByID(c.Request.Context(), tenantID, knowledgeID)
+	if err != nil || knowledge == nil || knowledge.KnowledgeBaseID == "" {
+		return
+	}
+	if _, err := h.assetService.BindContent(c.Request.Context(), knowledge.KnowledgeBaseID, knowledgeID, content); err != nil {
+		logger.Warnf(c.Request.Context(), "[knowledge-asset] bind draft %s failed: %v", knowledgeID, err)
+	}
 }

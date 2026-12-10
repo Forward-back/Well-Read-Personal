@@ -8,22 +8,39 @@ import (
 	"time"
 
 	"gaze/internal/application/repository"
+	"gaze/internal/engine"
+	"gaze/internal/logger"
 	"gaze/internal/types"
 	"gaze/internal/types/interfaces"
 	"github.com/google/uuid"
 )
 
 type documentVersionService struct {
-	repo      interfaces.DocumentVersionRepository
-	chunkRepo interfaces.ChunkRepository
+	repo          interfaces.DocumentVersionRepository
+	chunkRepo     interfaces.ChunkRepository
+	knowledgeRepo interfaces.KnowledgeRepository
+	graphRepo     interfaces.KnowledgeGraphRepository
+	ragEngine     engine.RAGEngine
+	assetService  interfaces.KnowledgeAssetService
 }
 
 // NewDocumentVersionService creates the immutable document snapshot service.
 func NewDocumentVersionService(
 	repo interfaces.DocumentVersionRepository,
 	chunkRepo interfaces.ChunkRepository,
+	knowledgeRepo interfaces.KnowledgeRepository,
+	graphRepo interfaces.KnowledgeGraphRepository,
+	ragEngine engine.RAGEngine,
+	assetService interfaces.KnowledgeAssetService,
 ) interfaces.DocumentVersionService {
-	return &documentVersionService{repo: repo, chunkRepo: chunkRepo}
+	return &documentVersionService{
+		repo:          repo,
+		chunkRepo:     chunkRepo,
+		knowledgeRepo: knowledgeRepo,
+		graphRepo:     graphRepo,
+		ragEngine:     ragEngine,
+		assetService:  assetService,
+	}
 }
 
 func versionLabel(seq int) string { return fmt.Sprintf("V1.%d", seq) }
@@ -155,6 +172,9 @@ func (s *documentVersionService) CommitAgentContent(
 	}
 	if err := s.repo.ApplyDocContentReplace(ctx, payload); err != nil {
 		return nil, err
+	}
+	if err := s.rebuildDocumentGraph(ctx, req.TenantID, req.KnowledgeBaseID, req.KnowledgeID); err != nil {
+		logger.Warnf(ctx, "[doc-graph] rebuild after agent commit %s failed: %v", req.KnowledgeID, err)
 	}
 	return version, nil
 }
@@ -340,7 +360,109 @@ func (s *documentVersionService) Rollback(
 	if err := s.repo.ApplyDocVersionRollback(ctx, tx); err != nil {
 		return nil, err
 	}
+	if err := s.rebuildDocumentGraph(ctx, tenantID, kbID, knowledgeID); err != nil {
+		logger.Warnf(ctx, "[doc-graph] rebuild after rollback %s failed: %v", knowledgeID, err)
+	}
 	return version, nil
+}
+
+func (s *documentVersionService) CloneVersions(
+	ctx context.Context, srcTenantID uint64, srcKB, srcKnowledge string,
+	dstTenantID uint64, dstKB, dstKnowledge string,
+) error {
+	versions, err := s.repo.ListDocVersions(ctx, srcTenantID, srcKnowledge)
+	if err != nil || len(versions) == 0 {
+		return err
+	}
+	destChunks, err := s.chunkRepo.ListChunksByKnowledgeID(ctx, dstTenantID, dstKnowledge)
+	if err != nil {
+		return err
+	}
+	chunkByIndex := make(map[int]string, len(destChunks))
+	for _, chunk := range destChunks {
+		if chunk != nil {
+			chunkByIndex[chunk.ChunkIndex] = chunk.ID
+		}
+	}
+	generatedChunkIDs := make(map[string]string)
+	refCache := make(map[string]string)
+	rewrite := func(text string) string {
+		if text == "" || s.assetService == nil {
+			return text
+		}
+		for _, ref := range types.ScanResourceReferences(text) {
+			next, ok := refCache[ref]
+			if !ok {
+				cloned, cloneErr := s.assetService.CloneResourceForKB(ctx, ref, dstKB, dstTenantID)
+				if cloneErr != nil {
+					logger.Warnf(ctx, "[clone] skip version asset %s: %v", ref, cloneErr)
+					refCache[ref] = ref
+					continue
+				}
+				refCache[ref] = cloned
+				next = cloned
+			}
+			text = strings.ReplaceAll(text, ref, next)
+		}
+		return text
+	}
+	// ListDocVersions is newest-first; write oldest-first so labels stay stable.
+	for i := len(versions) - 1; i >= 0; i-- {
+		source := versions[i]
+		_, sourceChunks, err := s.repo.GetDocVersion(ctx, srcTenantID, srcKnowledge, source.ID)
+		if err != nil {
+			return err
+		}
+		seq := len(versions) - 1 - i
+		version := &types.DocVersion{
+			ID:              uuid.NewString(),
+			TenantID:        dstTenantID,
+			KnowledgeBaseID: dstKB,
+			KnowledgeID:     dstKnowledge,
+			VersionSeq:      seq,
+			VersionLabel:    versionLabel(seq),
+			SourceType:      string(types.DocVersionSourceClone),
+			Title:           source.Title,
+			Description:     source.Description,
+			CreatedBy:       source.CreatedBy,
+			CreatedAt:       source.CreatedAt,
+		}
+		snaps := make([]*types.DocVersionChunk, 0, len(sourceChunks))
+		for _, chunk := range sourceChunks {
+			if chunk == nil {
+				continue
+			}
+			content := rewrite(chunk.Content)
+			chunkID := chunkByIndex[chunk.ChunkIndex]
+			if chunkID == "" {
+				chunkID = generatedChunkIDs[chunk.ChunkID]
+				if chunkID == "" {
+					chunkID = uuid.NewString()
+					generatedChunkIDs[chunk.ChunkID] = chunkID
+				}
+			}
+			snaps = append(snaps, &types.DocVersionChunk{
+				ID:         uuid.NewString(),
+				TenantID:   dstTenantID,
+				VersionID:  version.ID,
+				ChunkID:    chunkID,
+				ChunkIndex: chunk.ChunkIndex,
+				Content:    content,
+				IsEnabled:  chunk.IsEnabled,
+			})
+		}
+		version.ChunkCount = len(snaps)
+		if err := s.repo.CreateDocVersion(ctx, version, snaps); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *documentVersionService) RebuildDocumentGraph(
+	ctx context.Context, tenantID uint64, kbID, knowledgeID string,
+) error {
+	return s.rebuildDocumentGraph(ctx, tenantID, kbID, knowledgeID)
 }
 
 func (s *documentVersionService) RecordManualEdit(
@@ -348,5 +470,11 @@ func (s *documentVersionService) RecordManualEdit(
 ) error {
 	_, err := s.CreateVersion(ctx, tenantID, kbID, knowledgeID,
 		types.DocVersionSourceManualEdit, "", "手动编辑", "", actorID)
-	return err
+	if err != nil {
+		return err
+	}
+	if err := s.rebuildDocumentGraph(ctx, tenantID, kbID, knowledgeID); err != nil {
+		logger.Warnf(ctx, "[doc-graph] rebuild after manual edit %s failed: %v", knowledgeID, err)
+	}
+	return nil
 }

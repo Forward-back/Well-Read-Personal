@@ -2826,6 +2826,12 @@ export default {
         instructionsDescription: '指定问题面向的人群、场景和表达方式，系统仍维护稳定输出格式',
         instructionsPlaceholder: '例如：生成客服用户常问的自然语言问题，避免考试题式表达…'
       },
+      graphRecall: {
+        enableLabel: '启用图谱召回',
+        enableDescription: '问问题时先用文件卡/章节卡定位范围，再按关系补充内容。代码项目需重新同步一次；文档等每日回填。',
+        cardLabel: '启用卡片粗召回',
+        cardDescription: '关闭后保留图谱数据，但检索退回普通方式；必须先启用图谱召回。'
+      },
       autoTag: {
         label: '自动关联标签',
         description: '文档解析完成后，从当前知识库已有标签中选择合适标签自动关联。不会创建或删除标签，并会增加一次模型调用。',
@@ -6740,6 +6746,10 @@ export default {
     wikiLinks: '双链',
     wikiLink: '双链',
     wikiPlaceholder: '双链标题',
+    insertImage: '插入图片',
+    imageTooMany: '一次最多上传 {limit} 张图片，已截取前 {limit} 张',
+    imageUploadFailed: '图片 {name} 上传失败：{message}',
+    imageUploadGeneric: '上传失败',
     askGaze: '问 Gaze',
     source: 'Markdown 源码',
     resizeSplit: '调整分屏',

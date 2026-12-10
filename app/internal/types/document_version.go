@@ -15,6 +15,7 @@ const (
 	DocVersionSourceReparse     = "reparse"
 	DocVersionSourceAgentEdit   = "agent_edit"
 	DocVersionSourceAgentCreate = "agent_create"
+	DocVersionSourceClone       = "clone"
 )
 
 // Engine sync states stored on knowledges.

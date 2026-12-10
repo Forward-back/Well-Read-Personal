@@ -15,6 +15,7 @@ type DocumentDraftRepository interface {
 	Get(ctx context.Context, tenantID uint64, userID, knowledgeID string) (*types.DocDraft, error)
 	Upsert(ctx context.Context, draft *types.DocDraft) (*types.DocDraft, error)
 	Delete(ctx context.Context, tenantID uint64, userID, knowledgeID string) error
+	ListByTenant(ctx context.Context, tenantID uint64) ([]*types.DocDraft, error)
 }
 
 // DocumentDraftService owns draft autosave and explicit manual submission.

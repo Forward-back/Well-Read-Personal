@@ -42,6 +42,7 @@ type knowledgeBaseService struct {
 	fileSvc         interfaces.FileService
 	storageResolver interfaces.StorageBackendResolver
 	graphEngine     interfaces.RetrieveGraphRepository
+	graphRepo       interfaces.KnowledgeGraphRepository
 	asynqClient     interfaces.TaskEnqueuer
 	taskInspector   interfaces.TaskInspector
 	taskPendingRepo interfaces.TaskPendingOpsRepository
@@ -63,6 +64,7 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 	fileSvc interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	graphEngine interfaces.RetrieveGraphRepository,
+	graphRepo interfaces.KnowledgeGraphRepository,
 	asynqClient interfaces.TaskEnqueuer,
 	taskInspector interfaces.TaskInspector,
 	taskPendingRepo interfaces.TaskPendingOpsRepository,
@@ -83,6 +85,7 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 		fileSvc:         fileSvc,
 		storageResolver: storageResolver,
 		graphEngine:     graphEngine,
+		graphRepo:       graphRepo,
 		asynqClient:     asynqClient,
 		taskInspector:   taskInspector,
 		taskPendingRepo: taskPendingRepo,
@@ -506,6 +509,7 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 	}
 
 	// Update the knowledge base properties
+	graphWasEnabled := kb.GraphEnabled
 	kb.Name = name
 	kb.Description = description
 	if config != nil {
@@ -520,6 +524,12 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		if config.AutoTagConfig != nil {
 			config.AutoTagConfig.Normalize()
 			kb.AutoTagConfig = config.AutoTagConfig
+		}
+		if config.GraphEnabled != nil {
+			kb.GraphEnabled = *config.GraphEnabled
+		}
+		if config.CardCoarseEnabled != nil {
+			kb.CardCoarseEnabled = *config.CardCoarseEnabled
 		}
 		// Update indexing strategy — syncs to ExtractConfig for backward compat
 		if config.IndexingStrategy != nil {
@@ -539,6 +549,11 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 				kb.ExtractConfig = &types.ExtractConfig{Enabled: true}
 			}
 		}
+	}
+	if !kb.GraphEnabled {
+		kb.CardCoarseEnabled = false
+	} else if !graphWasEnabled && (config == nil || config.CardCoarseEnabled == nil) {
+		kb.CardCoarseEnabled = true
 	}
 	kb.UpdatedAt = time.Now()
 	kb.EnsureDefaults()
@@ -953,6 +968,23 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 		// the per-document IDs are known. Remove them from YLSW now instead of
 		// waiting for the daily reconcile; failures stay best-effort.
 		s.deleteKnowledgeFromEngine(ctx, knowledgeIDs)
+	}
+
+	// Graph rows are derived and must be removed even when the knowledge rows
+	// were already gone (partial/previous delete or session/temp KB cleanup).
+	if s.graphRepo != nil {
+		nodes, err := s.graphRepo.ListNodesByKnowledgeBase(ctx, tenantID, kbID, "")
+		if err != nil {
+			logger.Warnf(ctx, "Failed to list graph nodes for KB %s: %v", kbID, err)
+		} else if err := s.graphRepo.DeleteByKnowledgeBase(ctx, tenantID, kbID); err != nil {
+			logger.Warnf(ctx, "Failed to delete graph nodes for KB %s: %v", kbID, err)
+		} else if s.ragEngine != nil {
+			for _, node := range nodes {
+				if node != nil {
+					s.ragEngine.DeleteDocument(ctx, types.CardDocumentID(node.ID))
+				}
+			}
+		}
 	}
 
 	logger.Infof(ctx, "KB delete task completed successfully, knowledge base ID: %s", kbID)

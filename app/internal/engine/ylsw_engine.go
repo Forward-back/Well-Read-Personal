@@ -83,18 +83,66 @@ func (e *ylswEngine) StreamChat(
 	onReferences func([]*types.SearchResult),
 	onStage func(stage string, counts map[string]int, tMs int64, detail map[string]interface{}),
 ) (string, []*types.SearchResult, error) {
+	return e.streamChatOptions(ctx, question, knowledgeBaseIDs, ChatOptions{}, skill, answerMode,
+		onDelta, onReferences, onStage)
+}
+
+// StreamChatOptions adds graph-scoped retrieval filters and controlled context
+// blocks while keeping the legacy StreamChat signature for existing callers.
+func (e *ylswEngine) StreamChatOptions(
+	ctx context.Context,
+	question string,
+	knowledgeBaseIDs []string,
+	opts ChatOptions,
+	skill *types.SkillInjection,
+	answerMode string,
+	onDelta func(string),
+	onReferences func([]*types.SearchResult),
+	onStage func(stage string, counts map[string]int, tMs int64, detail map[string]interface{}),
+) (string, []*types.SearchResult, error) {
+	return e.streamChatOptions(ctx, question, knowledgeBaseIDs, opts, skill, answerMode,
+		onDelta, onReferences, onStage)
+}
+
+func (e *ylswEngine) streamChatOptions(
+	ctx context.Context,
+	question string,
+	knowledgeBaseIDs []string,
+	opts ChatOptions,
+	skill *types.SkillInjection,
+	answerMode string,
+	onDelta func(string),
+	onReferences func([]*types.SearchResult),
+	onStage func(stage string, counts map[string]int, tMs int64, detail map[string]interface{}),
+) (string, []*types.SearchResult, error) {
 	baseURL := YLSWBaseURL()
 	if baseURL == "" {
 		return "", nil, fmt.Errorf("YLSW_BASE_URL is not configured")
 	}
 
-	payload, err := json.Marshal(map[string]interface{}{
+	payloadMap := map[string]interface{}{
 		"question":           question,
 		"knowledge_base_ids": knowledgeBaseIDs,
 		"knowledge_base_id":  firstOrEmpty(knowledgeBaseIDs),
 		"skill":              skill,
 		"answer_mode":        answerMode,
-	})
+	}
+	if len(opts.DocumentIDs) > 0 {
+		payloadMap["document_ids"] = opts.DocumentIDs
+	}
+	if len(opts.DocumentKinds) > 0 {
+		payloadMap["document_kinds"] = opts.DocumentKinds
+	}
+	if len(opts.NodeKinds) > 0 {
+		payloadMap["node_kinds"] = opts.NodeKinds
+	}
+	if len(opts.NodeIDs) > 0 {
+		payloadMap["node_ids"] = opts.NodeIDs
+	}
+	if len(opts.ContextBlocks) > 0 {
+		payloadMap["context_blocks"] = opts.ContextBlocks
+	}
+	payload, err := json.Marshal(payloadMap)
 	if err != nil {
 		return "", nil, fmt.Errorf("marshal request: %w", err)
 	}
@@ -217,20 +265,24 @@ func mapReferences(ylswRefs []ylswReference) []*types.SearchResult {
 // ylswSearchResult is one retrieved chunk returned by the YLSW /search
 // endpoint (agent knowledge_search tool).
 type ylswSearchResult struct {
-	ChunkID     string  `json:"chunk_id"`
-	AppChunkID  string  `json:"app_chunk_id"`
-	DocumentID  string  `json:"document_id"`
-	SourceDocID string  `json:"source_doc_id"`
-	FileName    string  `json:"file_name"`
-	Content     string  `json:"content"`
-	Score       float64 `json:"score"`
-	RerankScore float64 `json:"rerank_score"`
-	OrgName     string  `json:"org_name"`
-	DocType     string  `json:"doc_type"`
-	ProductName string  `json:"product_name"`
-	DocNumber   string  `json:"doc_number"`
-	DocDate     string  `json:"doc_date"`
-	Source      string  `json:"source"`
+	ChunkID      string  `json:"chunk_id"`
+	AppChunkID   string  `json:"app_chunk_id"`
+	DocumentID   string  `json:"document_id"`
+	SourceDocID  string  `json:"source_doc_id"`
+	FileName     string  `json:"file_name"`
+	Content      string  `json:"content"`
+	Score        float64 `json:"score"`
+	RerankScore  float64 `json:"rerank_score"`
+	OrgName      string  `json:"org_name"`
+	DocType      string  `json:"doc_type"`
+	ProductName  string  `json:"product_name"`
+	DocNumber    string  `json:"doc_number"`
+	DocDate      string  `json:"doc_date"`
+	Source       string  `json:"source"`
+	DocumentKind string  `json:"document_kind"`
+	NodeID       string  `json:"node_id"`
+	NodeKind     string  `json:"node_kind"`
+	SectionID    string  `json:"section_id"`
 }
 
 // Search runs pure retrieval through the YLSW /search endpoint.
@@ -240,7 +292,7 @@ func (e *ylswEngine) Search(
 	knowledgeBaseIDs []string,
 	topK int,
 ) ([]*types.SearchResult, error) {
-	return e.search(ctx, queries, knowledgeBaseIDs, nil, topK)
+	return e.searchWithOptions(ctx, queries, knowledgeBaseIDs, nil, SearchOptions{}, topK)
 }
 
 // SearchDocuments restricts retrieval to the selected app-side documents.
@@ -251,14 +303,27 @@ func (e *ylswEngine) SearchDocuments(
 	documentIDs []string,
 	topK int,
 ) ([]*types.SearchResult, error) {
-	return e.search(ctx, queries, knowledgeBaseIDs, documentIDs, topK)
+	return e.searchWithOptions(ctx, queries, knowledgeBaseIDs, documentIDs,
+		SearchOptions{IncludeExpired: true}, topK)
 }
 
-func (e *ylswEngine) search(
+// SearchNodes applies graph node/document-kind filters to pure retrieval.
+func (e *ylswEngine) SearchNodes(
+	ctx context.Context,
+	queries []string,
+	knowledgeBaseIDs []string,
+	opts SearchOptions,
+	topK int,
+) ([]*types.SearchResult, error) {
+	return e.searchWithOptions(ctx, queries, knowledgeBaseIDs, opts.DocumentIDs, opts, topK)
+}
+
+func (e *ylswEngine) searchWithOptions(
 	ctx context.Context,
 	queries []string,
 	knowledgeBaseIDs []string,
 	documentIDs []string,
+	opts SearchOptions,
 	topK int,
 ) ([]*types.SearchResult, error) {
 	baseURL := YLSWBaseURL()
@@ -273,8 +338,23 @@ func (e *ylswEngine) search(
 	}
 	if len(documentIDs) > 0 {
 		payloadMap["document_ids"] = documentIDs
-		// 精读是用户显式选定文档的整篇阅读，废止文档也要能读。
-		payloadMap["include_expired"] = true
+		// 精读是用户显式选定文档的整篇阅读，废止文档也要能读；graph scope
+		// must not inherit that exemption.
+		if opts.IncludeExpired {
+			payloadMap["include_expired"] = true
+		}
+	}
+	if len(opts.DocumentKinds) > 0 {
+		payloadMap["document_kinds"] = opts.DocumentKinds
+	}
+	if len(opts.NodeKinds) > 0 {
+		payloadMap["node_kinds"] = opts.NodeKinds
+	}
+	if len(opts.NodeIDs) > 0 {
+		payloadMap["node_ids"] = opts.NodeIDs
+	}
+	if len(opts.SectionIDs) > 0 {
+		payloadMap["section_ids"] = opts.SectionIDs
 	}
 	payload, err := json.Marshal(payloadMap)
 	if err != nil {
@@ -335,6 +415,10 @@ func (e *ylswEngine) search(
 			KnowledgeFilename: r.FileName,
 			Score:             score,
 			MatchType:         types.MatchTypeEmbedding,
+			DocumentKind:      r.DocumentKind,
+			NodeID:            r.NodeID,
+			NodeKind:          r.NodeKind,
+			SectionID:         r.SectionID,
 			Metadata: map[string]string{
 				"org_name":        r.OrgName,
 				"doc_type":        r.DocType,
@@ -343,6 +427,10 @@ func (e *ylswEngine) search(
 				"doc_date":        r.DocDate,
 				"source":          r.Source,
 				"engine_chunk_id": r.ChunkID,
+				"document_kind":   r.DocumentKind,
+				"node_id":         r.NodeID,
+				"node_kind":       r.NodeKind,
+				"section_id":      r.SectionID,
 			},
 		})
 	}
@@ -379,6 +467,24 @@ func (e *ylswEngine) IngestDocument(
 		payload["doc_title"] = meta.DocTitle
 		payload["doc_type"] = meta.DocType
 		payload["product_name"] = meta.ProductName
+		if meta.DocumentKind != "" {
+			payload["document_kind"] = meta.DocumentKind
+		}
+		if meta.NodeID != "" {
+			payload["node_id"] = meta.NodeID
+		}
+		if meta.NodeKind != "" {
+			payload["node_kind"] = meta.NodeKind
+		}
+		if meta.ParentNodeID != "" {
+			payload["parent_node_id"] = meta.ParentNodeID
+		}
+		if meta.KnowledgeID != "" {
+			payload["knowledge_id"] = meta.KnowledgeID
+		}
+		if meta.KnowledgeStatus != "" {
+			payload["knowledge_status"] = meta.KnowledgeStatus
+		}
 		if meta.CustomMetadata != nil {
 			payload["custom_metadata"] = meta.CustomMetadata
 		}
@@ -468,6 +574,9 @@ func (e *ylswEngine) UpdateDocumentMetadata(
 		payloadMap["doc_title"] = meta.DocTitle
 		payloadMap["doc_type"] = meta.DocType
 		payloadMap["product_name"] = meta.ProductName
+		if meta.KnowledgeStatus != "" {
+			payloadMap["knowledge_status"] = meta.KnowledgeStatus
+		}
 		if meta.CustomMetadata != nil {
 			payloadMap["custom_metadata"] = meta.CustomMetadata
 		}

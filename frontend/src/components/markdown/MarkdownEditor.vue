@@ -88,6 +88,13 @@
       <button type="button" :title="$t('manualEditor.toolbar.blockquote')" @click="applyBlockquote">❝</button>
       <button type="button" :title="$t('manualEditor.toolbar.codeBlock')" @click="insertCodeBlock">&lt;/&gt;</button>
       <button type="button" :title="$t('markdownEditor.wikiLink')" @click="applyWikiLink">[[ ]]</button>
+      <button
+        v-if="knowledgeBaseId && !readonly"
+        type="button"
+        :title="$t('markdownEditor.insertImage')"
+        :disabled="uploading"
+        @click="pickImage"
+      >▧</button>
       <button v-if="showAskGaze" type="button" class="is-accent" @click="askGaze">{{ $t('markdownEditor.askGaze') }}</button>
     </div>
 
@@ -99,6 +106,14 @@
       <span>Markdown · UTF-8</span>
       <span class="md-editor__save" :class="`is-${saveLabelKey}`">{{ $t(`markdownEditor.${saveLabelKey}`) }}</span>
     </footer>
+    <input
+      ref="assetInput"
+      type="file"
+      accept="image/png,image/jpeg,image/gif,image/webp"
+      multiple
+      hidden
+      @change="onAssetInputChange"
+    />
   </div>
 </template>
 
@@ -106,6 +121,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
+import { hydrateProtectedFileImages } from '@/utils/security'
+import { uploadKnowledgeAsset } from '@/api/knowledge-base'
+import { MessagePlugin } from 'tdesign-vue-next'
 import { renderMermaidInContainer } from '@/utils/mermaidShared'
 import {
   scanHeadings,
@@ -128,6 +146,7 @@ const props = withDefaults(
     showOutline?: boolean
     showAskGaze?: boolean
     minHeight?: string
+    knowledgeBaseId?: string
   }>(),
   {
     defaultMode: 'edit',
@@ -176,6 +195,8 @@ let splitDragStartX = 0
 let splitDragStartRatio = 0.5
 let splitDragWidth = 0
 let sourceScroller: HTMLElement | null = null
+let editorDom: HTMLElement | null = null
+const MAX_IMAGE_UPLOAD = 20
 
 const editor = useCodeMirror({
   host: cmHost,
@@ -271,8 +292,16 @@ const saveLabelKey = computed(() => {
 
 const previewHtml = computed(() => renderDocumentPreviewMarkdown(props.modelValue))
 watch(previewHtml, () => {
-  nextTick(() => recomputeHeadingIndex())
-})
+  nextTick(() => {
+    recomputeHeadingIndex()
+    if (props.knowledgeBaseId) {
+      void hydrateProtectedFileImages(
+        previewEl.value,
+        props.knowledgeBaseId ? { mode: 'knowledgeBase', kbId: props.knowledgeBaseId } : undefined,
+      )
+    }
+  })
+}, { immediate: true })
 
 let mermaidSeq = 0
 async function renderPreviewMermaid() {
@@ -371,6 +400,71 @@ function insertCodeBlock() {
   const { from, to } = currentSelection()
   editor.applyEdit(toggleCodeBlock(docText.value, from, to, t('manualEditor.placeholders.codeBlock')))
   floating.visible = false
+}
+
+const assetInput = ref<HTMLInputElement | null>(null)
+const uploading = ref(false)
+
+function pickImage() {
+  if (props.readonly || uploading.value || !props.knowledgeBaseId) return
+  assetInput.value?.click()
+}
+
+function onAssetInputChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  void uploadImageFiles(files, editor.selection.from)
+}
+
+function imageFiles(files: File[]): File[] {
+  return files.filter((file) => file.type.startsWith('image/') && file.type !== 'image/svg+xml')
+}
+
+async function uploadImageFiles(files: File[], position?: number) {
+  if (!props.knowledgeBaseId || props.readonly) return
+  let images = imageFiles(files)
+  if (!images.length) return
+  if (images.length > MAX_IMAGE_UPLOAD) {
+    MessagePlugin.warning(t('markdownEditor.imageTooMany', { limit: MAX_IMAGE_UPLOAD }))
+    images = images.slice(0, MAX_IMAGE_UPLOAD)
+  }
+  uploading.value = true
+  let pos = Math.max(0, Math.min(position ?? editor.selection.from, docText.value.length))
+  try {
+    for (const file of images) {
+      try {
+        const result = await uploadKnowledgeAsset(props.knowledgeBaseId, file)
+        const rawAlt = file.name.replace(/\.[^.]+$/, '') || result.original_name || 'image'
+        const alt = rawAlt.replace(/[\[\]()\r\n]/g, ' ').trim() || 'image'
+        const snippet = `![${alt}](${result.reference})\n`
+        pos = Math.min(pos, docText.value.length)
+        editor.applyChanges([{ from: pos, to: pos, insert: snippet }])
+        pos += snippet.length
+      } catch (error) {
+        const message = (error as { message?: string } | null)?.message || t('markdownEditor.imageUploadGeneric')
+        MessagePlugin.error(t('markdownEditor.imageUploadFailed', { name: file.name, message }))
+      }
+    }
+  } finally {
+    uploading.value = false
+  }
+}
+
+function onEditorPaste(event: ClipboardEvent) {
+  if (!props.knowledgeBaseId || props.readonly) return
+  const files = Array.from(event.clipboardData?.files || [])
+  if (!imageFiles(files).length) return
+  event.preventDefault()
+  void uploadImageFiles(files, editor.selection.from)
+}
+
+function onEditorDrop(event: DragEvent) {
+  if (!props.knowledgeBaseId || props.readonly) return
+  const files = Array.from(event.dataTransfer?.files || [])
+  if (!imageFiles(files).length) return
+  event.preventDefault()
+  void uploadImageFiles(files, editor.selection.from)
 }
 
 function applyWikiLink() {
@@ -534,6 +628,9 @@ onMounted(() => {
   nextTick(() => {
     sourceScroller = editor.scrollDOM()
     sourceScroller?.addEventListener('scroll', onSourceScroll, { passive: true })
+    editorDom = editor.view.value?.contentDOM ?? null
+    editorDom?.addEventListener('paste', onEditorPaste, { capture: true })
+    editorDom?.addEventListener('drop', onEditorDrop, { capture: true })
     recomputeHeadingIndex()
     void renderPreviewMermaid()
   })
@@ -542,6 +639,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('pointermove', onSplitDrag)
   sourceScroller?.removeEventListener('scroll', onSourceScroll)
+  editorDom?.removeEventListener('paste', onEditorPaste, { capture: true })
+  editorDom?.removeEventListener('drop', onEditorDrop, { capture: true })
+  editorDom = null
   if (headingJumpTimer) clearTimeout(headingJumpTimer)
 })
 </script>

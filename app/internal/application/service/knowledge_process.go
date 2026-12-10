@@ -143,6 +143,15 @@ func (s *knowledgeService) cloneKnowledge(
 	if err = s.CloneChunk(ctx, src, dst); err != nil {
 		return err
 	}
+	if err = s.cloneDocumentAssets(ctx, src, dst); err != nil {
+		return err
+	}
+	if s.docVersions != nil {
+		if err = s.docVersions.CloneVersions(ctx, src.TenantID, sourceKB.ID, src.ID,
+			dst.TenantID, targetKB.ID, dst.ID); err != nil {
+			return err
+		}
+	}
 	before := *dst
 	state.Phase = "done"
 	if err = setTransferState(dst, state); err != nil {
@@ -632,6 +641,13 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	tenantInfo.StorageUsed += totalStorageSize
 	if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, totalStorageSize); err != nil {
 		logger.GetLogger(ctx).WithField("error", err).Errorf("processChunks update tenant storage used failed")
+	}
+	if s.docVersions != nil && kb.Type != types.KnowledgeBaseTypeFAQ &&
+		knowledge.Type != types.KnowledgeTypeFAQ {
+		if err := s.docVersions.RebuildDocumentGraph(ctx, knowledge.TenantID,
+			knowledge.KnowledgeBaseID, knowledge.ID); err != nil {
+			logger.Warnf(ctx, "processChunks graph rebuild failed for %s: %v", knowledge.ID, err)
+		}
 	}
 	logger.GetLogger(ctx).Infof("processChunks successfully")
 }

@@ -46,6 +46,7 @@ class ChunkStore:
                     "c.position_start, c.position_end, c.doc_type, c.product_name, "
                     "c.knowledge_base_id, c.source_chunk_id, c.chunk_type, "
                     "c.image_url, c.image_caption, c.image_ocr, c.parent_source_chunk_id, "
+                    "c.document_kind, c.node_id, c.node_kind, c.section_id, "
                     "d.file_name, d.org_name, d.doc_number, d.doc_date, d.doc_title "
                     "FROM chunks c "
                     "JOIN documents d ON c.document_id = d.id "
@@ -61,7 +62,8 @@ class ChunkStore:
 
                 cur.execute(
                     "SELECT id, lifecycle_status, effective_date, expiry_date, "
-                    "source_doc_id, knowledge_base_id "
+                    "source_doc_id, knowledge_base_id, document_kind, node_id, "
+                    "node_kind, parent_node_id, knowledge_id, knowledge_status "
                     "FROM documents"
                 )
                 doc_meta = cur.fetchall()
@@ -88,6 +90,12 @@ class ChunkStore:
                 "expiry_date": row.get("expiry_date"),
                 "source_doc_id": row.get("source_doc_id") or "",
                 "knowledge_base_id": row.get("knowledge_base_id") or "",
+                "document_kind": row.get("document_kind") or "content",
+                "node_id": row.get("node_id") or "",
+                "node_kind": row.get("node_kind") or "",
+                "parent_node_id": row.get("parent_node_id") or "",
+                "knowledge_id": row.get("knowledge_id") or "",
+                "knowledge_status": row.get("knowledge_status") or "normal",
             }
 
         # child 索引
@@ -150,10 +158,40 @@ class ChunkStore:
         if meta is None:
             return False
         for key in ("lifecycle_status", "effective_date", "expiry_date",
-                    "source_doc_id", "knowledge_base_id"):
+                    "source_doc_id", "knowledge_base_id", "document_kind", "node_id",
+                    "node_kind", "parent_node_id", "knowledge_id", "knowledge_status"):
             if key in fields and fields[key] is not None:
                 meta[key] = fields[key]
         return True
+
+    def scoped_chunk_ids(self, kb_ids=None, document_ids=None, document_kinds=None,
+                         node_kinds=None, node_ids=None, section_ids=None) -> set:
+        """Chunk IDs matching the current graph/scope filters (exact scan set)."""
+        wanted_kb = {str(v) for v in (kb_ids or []) if str(v).strip()}
+        wanted_docs = {str(v) for v in (document_ids or []) if str(v).strip()}
+        wanted_doc_kind = {str(v) for v in (document_kinds or []) if str(v).strip()}
+        wanted_node_kind = {str(v) for v in (node_kinds or []) if str(v).strip()}
+        wanted_nodes = {str(v) for v in (node_ids or []) if str(v).strip()}
+        wanted_sections = {str(v) for v in (section_ids or []) if str(v).strip()}
+        out = set()
+        for chunk_id, row in self._by_chunk_id.items():
+            meta = self._doc_meta.get(row.get("document_id")) or {}
+            if wanted_kb and str(row.get("knowledge_base_id") or meta.get("knowledge_base_id") or "") not in wanted_kb:
+                continue
+            if wanted_docs and str(meta.get("source_doc_id") or "") not in wanted_docs:
+                continue
+            if wanted_doc_kind and str(row.get("document_kind") or "content") not in wanted_doc_kind:
+                continue
+            if wanted_node_kind and str(row.get("node_kind") or "") not in wanted_node_kind:
+                continue
+            if wanted_nodes and str(row.get("node_id") or "") not in wanted_nodes:
+                continue
+            if wanted_sections and str(row.get("section_id") or "") not in wanted_sections:
+                continue
+            if str(meta.get("knowledge_status") or "normal") in ("archived", "recycled"):
+                continue
+            out.add(chunk_id)
+        return out
 
     def resolve(self, faiss_hits: list) -> list[dict]:
         """FAISS (vector_id, score) → 含文本+元数据的结果（与原 _resolve_faiss_results 同构）。"""
@@ -186,6 +224,10 @@ class ChunkStore:
                 "image_caption": r.get("image_caption") or "",
                 "image_ocr": r.get("image_ocr") or "",
                 "parent_source_chunk_id": r.get("parent_source_chunk_id") or "",
+                "document_kind": r.get("document_kind") or "content",
+                "node_id": r.get("node_id") or "",
+                "node_kind": r.get("node_kind") or "",
+                "section_id": r.get("section_id") or "",
             })
         if len(results) != len(faiss_hits):
             logger.warning(

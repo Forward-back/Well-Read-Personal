@@ -124,7 +124,8 @@ type KnowledgeSearchTool struct {
 	chunkService         interfaces.ChunkService
 	searchTargets        types.SearchTargets // Pre-computed unified search targets
 	ragEngine            engine.RAGEngine    // YLSW retrieval engine (only engine)
-	config               *config.Config      // Global config for fallback values
+	graphRecall          interfaces.KnowledgeGraphRecallService
+	config               *config.Config // Global config for fallback values
 
 	seenMu     sync.Mutex
 	seenChunks map[string]bool
@@ -137,6 +138,7 @@ func NewKnowledgeSearchTool(
 	chunkService interfaces.ChunkService,
 	searchTargets types.SearchTargets,
 	ragEngine engine.RAGEngine,
+	graphRecall interfaces.KnowledgeGraphRecallService,
 	cfg *config.Config,
 ) *KnowledgeSearchTool {
 	return &KnowledgeSearchTool{
@@ -146,6 +148,7 @@ func NewKnowledgeSearchTool(
 		chunkService:         chunkService,
 		searchTargets:        searchTargets,
 		ragEngine:            ragEngine,
+		graphRecall:          graphRecall,
 		config:               cfg,
 		seenChunks:           make(map[string]bool),
 	}
@@ -235,9 +238,42 @@ func (t *KnowledgeSearchTool) Execute(ctx context.Context, args json.RawMessage)
 	}
 	logger.Infof(ctx, "[Tool][KnowledgeSearch] Search params: top_k=%d", topK)
 
-	// 检索统一走 YLSW 引擎（唯一检索引擎）：多查询合并去重 + RRF + 精排
-	// 由引擎完成，工具层不再做二次 rerank/MMR。
-	engineResults, err := t.ragEngine.Search(ctx, queries, kbIDs, topK)
+	documentIDs := knowledgeIDsFromTargets(searchTargets)
+	graphContext := ""
+	var plan *types.GraphRecallPlan
+	if t.graphRecall != nil {
+		var planErr error
+		plan, planErr = t.graphRecall.Prepare(ctx, types.GraphRecallScope{
+			TenantID:         firstTenantID(searchTargets),
+			KnowledgeBaseIDs: kbIDs,
+			DocumentIDs:      documentIDs,
+		}, queries, topK)
+		if planErr != nil {
+			logger.Warnf(ctx, "[Tool][KnowledgeSearch] graph recall failed, falling back: %v", planErr)
+			plan = nil
+		} else if plan != nil && plan.Degraded != "" {
+			logger.Infof(ctx, "[Tool][KnowledgeSearch] graph recall degraded: %s", plan.Degraded)
+		}
+	}
+
+	var engineResults []*types.SearchResult
+	var err error
+	if plan != nil && plan.Degraded == "" && len(plan.DocumentIDs) > 0 {
+		if graphEngine, ok := t.ragEngine.(engine.GraphRAGEngine); ok {
+			engineResults, err = graphEngine.SearchNodes(ctx, queries, kbIDs, engine.SearchOptions{
+				DocumentIDs:   plan.DocumentIDs,
+				DocumentKinds: plan.DocumentKinds,
+			}, topK)
+			if err == nil && len(engineResults) > 0 {
+				graphContext = formatGraphContext(plan.ContextBlocks)
+			} else if err != nil {
+				logger.Warnf(ctx, "[Tool][KnowledgeSearch] graph fine recall failed, falling back: %v", err)
+			}
+		}
+	}
+	if len(engineResults) == 0 {
+		engineResults, err = t.searchPlain(ctx, queries, kbIDs, documentIDs, topK)
+	}
 	if err != nil {
 		logger.Errorf(ctx, "[Tool][KnowledgeSearch] Engine search failed: %v", err)
 		return &types.ToolResult{
@@ -272,13 +308,98 @@ func (t *KnowledgeSearchTool) Execute(ctx context.Context, args json.RawMessage)
 
 	// Build output
 	logger.Infof(ctx, "[Tool][KnowledgeSearch] Formatting output with %d final results", len(deduplicatedResults))
-	result, err := t.formatOutput(ctx, deduplicatedResults, kbIDs, queries)
+	result, err := t.formatOutput(ctx, deduplicatedResults, kbIDs, queries, graphContext)
 	if err != nil {
 		logger.Errorf(ctx, "[Tool][KnowledgeSearch] Failed to format output: %v", err)
 		return result, err
 	}
 	logger.Infof(ctx, "[Tool][KnowledgeSearch] Output: %s", result.Output)
 	return result, nil
+}
+
+func (t *KnowledgeSearchTool) searchPlain(
+	ctx context.Context, queries, kbIDs, documentIDs []string, topK int,
+) ([]*types.SearchResult, error) {
+	if len(documentIDs) > 0 {
+		if graphEngine, ok := t.ragEngine.(engine.GraphRAGEngine); ok {
+			return graphEngine.SearchNodes(ctx, queries, kbIDs, engine.SearchOptions{
+				DocumentIDs:   documentIDs,
+				DocumentKinds: []string{"content"},
+			}, topK)
+		}
+		return t.ragEngine.SearchDocuments(ctx, queries, kbIDs, documentIDs, topK)
+	}
+	return t.ragEngine.Search(ctx, queries, kbIDs, topK)
+}
+
+func knowledgeIDsFromTargets(targets types.SearchTargets) []string {
+	seen := make(map[string]struct{})
+	out := make([]string, 0)
+	for _, target := range targets {
+		if target == nil {
+			continue
+		}
+		for _, id := range target.KnowledgeIDs {
+			if id == "" {
+				continue
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func firstTenantID(targets types.SearchTargets) uint64 {
+	for _, target := range targets {
+		if target != nil && target.TenantID != 0 {
+			return target.TenantID
+		}
+	}
+	return 0
+}
+
+func formatGraphContext(blocks []types.GraphRecallBlock) string {
+	if len(blocks) == 0 {
+		return ""
+	}
+	var ob strings.Builder
+	ob.WriteString("<graph_context>\n")
+	ob.WriteString("节点卡与关系只用于定位范围，不是证据；引用只能来自 search_results 中的正文。\n")
+	used := 0
+	for _, block := range blocks {
+		text := strings.TrimSpace(block.Text)
+		if text == "" {
+			continue
+		}
+		runes := []rune(text)
+		if len(runes) > 1200 {
+			runes = runes[:1200]
+		}
+		text = string(runes)
+		if used+len(text) > 6000 {
+			remaining := 6000 - used
+			if remaining <= 0 {
+				break
+			}
+			runes = []rune(text)
+			if len(runes) > remaining {
+				runes = runes[:remaining]
+			}
+			text = string(runes)
+		}
+		ob.WriteString(fmt.Sprintf("<block kind=\"%s\" node_id=\"%s\">\n%s\n</block>\n",
+			xmlEscape(block.Kind), xmlEscape(block.NodeID), xmlEscape(text)))
+		used += len(text)
+		if used >= 6000 {
+			break
+		}
+	}
+	ob.WriteString("</graph_context>")
+	return ob.String()
 }
 
 func (t *KnowledgeSearchTool) getFAQMetadata(
@@ -352,6 +473,7 @@ func (t *KnowledgeSearchTool) formatOutput(
 	results []*searchResultWithMeta,
 	kbsToSearch []string,
 	queries []string,
+	graphContext string,
 ) (*types.ToolResult, error) {
 	if len(results) == 0 {
 		data := map[string]interface{}{
@@ -387,6 +509,10 @@ func (t *KnowledgeSearchTool) formatOutput(
 	// agents and downstream consumers see a single consistent shape across
 	// all retrieval tools.
 	var ob strings.Builder
+	if graphContext != "" {
+		ob.WriteString(graphContext)
+		ob.WriteString("\n")
+	}
 	ob.WriteString(fmt.Sprintf("<search_results count=\"%d\">\n", len(results)))
 	for _, q := range queries {
 		ob.WriteString(fmt.Sprintf("<query>%s</query>\n", xmlEscape(q)))

@@ -221,6 +221,31 @@ func (s *minioFileService) SaveBytes(ctx context.Context, data []byte, tenantID 
 	return fmt.Sprintf("minio://%s/%s", s.bucketName, objectName), nil
 }
 
+// SaveBytesAt writes bytes to a caller-selected object name beneath the bucket.
+func (s *minioFileService) SaveBytesAt(
+	ctx context.Context, data []byte, tenantID uint64, relativePath string,
+	meta interfaces.ResourceRegistration,
+) (string, error) {
+	objectName := strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(relativePath)), "/")
+	if objectName == "" {
+		return "", fmt.Errorf("asset path is required")
+	}
+	if err := utils.SafeObjectKey(objectName); err != nil {
+		return "", fmt.Errorf("invalid asset path: %w", err)
+	}
+	contentType := meta.MimeType
+	if contentType == "" {
+		contentType = utils.GetContentTypeByExt(filepath.Ext(objectName))
+	}
+	reader := bytes.NewReader(data)
+	if _, err := s.client.PutObject(ctx, s.bucketName, objectName, reader, int64(len(data)), minio.PutObjectOptions{
+		ContentType: contentType,
+	}); err != nil {
+		return "", fmt.Errorf("failed to upload asset to MinIO: %w", err)
+	}
+	return fmt.Sprintf("minio://%s/%s", s.bucketName, objectName), nil
+}
+
 // GetFileURL returns a presigned download URL for the file
 func (s *minioFileService) GetFileURL(ctx context.Context, filePath string) (string, error) {
 	objectName, err := s.parseMinioFilePath(filePath)
