@@ -99,9 +99,9 @@ func (s *sessionService) KnowledgeQAFusion(
 
 	graphOpts, graphEnabled := s.buildGraphChatOptions(ctx, qaReq.KnowledgeBaseIDs, question)
 	if graphEnabled {
-		logger.Infof(ctx, "[graph] two-stage recall nodes=%d blocks=%d", len(graphOpts.NodeIDs), len(graphOpts.ContextBlocks))
+		logger.Infof(ctx, "[graph] two-stage recall docs=%d blocks=%d", len(graphOpts.DocumentIDs), len(graphOpts.ContextBlocks))
 	} else {
-		logger.Infof(ctx, "[graph] fallback to plain retrieval kb=%s", kbID)
+		logger.Infof(ctx, "[graph] fallback to plain retrieval kb=%v", qaReq.KnowledgeBaseIDs)
 	}
 
 	streamChat := func(onDelta func(string), onRefs func([]*types.SearchResult), onStage func(string, map[string]int, int64, map[string]interface{})) (string, []*types.SearchResult, error) {
@@ -110,6 +110,7 @@ func (s *sessionService) KnowledgeQAFusion(
 				return graphEngine.StreamChatOptions(ctx, question, qaReq.KnowledgeBaseIDs,
 					graphOpts, skillInjection, qaReq.AnswerMode, onDelta, onRefs, onStage)
 			}
+			logger.Warnf(ctx, "[graph] engine does not implement GraphRAGEngine; falling back to plain retrieval")
 		}
 		return s.ragEngine.StreamChat(ctx, question, qaReq.KnowledgeBaseIDs,
 			skillInjection, qaReq.AnswerMode, onDelta, onRefs, onStage)

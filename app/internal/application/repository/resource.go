@@ -31,6 +31,12 @@ func (r *resourceRepository) GetByID(ctx context.Context, id string) (*types.Sto
 	return &resource, err
 }
 
+func (r *resourceRepository) UpdateKBID(ctx context.Context, id, kbID string) error {
+	return r.db.WithContext(ctx).Model(&types.StoredResource{}).
+		Where("id = ? AND state = ?", id, types.ResourceStateActive).
+		Update("kb_id", kbID).Error
+}
+
 func (r *resourceRepository) GetByHandle(ctx context.Context, handle string) (*types.StoredResource, error) {
 	var resource types.StoredResource
 	err := r.db.WithContext(ctx).

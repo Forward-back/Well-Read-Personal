@@ -126,7 +126,7 @@ type KnowledgeBase struct {
 	GraphEnabled bool `yaml:"graph_enabled" json:"graph_enabled" gorm:"column:graph_enabled;not null;default:false"`
 	// CardCoarseEnabled allows falling back to plain retrieval without
 	// deleting graph data.
-	CardCoarseEnabled bool `yaml:"card_coarse_enabled" json:"card_coarse_enabled" gorm:"column:card_coarse_enabled;not null;default:true"`
+	CardCoarseEnabled bool `yaml:"card_coarse_enabled" json:"card_coarse_enabled" gorm:"column:card_coarse_enabled;not null"`
 	IsPinned          bool `yaml:"is_pinned"               json:"is_pinned"               gorm:"-"`
 	// PinnedAt records when the current caller pinned this knowledge
 	// base; nil when they have not.

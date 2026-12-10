@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"gaze/internal/engine"
+	"gaze/internal/logger"
 	"gaze/internal/types"
 )
 
@@ -21,6 +22,17 @@ func (s *sessionService) buildGraphChatOptions(
 		KnowledgeBaseIDs: kbIDs,
 	}, []string{question}, 8)
 	if err != nil || plan == nil || plan.Degraded != "" || len(plan.DocumentIDs) == 0 {
+		reason := "empty_plan"
+		if plan != nil && plan.Degraded != "" {
+			reason = plan.Degraded
+		}
+		logger.Infof(ctx, "[graph-recall] degraded: %s (err=%v)", reason, err)
+		return engine.ChatOptions{}, false
+	}
+	// Narrowing document_ids while searching the full KB set would silently
+	// drop KBs the plan did not cover (e.g. graph disabled or no card hits).
+	if !plan.CoversKnowledgeBases(kbIDs) {
+		logger.Infof(ctx, "[graph-recall] degraded: kb_coverage_mismatch")
 		return engine.ChatOptions{}, false
 	}
 	blocks := make([]engine.ContextBlock, 0, len(plan.ContextBlocks))

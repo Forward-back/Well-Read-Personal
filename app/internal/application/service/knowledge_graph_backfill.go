@@ -100,7 +100,7 @@ func (s *KnowledgeGraphBackfillService) backfill(ctx context.Context) {
 					continue
 				}
 				nodes, err := s.graph.ListNodesByKnowledgeIDs(ctx, tenant.ID, []string{doc.ID})
-				if err == nil && len(nodes) > 0 {
+				if err == nil && docGraphCardsReady(nodes) {
 					continue
 				}
 				if err := s.docGraph.RebuildDocumentGraph(ctx, tenant.ID, kb.ID, doc.ID); err != nil {
@@ -114,4 +114,23 @@ func (s *KnowledgeGraphBackfillService) backfill(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// docGraphCardsReady reports whether every node already has a successfully
+// synced card. A rebuild that failed to push a card leaves
+// card_sync_status=failed; treating "nodes exist" as done would lose that card
+// forever after a transient RAG outage.
+func docGraphCardsReady(nodes []*types.KnowledgeNode) bool {
+	if len(nodes) == 0 {
+		return false
+	}
+	for _, node := range nodes {
+		if node == nil {
+			continue
+		}
+		if node.CardSyncStatus != types.CardSyncStatusSynced {
+			return false
+		}
+	}
+	return true
 }

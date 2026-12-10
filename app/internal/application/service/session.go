@@ -117,7 +117,6 @@ type sessionService struct {
 	tenantSkillRepo   repository.TenantSkillRepository
 	ragEngine         engine.RAGEngine                  // Retrieval/generation engine (YLSW)
 	docVersions       interfaces.DocumentVersionService // Citation version binding
-	graphRepo         interfaces.KnowledgeGraphRepository
 	graphRecall       interfaces.KnowledgeGraphRecallService
 }
 
@@ -144,7 +143,6 @@ func NewSessionService(cfg *config.Config,
 	tenantSkillRepo repository.TenantSkillRepository,
 	ragEngine engine.RAGEngine,
 	docVersions interfaces.DocumentVersionService,
-	graphRepo interfaces.KnowledgeGraphRepository,
 	graphRecall interfaces.KnowledgeGraphRecallService,
 ) interfaces.SessionService {
 	return &sessionService{
@@ -170,7 +168,6 @@ func NewSessionService(cfg *config.Config,
 		tenantSkillRepo:       tenantSkillRepo,
 		ragEngine:             ragEngine,
 		docVersions:           docVersions,
-		graphRepo:             graphRepo,
 		graphRecall:           graphRecall,
 	}
 }

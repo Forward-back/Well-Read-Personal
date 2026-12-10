@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -60,6 +61,15 @@ func (s *documentVersionService) rebuildDocumentGraph(
 		return nil
 	}
 	sort.SliceStable(chunks, func(i, j int) bool { return chunks[i].ChunkIndex < chunks[j].ChunkIndex })
+	// Disabled chunks are user-removed content: they must not feed section
+	// text, cards or graph bindings.
+	enabledChunks := make([]*types.Chunk, 0, len(chunks))
+	for _, chunk := range chunks {
+		if chunk != nil && chunk.IsEnabled {
+			enabledChunks = append(enabledChunks, chunk)
+		}
+	}
+	chunks = enabledChunks
 
 	docNodeID := "d:" + knowledgeID
 	docNode := &types.KnowledgeNode{
@@ -79,45 +89,62 @@ func (s *documentVersionService) rebuildDocumentGraph(
 	stack := make([]*docSectionDraft, 0)
 	pathSeen := make(map[string]int)
 	ordinal := 0
+	fenceMarker := ""
 	for _, chunk := range chunks {
 		if chunk == nil {
 			continue
 		}
 		for _, line := range strings.Split(chunk.Content, "\n") {
-			if match := docHeadingRE.FindStringSubmatch(line); len(match) == 3 {
-				level := len(match[1])
-				title := strings.TrimSpace(match[2])
-				for len(stack) > 0 && stack[len(stack)-1].level >= level {
-					stack = stack[:len(stack)-1]
+			trimmed := strings.TrimSpace(line)
+			fenceLine := false
+			if fenceMarker != "" {
+				fenceLine = strings.HasPrefix(trimmed, fenceMarker)
+				if fenceLine {
+					fenceMarker = ""
 				}
-				parentID := docNodeID
-				parentPath := ""
-				if len(stack) > 0 {
-					parentID = stack[len(stack)-1].nodeID
-					parentPath = stack[len(stack)-1].path
+			} else if strings.HasPrefix(trimmed, "```") {
+				fenceMarker = "```"
+				fenceLine = true
+			} else if strings.HasPrefix(trimmed, "~~~") {
+				fenceMarker = "~~~"
+				fenceLine = true
+			}
+			if !fenceLine && fenceMarker == "" {
+				if match := docHeadingRE.FindStringSubmatch(line); len(match) == 3 {
+					level := len(match[1])
+					title := strings.TrimSpace(match[2])
+					for len(stack) > 0 && stack[len(stack)-1].level >= level {
+						stack = stack[:len(stack)-1]
+					}
+					parentID := docNodeID
+					parentPath := ""
+					if len(stack) > 0 {
+						parentID = stack[len(stack)-1].nodeID
+						parentPath = stack[len(stack)-1].path
+					}
+					ordinal++
+					path := title
+					if parentPath != "" {
+						path = parentPath + " > " + title
+					}
+					pathSeen[path]++
+					if pathSeen[path] > 1 {
+						path = fmt.Sprintf("%s #%d", path, pathSeen[path])
+					}
+					key := shortSectionKey(path, ordinal)
+					current = &docSectionDraft{
+						nodeID:   fmt.Sprintf("s:%s:%s", knowledgeID, key),
+						path:     path,
+						title:    title,
+						level:    level,
+						parentID: parentID,
+					}
+					current.content.WriteString(line)
+					current.content.WriteString("\n")
+					sections = append(sections, current)
+					stack = append(stack, current)
+					continue
 				}
-				ordinal++
-				path := title
-				if parentPath != "" {
-					path = parentPath + " > " + title
-				}
-				pathSeen[path]++
-				if pathSeen[path] > 1 {
-					path = fmt.Sprintf("%s #%d", path, pathSeen[path])
-				}
-				key := shortSectionKey(path, ordinal)
-				current = &docSectionDraft{
-					nodeID:   fmt.Sprintf("s:%s:%s", knowledgeID, key),
-					path:     path,
-					title:    title,
-					level:    level,
-					parentID: parentID,
-				}
-				current.content.WriteString(line)
-				current.content.WriteString("\n")
-				sections = append(sections, current)
-				stack = append(stack, current)
-				continue
 			}
 			if current == nil {
 				ordinal++
@@ -206,6 +233,14 @@ func (s *documentVersionService) rebuildDocumentGraph(
 	}
 
 	allKnowledgeIDs := []string{knowledgeID}
+	prevNodes := make(map[string]*types.KnowledgeNode)
+	if existing, listErr := s.graphRepo.ListNodesByKnowledgeIDs(ctx, tenantID, allKnowledgeIDs); listErr == nil {
+		for _, node := range existing {
+			if node != nil {
+				prevNodes[node.ID] = node
+			}
+		}
+	}
 	if err := s.graphRepo.ReplaceNodes(ctx, tenantID, kbID, allKnowledgeIDs, nodes); err != nil {
 		return fmt.Errorf("replace document nodes: %w", err)
 	}
@@ -250,6 +285,9 @@ func (s *documentVersionService) rebuildDocumentGraph(
 			targets[key] = id
 		}
 		for key, id := range docTargets {
+			if id == "" {
+				continue
+			}
 			targets[key] = id
 		}
 		for _, section := range sections {
@@ -298,7 +336,9 @@ func (s *documentVersionService) rebuildDocumentGraph(
 			continue
 		}
 		if mergeChunkGraphBinding(chunk, docNodeID, sectionID) {
-			if err := s.chunkRepo.UpdateChunk(ctx, chunk); err != nil {
+			if err := s.chunkRepo.UpdateChunkMetadata(
+				ctx, chunk.TenantID, chunk.ID, chunk.Metadata,
+			); err != nil {
 				logger.Warnf(ctx, "[doc-graph] update chunk %s failed: %v", chunk.ID, err)
 				continue
 			}
@@ -309,13 +349,29 @@ func (s *documentVersionService) rebuildDocumentGraph(
 		s.pushDocumentContent(ctx, kbID, knowledge, chunks)
 	}
 
+	var cardWg sync.WaitGroup
+	cardSem := make(chan struct{}, 4)
 	for _, node := range nodes {
-		if err := s.pushCardDocument(ctx, kbID, node); err != nil {
-			_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusFailed, err.Error())
+		if prev := prevNodes[node.ID]; prev != nil &&
+			prev.ContentHash == node.ContentHash &&
+			prev.CardSummary == node.CardSummary &&
+			prev.CardSyncStatus == types.CardSyncStatusSynced {
 			continue
 		}
-		_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusSynced, "")
+		node := node
+		cardWg.Add(1)
+		cardSem <- struct{}{}
+		go func() {
+			defer cardWg.Done()
+			defer func() { <-cardSem }()
+			if err := s.pushCardDocument(ctx, kbID, node); err != nil {
+				_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusFailed, err.Error())
+				return
+			}
+			_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusSynced, "")
+		}()
 	}
+	cardWg.Wait()
 	logger.Infof(ctx, "[doc-graph] knowledge=%s nodes=%d edges=%d refs=%d", knowledgeID, len(nodes), len(edges), len(refEdges))
 	return nil
 }

@@ -177,6 +177,10 @@ class FusionEngine:
             "image_caption": item.get("image_caption", ""),
             "image_ocr": item.get("image_ocr", ""),
             "parent_source_chunk_id": item.get("parent_source_chunk_id", ""),
+            "source_doc_id": item.get("source_doc_id", ""),
+            "section_id": item.get("section_id", ""),
+            "node_id": item.get("node_id", ""),
+            "node_kind": item.get("node_kind", ""),
         }
 
     @staticmethod

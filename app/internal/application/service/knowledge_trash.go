@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"gaze/internal/application/service/retriever"
@@ -95,9 +96,19 @@ func (s *knowledgeService) deleteKnowledgeGraph(ctx context.Context, tenantID ui
 		return
 	}
 	if s.ragEngine != nil {
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, 4)
 		for _, nodeID := range nodeIDs {
-			s.deleteFromEngine(ctx, types.CardDocumentID(nodeID))
+			nodeID := nodeID
+			wg.Add(1)
+			sem <- struct{}{}
+			go func() {
+				defer wg.Done()
+				defer func() { <-sem }()
+				s.deleteFromEngine(ctx, types.CardDocumentID(nodeID))
+			}()
 		}
+		wg.Wait()
 	}
 }
 
@@ -141,7 +152,7 @@ func (s *knowledgeService) RestoreDocuments(ctx context.Context, knowledgeIDs []
 		return nil, err
 	}
 	restored := make([]string, 0, len(ids))
-	kbsToRebuild := make(map[string]struct{})
+	restoredDocs := make([]*types.Knowledge, 0, len(ids))
 	for _, id := range ids {
 		row, err := s.repo.GetKnowledgeUnscoped(ctx, tenantID, id)
 		if err != nil || row == nil {
@@ -156,21 +167,21 @@ func (s *knowledgeService) RestoreDocuments(ctx context.Context, knowledgeIDs []
 		if _, err := s.ReparseKnowledge(ctx, id, nil); err != nil {
 			logger.Warnf(ctx, "restore knowledge %s reparse enqueue failed: %v", id, err)
 		}
-		kbsToRebuild[row.KnowledgeBaseID] = struct{}{}
 		restored = append(restored, id)
+		restoredDocs = append(restoredDocs, row)
 	}
+	// Rebuild only the restored documents. Non-manual reparse deletes chunks
+	// synchronously, so their graph is rebuilt again by processChunks once
+	// parsing finishes; manual documents keep chunks and rebuild now. A
+	// whole-KB sweep would replace code_file nodes of synced code files with
+	// doc nodes and break code recall.
 	if s.docVersions != nil {
-		for kbID := range kbsToRebuild {
-			docs, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, tenantID, kbID)
-			if err != nil {
+		for _, doc := range restoredDocs {
+			if doc == nil || doc.Type == types.KnowledgeTypeCode || doc.Type == types.KnowledgeTypeFAQ {
 				continue
 			}
-			for _, doc := range docs {
-				if doc != nil {
-					if err := s.docVersions.RebuildDocumentGraph(ctx, tenantID, kbID, doc.ID); err != nil {
-						logger.Warnf(ctx, "restore graph %s failed: %v", doc.ID, err)
-					}
-				}
+			if err := s.docVersions.RebuildDocumentGraph(ctx, tenantID, doc.KnowledgeBaseID, doc.ID); err != nil {
+				logger.Warnf(ctx, "restore graph %s failed: %v", doc.ID, err)
 			}
 		}
 	}

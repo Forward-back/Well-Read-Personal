@@ -309,7 +309,11 @@ func codeKnowledgeID(kbID, sourceKey, relPath string) string {
 // not touched (local mode may point at a user-owned directory).
 func (s *knowledgeService) deleteCodeKnowledgeEntry(ctx context.Context, tenantID uint64, id string) error {
 	if s.graphRepo != nil {
-		if nodeIDs, err := s.graphRepo.DeleteByKnowledge(ctx, tenantID, id); err == nil && s.ragEngine != nil {
+		nodeIDs, err := s.graphRepo.DeleteByKnowledge(ctx, tenantID, id)
+		if err != nil {
+			return fmt.Errorf("delete code graph for %s: %w", id, err)
+		}
+		if s.ragEngine != nil {
 			for _, nodeID := range nodeIDs {
 				s.deleteFromEngine(ctx, types.CardDocumentID(nodeID))
 			}

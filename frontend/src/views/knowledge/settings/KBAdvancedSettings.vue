@@ -57,7 +57,6 @@
           </div>
         </div>
       </div>
-      </template>
 
       <div class="setting-row">
         <div class="setting-info">
@@ -83,6 +82,7 @@
           />
         </div>
       </div>
+      </template>
 
       <div class="setting-row">
         <div class="setting-info">
@@ -204,6 +204,9 @@ const localCardCoarseEnabled = ref(props.cardCoarseEnabled ?? true)
 
 watch(() => props.graphEnabled, (value) => {
   localGraphEnabled.value = !!value
+  if (!value) {
+    localCardCoarseEnabled.value = false
+  }
 })
 watch(() => props.cardCoarseEnabled, (value) => {
   localCardCoarseEnabled.value = value !== false
@@ -219,7 +222,9 @@ function emitGraphSettings() {
 
 function handleGraphEnabledChange(value: boolean | string | number) {
   localGraphEnabled.value = Boolean(value)
-  localCardCoarseEnabled.value = localGraphEnabled.value
+  if (!localGraphEnabled.value) {
+    localCardCoarseEnabled.value = false
+  }
   emitGraphSettings()
 }
 

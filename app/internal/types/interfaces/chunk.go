@@ -68,6 +68,9 @@ type ChunkRepository interface {
 	ListChunksByParentIDs(ctx context.Context, tenantID uint64, parentIDs []string) ([]*types.Chunk, error)
 	// UpdateChunk updates a chunk
 	UpdateChunk(ctx context.Context, chunk *types.Chunk) error
+	// UpdateChunkMetadata updates only the metadata column for one chunk,
+	// avoiding a full-row rewrite of content/enabled/index state.
+	UpdateChunkMetadata(ctx context.Context, tenantID uint64, id string, metadata types.JSON) error
 	// CreateChunkRevision stores an immutable snapshot of a superseded revision.
 	CreateChunkRevision(ctx context.Context, revision *types.ChunkRevision) error
 	// SaveChunkRevision atomically snapshots the old row and applies the new

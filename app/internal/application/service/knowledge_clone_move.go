@@ -129,6 +129,12 @@ func cloneChunkImageInfo(
 			continue
 		}
 		originalMatchedURL := img.OriginalURL == img.URL
+		if _, ok := types.ParseResourcePath(img.URL); ok {
+			// Already a managed resource reference; cloneDocumentAssets rewrites
+			// (and clones/adopts) it once. Copying here would create a second
+			// intermediate object per image.
+			continue
+		}
 
 		newURL, cached := urlCache[img.URL]
 		if !cached {

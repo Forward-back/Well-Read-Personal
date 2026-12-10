@@ -1466,10 +1466,10 @@ def _run_retrieval(question: str, top_k: int = None,
     faiss_results = _resolve_faiss_results(faiss_hits)
     kinds = list(document_kinds) if document_kinds else ["content"]
     faiss_results = _filter_by_graph_scope(
-        faiss_results, kb_ids=kb_ids, document_kinds=kinds,
+        faiss_results, kb_ids=kb_ids, document_ids=document_ids, document_kinds=kinds,
         node_kinds=node_kinds, node_ids=node_ids, section_ids=section_ids)
     bm25_results = _filter_by_graph_scope(
-        bm25_results, kb_ids=kb_ids, document_kinds=kinds,
+        bm25_results, kb_ids=kb_ids, document_ids=document_ids, document_kinds=kinds,
         node_kinds=node_kinds, node_ids=node_ids, section_ids=section_ids)
     # If ANN/BM25 candidate pools were consumed by filtered-out cards, run a
     # scoped lexical scan over the exact allowed chunk set. This is the
@@ -1515,7 +1515,8 @@ def _scoped_bm25_fallback(question, candidates, top_k, kb_ids, document_ids,
     if not (bm25_searcher and bm25_searcher.ready and chunk_store):
         return candidates
     allowed = chunk_store.scoped_chunk_ids(
-        kb_ids=kb_ids, document_ids=document_ids, document_kinds=document_kinds,
+        kb_ids=kb_ids, document_ids=document_ids,
+        document_kinds=document_kinds or ["content"],
         node_kinds=node_kinds, node_ids=node_ids, section_ids=section_ids)
     if not allowed:
         return candidates
@@ -1529,7 +1530,10 @@ def _scoped_bm25_fallback(question, candidates, top_k, kb_ids, document_ids,
         if str(candidate.get("chunk_id")) not in seen:
             candidates.append(candidate)
             seen.add(str(candidate.get("chunk_id")))
-    return candidates
+    # Appended BM25 rows were never passed through _attach_doc_meta; without
+    # lifecycle fields _apply_lifecycle defaults them to "effective", letting
+    # expired documents leak through the fallback.
+    return _attach_doc_meta(candidates)
 
 
 def _filter_by_graph_scope(candidates: list[dict], kb_ids=None, document_ids=None,
@@ -1774,8 +1778,10 @@ def _attach_doc_meta(candidates: list[dict]) -> list[dict]:
         if not c.get("knowledge_base_id"):
             c["knowledge_base_id"] = meta.get("knowledge_base_id") or ""
         c["document_kind"] = meta.get("document_kind") or c.get("document_kind") or "content"
-        c["node_id"] = meta.get("node_id") or c.get("node_id") or ""
-        c["node_kind"] = meta.get("node_kind") or c.get("node_kind") or ""
+        if not c.get("node_id"):
+            c["node_id"] = meta.get("node_id") or ""
+        if not c.get("node_kind"):
+            c["node_kind"] = meta.get("node_kind") or ""
         c["parent_node_id"] = meta.get("parent_node_id") or ""
         c["knowledge_id"] = meta.get("knowledge_id") or ""
         c["knowledge_status"] = meta.get("knowledge_status") or "normal"
@@ -2146,7 +2152,18 @@ def handle_update_metadata():
             if not row:
                 return jsonify({"updated": 0, "document_id": doc_uid})
             doc_id = row[0]
-            if knowledge_status:
+            lifecycle_given = any(
+                body.get(k) for k in (
+                    "lifecycle_status", "status", "effective_date",
+                    "expiry_date", "superseded_by",
+                )
+            )
+            if knowledge_status and not lifecycle_given:
+                cur.execute(
+                    "UPDATE documents SET knowledge_status=%s WHERE id=%s",
+                    (knowledge_status, doc_id),
+                )
+            elif knowledge_status:
                 cur.execute(
                     "UPDATE documents SET lifecycle_status=%s, effective_date=%s, "
                     "expiry_date=%s, superseded_by=%s, knowledge_status=%s "

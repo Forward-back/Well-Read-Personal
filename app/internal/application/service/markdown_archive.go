@@ -137,25 +137,52 @@ var wikiImageEmbedRE = regexp.MustCompile(`!\[\[([^\]]+)\]\]`)
 
 // convertWikiImageEmbeds turns Obsidian-style image embeds into standard
 // Markdown so the existing relative-image resolver can migrate them. Non-image
-// wiki embeds are left untouched.
+// wiki embeds are left untouched. Fenced code blocks and inline code spans are
+// skipped so syntax examples are not rewritten or imported.
 func convertWikiImageEmbeds(markdown string) string {
-	return wikiImageEmbedRE.ReplaceAllStringFunc(markdown, func(match string) string {
-		inner := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(match, "![["), "]]"))
-		target := inner
-		alt := ""
-		if idx := strings.IndexByte(inner, '|'); idx >= 0 {
-			target = strings.TrimSpace(inner[:idx])
-			alt = strings.TrimSpace(inner[idx+1:])
+	lines := strings.Split(markdown, "\n")
+	fenceMarker := ""
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if fenceMarker != "" {
+			if strings.HasPrefix(trimmed, fenceMarker) {
+				fenceMarker = ""
+			}
+			continue
 		}
-		ext := strings.TrimPrefix(strings.ToLower(path.Ext(target)), ".")
-		if _, ok := markdownArchiveImageExtensions[ext]; !ok {
-			return match
+		if strings.HasPrefix(trimmed, "```") {
+			fenceMarker = "```"
+			continue
 		}
-		if alt == "" {
-			alt = strings.TrimSuffix(path.Base(target), path.Ext(target))
+		if strings.HasPrefix(trimmed, "~~~") {
+			fenceMarker = "~~~"
+			continue
 		}
-		return "![" + alt + "](" + target + ")"
-	})
+		parts := strings.Split(line, "`")
+		for j := 0; j < len(parts); j += 2 {
+			parts[j] = wikiImageEmbedRE.ReplaceAllStringFunc(parts[j], convertWikiImageMatch)
+		}
+		lines[i] = strings.Join(parts, "`")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func convertWikiImageMatch(match string) string {
+	inner := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(match, "![["), "]]"))
+	target := inner
+	alt := ""
+	if idx := strings.IndexByte(inner, '|'); idx >= 0 {
+		target = strings.TrimSpace(inner[:idx])
+		alt = strings.TrimSpace(inner[idx+1:])
+	}
+	ext := strings.TrimPrefix(strings.ToLower(path.Ext(target)), ".")
+	if _, ok := markdownArchiveImageExtensions[ext]; !ok {
+		return match
+	}
+	if alt == "" {
+		alt = strings.TrimSuffix(path.Base(target), path.Ext(target))
+	}
+	return "![" + alt + "](" + target + ")"
 }
 
 func markdownArchiveGroup(entries []markdownArchiveEntry, archiveName string) string {
@@ -306,7 +333,13 @@ func (s *knowledgeService) importMarkdownArchiveEntry(ctx context.Context,
 	}
 	if s.assetService != nil {
 		if _, bindErr := s.assetService.BindContent(ctx, kb.ID, knowledge.ID, rewritten); bindErr != nil {
-			logger.Warnf(ctx, "[MarkdownArchive] bind assets %s failed: %v", knowledge.ID, bindErr)
+			// Retry once, then surface the failure: unbound assets can be
+			// reclaimed after the 24h grace while the body still references
+			// them.
+			if _, retryErr := s.assetService.BindContent(ctx, kb.ID, knowledge.ID, rewritten); retryErr != nil {
+				logger.Warnf(ctx, "[MarkdownArchive] bind assets %s failed: %v", knowledge.ID, retryErr)
+				recordSkip("图片绑定失败，可能被回收：" + retryErr.Error())
+			}
 		}
 	}
 

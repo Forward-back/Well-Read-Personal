@@ -338,11 +338,11 @@ func (e *ylswEngine) searchWithOptions(
 	}
 	if len(documentIDs) > 0 {
 		payloadMap["document_ids"] = documentIDs
-		// 精读是用户显式选定文档的整篇阅读，废止文档也要能读；graph scope
-		// must not inherit that exemption.
-		if opts.IncludeExpired {
-			payloadMap["include_expired"] = true
-		}
+	}
+	// 精读是用户显式选定文档的整篇阅读，废止文档也要能读；graph scope
+	// must not inherit that exemption.
+	if opts.IncludeExpired {
+		payloadMap["include_expired"] = true
 	}
 	if len(opts.DocumentKinds) > 0 {
 		payloadMap["document_kinds"] = opts.DocumentKinds

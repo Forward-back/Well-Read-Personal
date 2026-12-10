@@ -255,15 +255,38 @@ func (s *localFileService) SaveBytesAt(
 	_ interfaces.ResourceRegistration,
 ) (string, error) {
 	rel := strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(relativePath)), "/")
-	target, err := secutils.SafePathUnderBase(s.baseDir, filepath.FromSlash(rel))
+	target, err := secutils.SafeJoinUnderBase(s.baseDir, rel)
 	if err != nil {
 		return "", fmt.Errorf("invalid asset path: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return "", fmt.Errorf("failed to create asset directory: %w", err)
 	}
-	if err := os.WriteFile(target, data, 0o644); err != nil {
+	// Write to a temp file and rename into place: the deterministic path is
+	// shared by concurrent same-bytes uploads, so a reader must never observe
+	// a half-written file.
+	tmp, err := os.CreateTemp(filepath.Dir(target), ".asset-*")
+	if err != nil {
+		return "", fmt.Errorf("failed to create asset temp file: %w", err)
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
 		return "", fmt.Errorf("failed to write asset: %w", err)
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return "", fmt.Errorf("failed to set asset mode: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return "", fmt.Errorf("failed to close asset: %w", err)
+	}
+	if err := os.Rename(tmpName, target); err != nil {
+		_ = os.Remove(tmpName)
+		return "", fmt.Errorf("failed to publish asset: %w", err)
 	}
 	relPath, _ := filepath.Rel(s.baseDir, target)
 	return localScheme + filepath.ToSlash(relPath), nil

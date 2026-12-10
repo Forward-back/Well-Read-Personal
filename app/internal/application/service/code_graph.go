@@ -184,29 +184,59 @@ func (s *knowledgeService) rebuildCodeSourceGraph(
 	for _, kid := range knowledgeIDs {
 		kids = append(kids, kid)
 	}
-	codeGraphMu.Lock()
-	err := s.graphRepo.ReplaceNodes(ctx, tenantID, kb.ID, kids, nodes)
-	if err == nil {
-		err = s.graphRepo.ReplaceEdgesFrom(ctx, tenantID, nodeIDs, edges)
-		if err != nil {
-			err = fmt.Errorf("replace code edges: %w", err)
+	prevNodes := make(map[string]*types.KnowledgeNode)
+	if existing, listErr := s.graphRepo.ListNodesByKnowledgeIDs(ctx, tenantID, kids); listErr == nil {
+		for _, node := range existing {
+			if node != nil {
+				prevNodes[node.ID] = node
+			}
 		}
-	} else {
-		err = fmt.Errorf("replace code nodes: %w", err)
 	}
-	codeGraphMu.Unlock()
-	if err != nil {
-		return err
+	var replaceErr error
+	func() {
+		codeGraphMu.Lock()
+		defer codeGraphMu.Unlock()
+		err := s.graphRepo.ReplaceNodes(ctx, tenantID, kb.ID, kids, nodes)
+		if err == nil {
+			err = s.graphRepo.ReplaceEdgesFrom(ctx, tenantID, nodeIDs, edges)
+			if err != nil {
+				err = fmt.Errorf("replace code edges: %w", err)
+			}
+		} else {
+			err = fmt.Errorf("replace code nodes: %w", err)
+		}
+		if err != nil {
+			replaceErr = err
+		}
+	}()
+	if replaceErr != nil {
+		return replaceErr
 	}
 
+	var cardWg sync.WaitGroup
+	cardSem := make(chan struct{}, 4)
 	for _, node := range nodes {
-		if err := s.pushNodeCard(ctx, kb.ID, node); err != nil {
-			logger.Warnf(ctx, "[code-graph] push card %s failed: %v", node.ID, err)
-			_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusFailed, err.Error())
+		if prev := prevNodes[node.ID]; prev != nil &&
+			prev.ContentHash == node.ContentHash &&
+			prev.CardSummary == node.CardSummary &&
+			prev.CardSyncStatus == types.CardSyncStatusSynced {
 			continue
 		}
-		_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusSynced, "")
+		node := node
+		cardWg.Add(1)
+		cardSem <- struct{}{}
+		go func() {
+			defer cardWg.Done()
+			defer func() { <-cardSem }()
+			if err := s.pushNodeCard(ctx, kb.ID, node); err != nil {
+				logger.Warnf(ctx, "[code-graph] push card %s failed: %v", node.ID, err)
+				_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusFailed, err.Error())
+				return
+			}
+			_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusSynced, "")
+		}()
 	}
+	cardWg.Wait()
 	logger.Infof(ctx, "[code-graph] source=%s nodes=%d edges=%d", sourceKey, len(nodes), len(edges))
 	return nil
 }

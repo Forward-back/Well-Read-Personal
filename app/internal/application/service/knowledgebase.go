@@ -128,6 +128,11 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 		kb.CreatorID = uid
 	}
 	kb.EnsureDefaults()
+	// Graph off implies card coarse off; the create path can no longer rely on
+	// the column default (it used to overwrite an explicit false on INSERT).
+	if !kb.GraphEnabled {
+		kb.CardCoarseEnabled = false
+	}
 	applyTenantDefaultStorageProvider(ctx, kb)
 	if err := s.applyAndValidateStorageBackend(ctx, kb); err != nil {
 		return nil, err
@@ -973,12 +978,15 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 	// Graph rows are derived and must be removed even when the knowledge rows
 	// were already gone (partial/previous delete or session/temp KB cleanup).
 	if s.graphRepo != nil {
-		nodes, err := s.graphRepo.ListNodesByKnowledgeBase(ctx, tenantID, kbID, "")
-		if err != nil {
-			logger.Warnf(ctx, "Failed to list graph nodes for KB %s: %v", kbID, err)
-		} else if err := s.graphRepo.DeleteByKnowledgeBase(ctx, tenantID, kbID); err != nil {
+		nodes, listErr := s.graphRepo.ListNodesByKnowledgeBase(ctx, tenantID, kbID, "")
+		if listErr != nil {
+			// The list is only needed to delete RAG card documents; the graph
+			// rows must be removed regardless of listing success.
+			logger.Warnf(ctx, "Failed to list graph nodes for KB %s: %v", kbID, listErr)
+		}
+		if err := s.graphRepo.DeleteByKnowledgeBase(ctx, tenantID, kbID); err != nil {
 			logger.Warnf(ctx, "Failed to delete graph nodes for KB %s: %v", kbID, err)
-		} else if s.ragEngine != nil {
+		} else if s.ragEngine != nil && listErr == nil {
 			for _, node := range nodes {
 				if node != nil {
 					s.ragEngine.DeleteDocument(ctx, types.CardDocumentID(node.ID))

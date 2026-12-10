@@ -1058,7 +1058,9 @@ const buildSubmitData = () => {
     embedding_model_id: formData.value.modelConfig.embeddingModelId,
     summary_model_id: formData.value.modelConfig.llmModelId,
     graph_enabled: formData.value.graphEnabled ?? false,
-    card_coarse_enabled: formData.value.cardCoarseEnabled ?? true,
+    card_coarse_enabled: formData.value.graphEnabled
+      ? (formData.value.cardCoarseEnabled ?? true)
+      : false,
   }
 
   // 添加多模态配置
@@ -1244,7 +1246,9 @@ const doSubmit = async () => {
       if (formData.value.type !== 'faq') {
         updateConfig.auto_tag_config = data.auto_tag_config
         updateConfig.graph_enabled = formData.value.graphEnabled ?? false
-        updateConfig.card_coarse_enabled = formData.value.cardCoarseEnabled ?? true
+        updateConfig.card_coarse_enabled = formData.value.graphEnabled
+          ? (formData.value.cardCoarseEnabled ?? true)
+          : false
         updateConfig.indexing_strategy = {
           vector_enabled: formData.value.indexingStrategy?.vectorEnabled ?? true,
           keyword_enabled: formData.value.indexingStrategy?.keywordEnabled ?? true,

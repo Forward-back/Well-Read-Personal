@@ -252,3 +252,67 @@ func TestCreateKnowledgeFromMarkdownArchiveRequiresMarkdown(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "未找到 Markdown")
 }
+
+type archiveAssetServiceStub struct {
+	importedGroups   []string
+	importedPaths    []string
+	boundContent     string
+	bindContentCalls int
+}
+
+func (s *archiveAssetServiceStub) Upload(
+	context.Context, string, uint64, *multipart.FileHeader,
+) (*types.KnowledgeAssetUploadResult, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (s *archiveAssetServiceStub) ImportBytes(
+	_ context.Context, kbID string, _ uint64, _ []byte,
+	originalName, assetGroup, originalPath string,
+) (*types.KnowledgeAssetUploadResult, error) {
+	s.importedGroups = append(s.importedGroups, assetGroup)
+	s.importedPaths = append(s.importedPaths, originalPath)
+	return &types.KnowledgeAssetUploadResult{
+		Reference:    "resource://stub/" + originalName,
+		MimeType:     "image/png",
+		Size:         1,
+		OriginalName: originalName,
+		AssetGroup:   assetGroup,
+	}, nil
+}
+
+func (s *archiveAssetServiceStub) CloneResourceForKB(context.Context, string, string, uint64) (string, error) {
+	return "", errors.New("not implemented")
+}
+
+func (s *archiveAssetServiceStub) BindContent(
+	_ context.Context, _, _, content string,
+) (int, error) {
+	s.bindContentCalls++
+	s.boundContent = content
+	return 1, nil
+}
+
+func TestCreateKnowledgeFromMarkdownArchiveImportsThroughAssetService(t *testing.T) {
+	archive := buildZip(t, map[string][]byte{
+		"guide/intro.md":     []byte("![arch](images/a.png)"),
+		"guide/images/a.png": testPNG(t),
+	})
+	header, err := multipartHeaderFromBytes("docs.zip", archive)
+	require.NoError(t, err)
+
+	svc, fileSvc, _ := newMarkdownArchiveTestService(t)
+	assets := &archiveAssetServiceStub{}
+	svc.assetService = assets
+	result, err := svc.CreateKnowledgeFromMarkdownArchive(
+		newCreateKnowledgeFileContext(), "kb-1", header, nil, nil, nil, "", nil,
+	)
+	require.NoError(t, err)
+	require.Equal(t, 1, result.ImagesImported)
+	require.Empty(t, fileSvc.savedURLs, "asset service owns the import path")
+	require.Equal(t, []string{"images/a.png"}, assets.importedPaths)
+	require.Len(t, assets.importedGroups, 1)
+	require.NotEmpty(t, assets.importedGroups[0])
+	require.Equal(t, 1, assets.bindContentCalls)
+	require.Contains(t, assets.boundContent, "resource://stub/")
+}

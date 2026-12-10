@@ -225,9 +225,15 @@ func (s *knowledgeGraphRecallService) Prepare(
 		})
 	}
 	sort.SliceStable(docIDs, func(i, j int) bool { return docIDs[i] < docIDs[j] })
+	planKBs := make([]string, 0, len(enabled))
+	for id := range enabled {
+		planKBs = append(planKBs, id)
+	}
+	sort.Strings(planKBs)
 	return &types.GraphRecallPlan{
-		DocumentIDs:   docIDs,
-		DocumentKinds: []string{"content"},
-		ContextBlocks: blocks,
+		DocumentIDs:      docIDs,
+		DocumentKinds:    []string{"content"},
+		ContextBlocks:    blocks,
+		KnowledgeBaseIDs: planKBs,
 	}, nil
 }

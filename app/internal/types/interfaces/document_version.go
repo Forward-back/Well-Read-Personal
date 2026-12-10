@@ -10,6 +10,9 @@ import (
 // rollback transactions.
 type DocumentVersionRepository interface {
 	CreateDocVersion(ctx context.Context, version *types.DocVersion, chunks []*types.DocVersionChunk) error
+	// CreateDocVersionsBatch inserts several cloned snapshots in one
+	// transaction so a clone never persists a partial history.
+	CreateDocVersionsBatch(ctx context.Context, versions []*types.DocVersion, chunks map[string][]*types.DocVersionChunk) error
 	GetLatestDocVersion(ctx context.Context, tenantID uint64, knowledgeID string) (*types.DocVersion, error)
 	ListDocVersions(ctx context.Context, tenantID uint64, knowledgeID string) ([]*types.DocVersion, error)
 	GetDocVersion(ctx context.Context, tenantID uint64, knowledgeID string, versionID string) (*types.DocVersion, []*types.DocVersionChunk, error)

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"gaze/internal/types"
@@ -70,6 +71,11 @@ func (e *auditedEngine) SearchNodes(
 ) ([]*types.SearchResult, error) {
 	graph, ok := e.inner.(GraphRAGEngine)
 	if !ok {
+		if len(opts.DocumentIDs)+len(opts.DocumentKinds)+len(opts.NodeKinds)+len(opts.NodeIDs)+len(opts.SectionIDs) > 0 {
+			// Widening a scoped request to a plain KB search would return
+			// chunks outside the caller's scope; let the caller degrade.
+			return nil, fmt.Errorf("search scope requires a graph-capable engine")
+		}
 		results, err := e.inner.Search(ctx, queries, knowledgeBaseIDs, topK)
 		e.emit(ctx, strings.Join(queries, " | "), knowledgeBaseIDs, results, err)
 		return results, err

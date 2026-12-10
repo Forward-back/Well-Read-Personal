@@ -331,6 +331,14 @@ func (r *chunkRepository) UpdateChunk(ctx context.Context, chunk *types.Chunk) e
 	return r.db.WithContext(ctx).Omit("SeqID").Save(chunk).Error
 }
 
+func (r *chunkRepository) UpdateChunkMetadata(
+	ctx context.Context, tenantID uint64, id string, metadata types.JSON,
+) error {
+	return r.db.WithContext(ctx).Model(&types.Chunk{}).
+		Where("tenant_id = ? AND id = ?", tenantID, id).
+		Update("metadata", metadata).Error
+}
+
 func (r *chunkRepository) CreateChunkRevision(ctx context.Context, revision *types.ChunkRevision) error {
 	return r.db.WithContext(ctx).Create(revision).Error
 }

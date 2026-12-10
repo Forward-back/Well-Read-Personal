@@ -35,6 +35,31 @@ func (r *documentVersionRepository) CreateDocVersion(
 	})
 }
 
+func (r *documentVersionRepository) CreateDocVersionsBatch(
+	ctx context.Context, versions []*types.DocVersion,
+	chunks map[string][]*types.DocVersionChunk,
+) error {
+	if len(versions) == 0 {
+		return nil
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, version := range versions {
+			if version == nil {
+				continue
+			}
+			if err := tx.Create(version).Error; err != nil {
+				return err
+			}
+			if snaps := chunks[version.ID]; len(snaps) > 0 {
+				if err := tx.CreateInBatches(snaps, 100).Error; err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
 func (r *documentVersionRepository) GetLatestDocVersion(
 	ctx context.Context, tenantID uint64, knowledgeID string,
 ) (*types.DocVersion, error) {

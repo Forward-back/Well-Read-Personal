@@ -133,7 +133,7 @@ func (s *KnowledgeAssetReconcileService) reconcile(ctx context.Context) {
 				if doc == nil {
 					continue
 				}
-				s.reconcileDocument(ctx, tenant.ID, kb.ID, doc.ID, drafts, pending, &stats)
+				s.reconcileDocument(ctx, tenant.ID, kb.ID, doc, drafts, pending, &stats)
 			}
 		}
 		if released, err := s.repo.ReleaseMissingKnowledgeBindings(ctx, tenant.ID); err != nil {
@@ -195,15 +195,24 @@ func (s *KnowledgeAssetReconcileService) allPending(
 }
 
 func (s *KnowledgeAssetReconcileService) reconcileDocument(
-	ctx context.Context, tenantID uint64, kbID, knowledgeID string,
+	ctx context.Context, tenantID uint64, kbID string, doc *types.Knowledge,
 	drafts map[string][]*types.DocDraft,
 	pending map[string][]*types.AgentPendingTask,
 	stats *reconcileStats,
 ) {
+	knowledgeID := doc.ID
 	expected := make(map[string]struct{})
 	addContent := func(text string) {
 		for _, ref := range types.ScanResourceReferences(text) {
 			expected[ref] = struct{}{}
+		}
+	}
+	// Manual documents keep their body in metadata, not in chunks. Drafts are
+	// never chunked and a pending/failed publish has no chunks yet, so this is
+	// the only reference source for them.
+	if doc.IsManual() {
+		if meta, err := doc.ManualMetadata(); err == nil && meta != nil {
+			addContent(meta.Content)
 		}
 	}
 	if s.chunks != nil {
@@ -247,7 +256,16 @@ func (s *KnowledgeAssetReconcileService) reconcileDocument(
 	desiredIDs := make(map[string]struct{})
 	for ref := range expected {
 		resource, err := s.catalog.Resolve(ctx, ref)
-		if err != nil || resource == nil || resource.Kind != "image" {
+		if err != nil {
+			// "not found" is also an error, but a transient DB failure must not
+			// be treated as "reference removed": that would release the
+			// binding and let reclaimOrphans delete a still-referenced image.
+			// Keep this document's bindings and retry on the next sweep.
+			stats.failed++
+			logger.Warnf(ctx, "[AssetReconcile] resolve %s for %s failed: %v", ref, knowledgeID, err)
+			return
+		}
+		if resource == nil || resource.Kind != "image" {
 			continue
 		}
 		if resource.KBID != "" && resource.KBID != kbID {

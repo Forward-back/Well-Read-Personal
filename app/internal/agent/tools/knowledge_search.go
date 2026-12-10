@@ -238,10 +238,17 @@ func (t *KnowledgeSearchTool) Execute(ctx context.Context, args json.RawMessage)
 	}
 	logger.Infof(ctx, "[Tool][KnowledgeSearch] Search params: top_k=%d", topK)
 
-	documentIDs := knowledgeIDsFromTargets(searchTargets)
+	wholeKBIDs, docKBIDs, documentIDs := partitionSearchTargets(searchTargets)
 	graphContext := ""
 	var plan *types.GraphRecallPlan
-	if t.graphRecall != nil {
+	mixedScope := len(wholeKBIDs) > 0 && len(documentIDs) > 0
+	if mixedScope {
+		// A union document filter would silently drop the whole-KB targets, and
+		// a graph plan would narrow every KB to the plan's documents. Search
+		// both scopes separately instead.
+		logger.Infof(ctx, "[Tool][KnowledgeSearch] mixed scope: %d whole KBs, %d document KBs; skipping graph narrowing",
+			len(wholeKBIDs), len(docKBIDs))
+	} else if t.graphRecall != nil {
 		var planErr error
 		plan, planErr = t.graphRecall.Prepare(ctx, types.GraphRecallScope{
 			TenantID:         firstTenantID(searchTargets),
@@ -254,25 +261,46 @@ func (t *KnowledgeSearchTool) Execute(ctx context.Context, args json.RawMessage)
 		} else if plan != nil && plan.Degraded != "" {
 			logger.Infof(ctx, "[Tool][KnowledgeSearch] graph recall degraded: %s", plan.Degraded)
 		}
+		if plan != nil && !plan.CoversKnowledgeBases(kbIDs) {
+			logger.Infof(ctx, "[Tool][KnowledgeSearch] graph recall skipped: kb coverage mismatch")
+			plan = nil
+		}
 	}
 
 	var engineResults []*types.SearchResult
 	var err error
-	if plan != nil && plan.Degraded == "" && len(plan.DocumentIDs) > 0 {
-		if graphEngine, ok := t.ragEngine.(engine.GraphRAGEngine); ok {
-			engineResults, err = graphEngine.SearchNodes(ctx, queries, kbIDs, engine.SearchOptions{
-				DocumentIDs:   plan.DocumentIDs,
-				DocumentKinds: plan.DocumentKinds,
-			}, topK)
-			if err == nil && len(engineResults) > 0 {
-				graphContext = formatGraphContext(plan.ContextBlocks)
-			} else if err != nil {
-				logger.Warnf(ctx, "[Tool][KnowledgeSearch] graph fine recall failed, falling back: %v", err)
+	if mixedScope {
+		var plainResults, docResults []*types.SearchResult
+		plainResults, err = t.ragEngine.Search(ctx, queries, wholeKBIDs, topK)
+		if err == nil {
+			docResults, err = t.ragEngine.SearchDocuments(ctx, queries, docKBIDs, documentIDs, topK)
+		}
+		engineResults = mergeSearchResults(plainResults, docResults)
+	} else {
+		if plan != nil && plan.Degraded == "" && len(plan.DocumentIDs) > 0 {
+			if graphEngine, ok := t.ragEngine.(engine.GraphRAGEngine); ok {
+				engineResults, err = graphEngine.SearchNodes(ctx, queries, kbIDs, engine.SearchOptions{
+					DocumentIDs:    plan.DocumentIDs,
+					DocumentKinds:  plan.DocumentKinds,
+					IncludeExpired: len(documentIDs) > 0,
+				}, topK)
+				if err == nil && len(engineResults) > 0 {
+					graphContext = formatGraphContext(plan.ContextBlocks)
+				} else if err != nil {
+					logger.Warnf(ctx, "[Tool][KnowledgeSearch] graph fine recall failed, falling back: %v", err)
+				}
 			}
 		}
-	}
-	if len(engineResults) == 0 {
-		engineResults, err = t.searchPlain(ctx, queries, kbIDs, documentIDs, topK)
+		if len(engineResults) == 0 {
+			if plan != nil && plan.Degraded == "" && len(documentIDs) > 0 &&
+				sameStringSet(plan.DocumentIDs, documentIDs) {
+				// The graph attempt already issued this exact document-scoped
+				// request; re-issuing it would only double latency and cost.
+				logger.Infof(ctx, "[Tool][KnowledgeSearch] skip identical fallback (plan documents equal scope)")
+			} else {
+				engineResults, err = t.searchPlain(ctx, queries, kbIDs, documentIDs, topK)
+			}
+		}
 	}
 	if err != nil {
 		logger.Errorf(ctx, "[Tool][KnowledgeSearch] Engine search failed: %v", err)
@@ -323,8 +351,9 @@ func (t *KnowledgeSearchTool) searchPlain(
 	if len(documentIDs) > 0 {
 		if graphEngine, ok := t.ragEngine.(engine.GraphRAGEngine); ok {
 			return graphEngine.SearchNodes(ctx, queries, kbIDs, engine.SearchOptions{
-				DocumentIDs:   documentIDs,
-				DocumentKinds: []string{"content"},
+				DocumentIDs:    documentIDs,
+				DocumentKinds:  []string{"content"},
+				IncludeExpired: true,
 			}, topK)
 		}
 		return t.ragEngine.SearchDocuments(ctx, queries, kbIDs, documentIDs, topK)
@@ -348,6 +377,86 @@ func knowledgeIDsFromTargets(targets types.SearchTargets) []string {
 			}
 			seen[id] = struct{}{}
 			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// partitionSearchTargets splits targets into whole-KB and document-scoped
+// groups so mixed selections keep both scopes instead of narrowing everything
+// to the document union.
+func partitionSearchTargets(targets types.SearchTargets) (wholeKBIDs, docKBIDs, documentIDs []string) {
+	seenWhole := make(map[string]struct{})
+	seenDocKB := make(map[string]struct{})
+	seenDoc := make(map[string]struct{})
+	for _, target := range targets {
+		if target == nil || target.KnowledgeBaseID == "" {
+			continue
+		}
+		if len(target.KnowledgeIDs) == 0 {
+			if _, ok := seenWhole[target.KnowledgeBaseID]; !ok {
+				seenWhole[target.KnowledgeBaseID] = struct{}{}
+				wholeKBIDs = append(wholeKBIDs, target.KnowledgeBaseID)
+			}
+			continue
+		}
+		if _, ok := seenDocKB[target.KnowledgeBaseID]; !ok {
+			seenDocKB[target.KnowledgeBaseID] = struct{}{}
+			docKBIDs = append(docKBIDs, target.KnowledgeBaseID)
+		}
+		for _, id := range target.KnowledgeIDs {
+			if id == "" {
+				continue
+			}
+			if _, ok := seenDoc[id]; ok {
+				continue
+			}
+			seenDoc[id] = struct{}{}
+			documentIDs = append(documentIDs, id)
+		}
+	}
+	return wholeKBIDs, docKBIDs, documentIDs
+}
+
+func sameStringSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	set := make(map[string]struct{}, len(a))
+	for _, v := range a {
+		if v == "" {
+			continue
+		}
+		set[v] = struct{}{}
+	}
+	for _, v := range b {
+		if v == "" {
+			return false
+		}
+		if _, ok := set[v]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func mergeSearchResults(lists ...[]*types.SearchResult) []*types.SearchResult {
+	seen := make(map[string]struct{})
+	out := make([]*types.SearchResult, 0)
+	for _, list := range lists {
+		for _, result := range list {
+			if result == nil {
+				continue
+			}
+			key := result.ID
+			if key == "" {
+				key = fmt.Sprintf("%s#%d", result.KnowledgeID, result.ChunkIndex)
+			}
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			out = append(out, result)
 		}
 	}
 	return out
@@ -380,7 +489,8 @@ func formatGraphContext(blocks []types.GraphRecallBlock) string {
 			runes = runes[:1200]
 		}
 		text = string(runes)
-		if used+len(text) > 6000 {
+		textRunes := len([]rune(text))
+		if used+textRunes > 6000 {
 			remaining := 6000 - used
 			if remaining <= 0 {
 				break
@@ -390,10 +500,11 @@ func formatGraphContext(blocks []types.GraphRecallBlock) string {
 				runes = runes[:remaining]
 			}
 			text = string(runes)
+			textRunes = len(runes)
 		}
 		ob.WriteString(fmt.Sprintf("<block kind=\"%s\" node_id=\"%s\">\n%s\n</block>\n",
 			xmlEscape(block.Kind), xmlEscape(block.NodeID), xmlEscape(text)))
-		used += len(text)
+		used += textRunes
 		if used >= 6000 {
 			break
 		}

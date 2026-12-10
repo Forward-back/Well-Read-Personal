@@ -21,6 +21,9 @@
         <button type="button" :class="{ 'is-on': searchOpen }" @click="toggleSearch">
           {{ $t('markdownEditor.search') }}
         </button>
+        <button v-if="knowledgeBaseId && !readonly" type="button" :disabled="uploading" @click="pickImage">
+          {{ $t('markdownEditor.insertImage') }}
+        </button>
         <slot name="actions" />
       </div>
     </header>
@@ -418,7 +421,8 @@ function onAssetInputChange(event: Event) {
 }
 
 function imageFiles(files: File[]): File[] {
-  return files.filter((file) => file.type.startsWith('image/') && file.type !== 'image/svg+xml')
+  const allowed = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+  return files.filter((file) => allowed.has(file.type))
 }
 
 async function uploadImageFiles(files: File[], position?: number) {
@@ -439,7 +443,10 @@ async function uploadImageFiles(files: File[], position?: number) {
         const alt = rawAlt.replace(/[\[\]()\r\n]/g, ' ').trim() || 'image'
         const snippet = `![${alt}](${result.reference})\n`
         pos = Math.min(pos, docText.value.length)
-        editor.applyChanges([{ from: pos, to: pos, insert: snippet }])
+        editor.applyEdit({
+          changes: [{ from: pos, to: pos, insert: snippet }],
+          selection: { anchor: pos + snippet.length, head: pos + snippet.length },
+        })
         pos += snippet.length
       } catch (error) {
         const message = (error as { message?: string } | null)?.message || t('markdownEditor.imageUploadGeneric')
@@ -464,7 +471,8 @@ function onEditorDrop(event: DragEvent) {
   const files = Array.from(event.dataTransfer?.files || [])
   if (!imageFiles(files).length) return
   event.preventDefault()
-  void uploadImageFiles(files, editor.selection.from)
+  const dropPosition = editor.view.value?.posAtCoords({ x: event.clientX, y: event.clientY })
+  void uploadImageFiles(files, dropPosition ?? editor.selection.from)
 }
 
 function applyWikiLink() {

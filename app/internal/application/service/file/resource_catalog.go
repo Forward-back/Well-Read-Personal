@@ -136,7 +136,9 @@ func (s *resourceCatalogFileService) SaveBytesAt(
 		}
 		ref, err := s.catalog.Register(ctx, tenantID, physical, meta)
 		if err != nil {
-			_ = s.inner.DeleteFile(ctx, physical)
+			// Deterministic paths are shared by concurrent uploads of identical
+			// bytes; deleting here could remove a file another request already
+			// registered. Leave the object for the reconcile sweep instead.
 			return "", fmt.Errorf("register stored resource: %w", err)
 		}
 		return ref, nil

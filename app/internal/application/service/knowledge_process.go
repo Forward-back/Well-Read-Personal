@@ -152,6 +152,10 @@ func (s *knowledgeService) cloneKnowledge(
 			return err
 		}
 	}
+	// CloneChunk copies the source index rows before cloneDocumentAssets
+	// rewrites image references, so the copied keyword/vector rows can hold
+	// pre-rewrite content. Re-push the rewritten chunks once in the background.
+	s.publishKnowledgeChange(ctx, dst.TenantID, dst.ID)
 	before := *dst
 	state.Phase = "done"
 	if err = setTransferState(dst, state); err != nil {
@@ -642,7 +646,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, totalStorageSize); err != nil {
 		logger.GetLogger(ctx).WithField("error", err).Errorf("processChunks update tenant storage used failed")
 	}
-	if s.docVersions != nil && kb.Type != types.KnowledgeBaseTypeFAQ &&
+	if s.docVersions != nil && kb.GraphEnabled && kb.Type != types.KnowledgeBaseTypeFAQ &&
 		knowledge.Type != types.KnowledgeTypeFAQ {
 		if err := s.docVersions.RebuildDocumentGraph(ctx, knowledge.TenantID,
 			knowledge.KnowledgeBaseID, knowledge.ID); err != nil {

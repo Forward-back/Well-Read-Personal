@@ -45,7 +45,9 @@ func (h *KnowledgeHandler) SaveKnowledgeDraft(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	h.bindDraftAssets(c, draft.Content)
+	// Image bindings are written on upload/commit and repaired by the daily
+	// asset reconcile; rebinding every autosave re-ran Resolve + INSERT per
+	// reference on a 1.2s debounce.
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": draft})
 }
 
@@ -101,10 +103,6 @@ func (h *KnowledgeHandler) CommitKnowledgeDraft(c *gin.Context) {
 		if draft, err := h.draftService.Get(c.Request.Context(), knowledgeID); err == nil && draft != nil {
 			content = draft.Content
 		}
-	}
-	if refs := types.ScanResourceReferences(content); len(refs) > 60 {
-		c.Error(errors.NewBadRequestError("单文档引用图片不能超过 60 张"))
-		return
 	}
 	result, err := h.draftService.Commit(c.Request.Context(), knowledgeID, &req)
 	if err != nil {

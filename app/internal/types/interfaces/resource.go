@@ -23,6 +23,9 @@ type ResourceRepository interface {
 	GetByHandle(ctx context.Context, handle string) (*types.StoredResource, error)
 	GetByTenantLocation(ctx context.Context, tenantID uint64, locationHash string) (*types.StoredResource, error)
 	MarkDeleted(ctx context.Context, id string) error
+	// UpdateKBID assigns a KB-less image (e.g. a clone intermediate) to a KB so
+	// orphan reclaim can track it.
+	UpdateKBID(ctx context.Context, id, kbID string) error
 	CreateBinding(ctx context.Context, binding *types.ResourceBinding) error
 	DeleteBinding(ctx context.Context, resourceID, ownerType, ownerID string) error
 	ReleaseBinding(ctx context.Context, resourceID, ownerType, ownerID, relation string) error

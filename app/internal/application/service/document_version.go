@@ -407,6 +407,8 @@ func (s *documentVersionService) CloneVersions(
 		return text
 	}
 	// ListDocVersions is newest-first; write oldest-first so labels stay stable.
+	clonedVersions := make([]*types.DocVersion, 0, len(versions))
+	clonedChunks := make(map[string][]*types.DocVersionChunk, len(versions))
 	for i := len(versions) - 1; i >= 0; i-- {
 		source := versions[i]
 		_, sourceChunks, err := s.repo.GetDocVersion(ctx, srcTenantID, srcKnowledge, source.ID)
@@ -452,11 +454,10 @@ func (s *documentVersionService) CloneVersions(
 			})
 		}
 		version.ChunkCount = len(snaps)
-		if err := s.repo.CreateDocVersion(ctx, version, snaps); err != nil {
-			return err
-		}
+		clonedVersions = append(clonedVersions, version)
+		clonedChunks[version.ID] = snaps
 	}
-	return nil
+	return s.repo.CreateDocVersionsBatch(ctx, clonedVersions, clonedChunks)
 }
 
 func (s *documentVersionService) RebuildDocumentGraph(

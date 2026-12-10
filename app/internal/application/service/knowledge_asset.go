@@ -7,6 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	_ "golang.org/x/image/bmp"
+	_ "golang.org/x/image/tiff"
+	_ "golang.org/x/image/webp"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -103,6 +106,16 @@ func (s *knowledgeAssetService) CloneResourceForKB(
 		return "", fmt.Errorf("source is not an image asset")
 	}
 	if source.KBID == dstKBID {
+		return srcRef, nil
+	}
+	// A KB-less image owned by the same tenant is a clone intermediate
+	// (legacy image bytes copied by CloneChunk). Adopt it instead of copying
+	// again: a second copy would leave the intermediate unreferenced and
+	// invisible to orphan reclaim (kb_id empty).
+	if source.KBID == "" && source.TenantID == tenantID {
+		if err := s.repo.UpdateKBID(ctx, source.ID, dstKBID); err != nil {
+			return "", fmt.Errorf("adopt cloned asset: %w", err)
+		}
 		return srcRef, nil
 	}
 	reader, err := s.fileSvc.GetFile(ctx, srcRef)

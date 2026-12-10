@@ -137,9 +137,34 @@ type GraphRecallBlock struct {
 // GraphRecallPlan is the shared two-stage recall result consumed by session QA
 // and the Agent knowledge_search tool.
 type GraphRecallPlan struct {
-	DocumentIDs   []string
-	NodeIDs       []string
-	DocumentKinds []string
-	ContextBlocks []GraphRecallBlock
-	Degraded      string
+	DocumentIDs      []string
+	NodeIDs          []string
+	DocumentKinds    []string
+	ContextBlocks    []GraphRecallBlock
+	KnowledgeBaseIDs []string
+	Degraded         string
+}
+
+// CoversKnowledgeBases reports whether the plan was built from exactly the
+// requested KB set. Narrowing retrieval to plan.DocumentIDs while searching a
+// wider KB set would silently drop every KB the plan did not cover.
+func (p *GraphRecallPlan) CoversKnowledgeBases(ids []string) bool {
+	if p == nil {
+		return false
+	}
+	wanted := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if strings.TrimSpace(id) != "" {
+			wanted[id] = struct{}{}
+		}
+	}
+	if len(wanted) != len(p.KnowledgeBaseIDs) {
+		return false
+	}
+	for _, id := range p.KnowledgeBaseIDs {
+		if _, ok := wanted[id]; !ok {
+			return false
+		}
+	}
+	return true
 }

@@ -13,7 +13,16 @@ export interface KnowledgeAssetUpload {
 
 // Upload one image into the knowledge-base asset store. The server writes a
 // stable resource:// reference; the editor inserts it into the Markdown body.
+const ASSET_MAX_BYTES = 10 * 1024 * 1024
+const ASSET_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+
 export function uploadKnowledgeAsset(kbId: string, file: File): Promise<KnowledgeAssetUpload> {
+  if (!ASSET_MIME_TYPES.has(file.type)) {
+    return Promise.reject(new Error('unsupported image type (png/jpeg/gif/webp only)'))
+  }
+  if (file.size > ASSET_MAX_BYTES) {
+    return Promise.reject(new Error('image exceeds 10MB'))
+  }
   const form = new FormData()
   form.append('file', file)
   return postUpload(`/api/v1/knowledge-bases/${kbId}/assets`, form) as Promise<KnowledgeAssetUpload>
