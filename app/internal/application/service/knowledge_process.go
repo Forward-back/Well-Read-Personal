@@ -155,7 +155,8 @@ func (s *knowledgeService) cloneKnowledge(
 	// CloneChunk copies the source index rows before cloneDocumentAssets
 	// rewrites image references, so the copied keyword/vector rows can hold
 	// pre-rewrite content. Re-push the rewritten chunks once in the background.
-	s.publishKnowledgeChange(ctx, dst.TenantID, dst.ID)
+	// The checkpoint must run before any publish side effect: publishing touches
+	// the destination row and would make the CAS fail.
 	before := *dst
 	state.Phase = "done"
 	if err = setTransferState(dst, state); err != nil {
@@ -164,7 +165,11 @@ func (s *knowledgeService) cloneKnowledge(
 	dst.ParseStatus = types.ParseStatusCompleted
 	dst.EnableStatus = "enabled"
 	dst.StorageSize = src.StorageSize
-	return s.repo.UpdateKnowledgeForTransfer(ctx, &before, dst)
+	if err = s.repo.UpdateKnowledgeForTransfer(ctx, &before, dst); err != nil {
+		return err
+	}
+	s.publishKnowledgeChange(ctx, dst.TenantID, dst.ID)
+	return nil
 }
 
 // processDocumentFromPassage handles asynchronous processing of text passages

@@ -88,23 +88,23 @@ func resolveCatalogResource(
 	catalog interfaces.ResourceCatalog,
 	filePath string,
 	ownerTenantID uint64,
-) (resolved string, isResource, ok bool) {
+) (resolved string, resource *types.StoredResource, ok bool) {
 	if catalog == nil {
-		return filePath, false, true
+		return filePath, nil, true
 	}
-	resolvedPath, resource, err := catalog.ResolvePath(c.Request.Context(), filePath)
+	resolvedPath, found, err := catalog.ResolvePath(c.Request.Context(), filePath)
 	if err != nil {
 		c.Status(http.StatusNotFound)
-		return "", false, false
+		return "", nil, false
 	}
-	if resource == nil {
-		return filePath, false, true
+	if found == nil {
+		return filePath, nil, true
 	}
-	if resource.TenantID != ownerTenantID {
+	if found.TenantID != ownerTenantID {
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: resource not accessible"})
-		return "", false, false
+		return "", nil, false
 	}
-	return resolvedPath, true, true
+	return resolvedPath, found, true
 }
 
 // resolveFileService picks the file service for (tenant, backendID, provider)
@@ -165,7 +165,7 @@ func newFileServeHandler(
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized: workspace context missing"})
 			return
 		}
-		filePath, resourceResolved, ok := resolveCatalogResource(c, resourceCatalog, filePath, tenant.ID)
+		filePath, resource, ok := resolveCatalogResource(c, resourceCatalog, filePath, tenant.ID)
 		if !ok {
 			return
 		}
@@ -173,7 +173,7 @@ func newFileServeHandler(
 		// A registered resource's tenant is authoritative. Physical provider
 		// paths remain an internal locator and are not required to encode access
 		// control metadata (some cloud layouts contain other numeric segments).
-		if !resourceResolved {
+		if resource == nil {
 			if err := secutils.ValidateStoragePathTenant(filePath, tenant.ID); err != nil {
 				logger.Warnf(c.Request.Context(),
 					"[Router] /files denied cross-tenant or invalid path: tenant_id=%d file_path=%q err=%v",
@@ -210,6 +210,78 @@ func serveFiles(r getRouteRegistrar, globalFileService interfaces.FileService, r
 		storageResolver = resolvers[0]
 	}
 	serveFilesWithResources(r, globalFileService, storageResolver, nil)
+}
+
+// serveKBScopedFiles serves embedded knowledge images through a KB-scoped
+// proxy. The frontend switches protected-image hydration to this route when a
+// knowledge base is in scope; without it those images 404.
+//
+// Route:
+//   - GET /api/v1/knowledge-bases/:id/files?file_path=<provider://...>
+func serveKBScopedFiles(
+	r *gin.RouterGroup,
+	kbService interfaces.KnowledgeBaseService,
+	globalFileService interfaces.FileService,
+	storageResolver interfaces.StorageBackendResolver,
+	resourceCatalog interfaces.ResourceCatalog,
+) {
+	absDir := localStorageAbsDir()
+	r.GET("/knowledge-bases/:id/files", func(c *gin.Context) {
+		filePath, ok := requireFilePathQuery(c)
+		if !ok {
+			return
+		}
+		tenant, _ := c.Request.Context().Value(types.TenantInfoContextKey).(*types.Tenant)
+		if tenant == nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized: workspace context missing"})
+			return
+		}
+		kbID := strings.TrimSpace(c.Param("id"))
+		if kbID == "" {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		kb, err := kbService.GetKnowledgeBaseByID(c.Request.Context(), kbID)
+		if err != nil || kb == nil || kb.TenantID != tenant.ID {
+			logger.Warnf(c.Request.Context(), "[Router] kb files: kb lookup failed kb=%s tenant=%d err=%v", kbID, tenant.ID, err)
+			c.Status(http.StatusNotFound)
+			return
+		}
+
+		filePath, resource, ok := resolveCatalogResource(c, resourceCatalog, filePath, tenant.ID)
+		if !ok {
+			return
+		}
+		if resource != nil && resource.KBID != "" && resource.KBID != kbID {
+			logger.Warnf(c.Request.Context(), "[Router] kb files: resource %s belongs to kb=%s, requested=%s", filePath, resource.KBID, kbID)
+			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: asset belongs to another knowledge base"})
+			return
+		}
+		if resource == nil {
+			if err := secutils.ValidateStoragePathTenant(filePath, tenant.ID); err != nil {
+				logger.Warnf(c.Request.Context(), "[Router] kb files: path rejected tenant=%d path=%q err=%v", tenant.ID, filePath, err)
+				c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: file path not accessible"})
+				return
+			}
+		}
+
+		backendID, provider := parseStorageTarget(filePath)
+		fileSvc, _, ok := filesvc.ResolveTenantFileServiceWithFallback(
+			c.Request.Context(), "/knowledge-bases/:id/files", tenant, backendID, provider, absDir, storageResolver, globalFileService)
+		if !ok {
+			logger.Warnf(c.Request.Context(), "[Router] kb files: file service unavailable kb=%s path=%q", kbID, filePath)
+			c.Status(http.StatusBadRequest)
+			return
+		}
+		reader, err := fileSvc.GetFile(c.Request.Context(), filePath)
+		if err != nil {
+			logger.Warnf(c.Request.Context(), "[Router] kb files: get file failed kb=%s path=%q err=%v", kbID, filePath, err)
+			c.Status(http.StatusNotFound)
+			return
+		}
+		contentType, inline := secutils.SafeContentTypeByFilename(filePath)
+		streamStoredFile(c, reader, contentType, inline, "public, max-age=86400", "/knowledge-bases/:id/files")
+	})
 }
 
 // serveFilesWithResources registers the authenticated storage proxy.

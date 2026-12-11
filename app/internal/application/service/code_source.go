@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -146,6 +147,13 @@ func (s *knowledgeService) SyncCodeSource(
 	createdBy, _ := types.UserIDFromContext(ctx)
 	currentIDs := make(map[string]struct{}, len(files))
 	knowledgeByPath := make(map[string]string, len(files))
+	type codePushJob struct {
+		knowledge *types.Knowledge
+		nodeID    string
+		markdown  string
+		chunks    []*types.Chunk
+	}
+	pushJobs := make([]codePushJob, 0, len(files))
 
 	for _, file := range files {
 		chunks := chunkCodeFile(file)
@@ -236,25 +244,50 @@ func (s *knowledgeService) SyncCodeSource(
 		result.Chunks += len(appChunks)
 
 		if s.ragEngine != nil {
-			pushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
-			markdown := codeFileMarkdown(file, chunks)
-			pushErr := s.ragEngine.IngestDocument(
-				pushCtx, kbID, knowledgeID, knowledge.FileName, knowledge.FileType,
-				markdown, toEngineIngestChunks(appChunks), &engine.DocumentMetadata{
-					DocTitle:        file.RelPath,
-					DocumentKind:    "content",
-					NodeID:          nodeID,
-					NodeKind:        types.NodeTypeCodeFile,
-					KnowledgeID:     knowledgeID,
-					KnowledgeStatus: "normal",
-				},
-			)
-			cancel()
-			if pushErr != nil {
-				logger.Warnf(ctx, "Push code knowledge %s to RAG failed: %v", knowledgeID, pushErr)
-				_ = s.repo.UpdateEngineSyncStatus(ctx, tenantID, knowledgeID, "failed", pushErr.Error(), &now)
-			}
+			pushJobs = append(pushJobs, codePushJob{
+				knowledge: knowledge,
+				nodeID:    nodeID,
+				markdown:  codeFileMarkdown(file, chunks),
+				chunks:    appChunks,
+			})
 		}
+	}
+
+	// RAG ingest is the slow part of a code sync (embedding per file). Pushing
+	// sequentially made a 26-file directory exceed the client/proxy timeout, so
+	// run a bounded pool after the DB rows are committed. The handler still
+	// waits for completion; the graph rebuild that follows pushes node cards
+	// only after every file document is visible to retrieval.
+	if len(pushJobs) > 0 {
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, 4)
+		for _, job := range pushJobs {
+			job := job
+			wg.Add(1)
+			sem <- struct{}{}
+			go func() {
+				defer wg.Done()
+				defer func() { <-sem }()
+				pushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+				defer cancel()
+				pushErr := s.ragEngine.IngestDocument(
+					pushCtx, kbID, job.knowledge.ID, job.knowledge.FileName, job.knowledge.FileType,
+					job.markdown, toEngineIngestChunks(job.chunks), &engine.DocumentMetadata{
+						DocTitle:        job.knowledge.Title,
+						DocumentKind:    "content",
+						NodeID:          job.nodeID,
+						NodeKind:        types.NodeTypeCodeFile,
+						KnowledgeID:     job.knowledge.ID,
+						KnowledgeStatus: "normal",
+					},
+				)
+				if pushErr != nil {
+					logger.Warnf(ctx, "Push code knowledge %s to RAG failed: %v", job.knowledge.ID, pushErr)
+					_ = s.repo.UpdateEngineSyncStatus(pushCtx, tenantID, job.knowledge.ID, "failed", pushErr.Error(), &now)
+				}
+			}()
+		}
+		wg.Wait()
 	}
 
 	for _, item := range existing {
@@ -271,13 +304,14 @@ func (s *knowledgeService) SyncCodeSource(
 		}
 	}
 
-	if err := s.rebuildCodeSourceGraph(ctx, kb, sourceKey, commit, files, knowledgeByPath); err != nil {
+	graphCtx := context.WithoutCancel(ctx)
+	if err := s.rebuildCodeSourceGraph(graphCtx, kb, sourceKey, commit, files, knowledgeByPath); err != nil {
 		logger.Warnf(ctx, "[code-source] graph rebuild %s failed: %v", sourceKey, err)
 	} else if s.graphRepo != nil {
 		enabled := true
 		kb.GraphEnabled = true
 		kb.CardCoarseEnabled = true
-		if _, err := s.kbService.UpdateKnowledgeBase(ctx, kb.ID, kb.Name, kb.Description,
+		if _, err := s.kbService.UpdateKnowledgeBase(graphCtx, kb.ID, kb.Name, kb.Description,
 			&types.KnowledgeBaseConfig{
 				ChunkingConfig:        kb.ChunkingConfig,
 				ImageProcessingConfig: kb.ImageProcessingConfig,

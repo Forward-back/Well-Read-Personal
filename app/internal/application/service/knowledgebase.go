@@ -50,6 +50,7 @@ type knowledgeBaseService struct {
 	syncLogRepo     interfaces.SyncLogRepository
 	dsScheduler     *datasource.Scheduler
 	resourceCatalog interfaces.ResourceCatalog
+	resourceRepo    interfaces.ResourceRepository
 	ragEngine       engine.RAGEngine
 }
 
@@ -72,6 +73,7 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 	syncLogRepo interfaces.SyncLogRepository,
 	dsScheduler *datasource.Scheduler,
 	resourceCatalog interfaces.ResourceCatalog,
+	resourceRepo interfaces.ResourceRepository,
 	ragEngine engine.RAGEngine,
 ) interfaces.KnowledgeBaseService {
 	return &knowledgeBaseService{
@@ -93,6 +95,7 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 		syncLogRepo:     syncLogRepo,
 		dsScheduler:     dsScheduler,
 		resourceCatalog: resourceCatalog,
+		resourceRepo:    resourceRepo,
 		ragEngine:       ragEngine,
 	}
 }
@@ -995,8 +998,48 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 		}
 	}
 
+	s.purgeKnowledgeAssets(ctx, tenantID, kbID)
+
 	logger.Infof(ctx, "KB delete task completed successfully, knowledge base ID: %s", kbID)
 	return nil
+}
+
+// purgeKnowledgeAssets releases every image owned by a deleted KB. Knowledge
+// rows and chunks are already gone by the time this runs, so a zero-binding
+// asset would otherwise keep its row and bytes forever: the daily reclaim only
+// scans live KBs and only deletes bindings whose knowledge row is missing.
+func (s *knowledgeBaseService) purgeKnowledgeAssets(ctx context.Context, tenantID uint64, kbID string) {
+	if s.resourceRepo == nil {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	resources, err := s.resourceRepo.ListActiveByKB(cleanupCtx, tenantID, kbID)
+	if err != nil {
+		logger.Warnf(ctx, "[KB delete] list assets for %s failed: %v", kbID, err)
+		return
+	}
+	if len(resources) == 0 {
+		return
+	}
+	if err := s.resourceRepo.DeleteBindingsByKB(cleanupCtx, tenantID, kbID); err != nil {
+		logger.Warnf(ctx, "[KB delete] delete asset bindings for %s failed: %v", kbID, err)
+	}
+	for _, resource := range resources {
+		if resource == nil {
+			continue
+		}
+		if err := s.resourceRepo.MarkDeleted(cleanupCtx, resource.ID); err != nil {
+			logger.Warnf(ctx, "[KB delete] mark asset %s deleted failed: %v", resource.ID, err)
+			continue
+		}
+		if s.fileSvc != nil && resource.PhysicalPath != "" {
+			if err := s.fileSvc.DeleteFile(cleanupCtx, resource.PhysicalPath); err != nil {
+				logger.Warnf(ctx, "[KB delete] delete asset bytes %s failed: %v", resource.PhysicalPath, err)
+			}
+		}
+	}
+	logger.Infof(ctx, "[KB delete] released %d knowledge assets for %s", len(resources), kbID)
 }
 
 // cancelTasksForKnowledgeBase removes queue work for a deleted KB when the

@@ -168,6 +168,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterKnowledgeBaseRoutes(v1, params.KBHandler, apiKeyGuards)
 		RegisterKnowledgeTagRoutes(v1, params.TagHandler, apiKeyGuards)
 		RegisterKnowledgeRoutes(v1, params.KnowledgeHandler, apiKeyGuards)
+		serveKBScopedFiles(v1, params.KBService, params.FileService, params.StorageBackendResolver, params.ResourceCatalog)
 		RegisterAgentRuntimeRoutes(v1, params.AgentRuntimeHandler, apiKeyGuards)
 		RegisterMemoryRuntimeRoutes(v1, params.MemoryRuntimeHandler, apiKeyGuards)
 		RegisterWebSearchRuntimeRoutes(v1, params.WebSearchRuntimeHandler, apiKeyGuards)

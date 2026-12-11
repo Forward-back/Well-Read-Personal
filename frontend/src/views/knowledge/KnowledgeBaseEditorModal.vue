@@ -350,7 +350,7 @@
                     :table-metadata-instructions="formData.chunkingConfig.tableMetadataInstructions"
                     @update:question-generation="handleQuestionGenerationUpdate"
                     @update:auto-tag="(value) => { if (formData) formData.autoTagConfig = value }"
-                    @update:graph-enabled="(value) => { if (formData) formData.graphEnabled = value }"
+                    @update:graph-enabled="(value) => { if (formData) { formData.graphEnabled = value; if (formData.indexingStrategy) formData.indexingStrategy.graphEnabled = value } }"
                     @update:card-coarse-enabled="(value) => { if (formData) formData.cardCoarseEnabled = value }"
                     @update:table-metadata-instructions="(value: string) => { if (formData) formData.chunkingConfig.tableMetadataInstructions = value }"
                   />
@@ -1145,7 +1145,7 @@ const buildSubmitData = () => {
       vector_enabled: formData.value.indexingStrategy?.vectorEnabled ?? true,
       keyword_enabled: formData.value.indexingStrategy?.keywordEnabled ?? true,
       gaze_enabled: formData.value.indexingStrategy?.gazeEnabled ?? false,
-      graph_enabled: formData.value.indexingStrategy?.graphEnabled ?? false,
+      graph_enabled: formData.value.graphEnabled ?? formData.value.indexingStrategy?.graphEnabled ?? false,
     }
   }
 
@@ -1253,7 +1253,7 @@ const doSubmit = async () => {
           vector_enabled: formData.value.indexingStrategy?.vectorEnabled ?? true,
           keyword_enabled: formData.value.indexingStrategy?.keywordEnabled ?? true,
           gaze_enabled: formData.value.indexingStrategy?.gazeEnabled ?? false,
-          graph_enabled: formData.value.indexingStrategy?.graphEnabled ?? false,
+          graph_enabled: formData.value.graphEnabled ?? formData.value.indexingStrategy?.graphEnabled ?? false,
         }
       }
       await updateKnowledgeBase(kbId, {

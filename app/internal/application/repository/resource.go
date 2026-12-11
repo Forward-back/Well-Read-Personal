@@ -128,6 +128,38 @@ func (r *resourceRepository) FindActiveImage(
 	return &resource, err
 }
 
+// ListActiveByKB returns active assets owned by one knowledge base.
+func (r *resourceRepository) ListActiveByKB(
+	ctx context.Context, tenantID uint64, kbID string,
+) ([]*types.StoredResource, error) {
+	if tenantID == 0 || kbID == "" {
+		return nil, nil
+	}
+	var resources []*types.StoredResource
+	err := r.db.WithContext(ctx).
+		Where("tenant_id = ? AND kb_id = ? AND state = ?", tenantID, kbID, types.ResourceStateActive).
+		Find(&resources).Error
+	return resources, err
+}
+
+// DeleteBindingsByKB removes every binding whose resource is owned by the KB.
+// The KB-delete task calls this before marking the resource rows deleted, so a
+// soft-deleted KB cannot leave permanent attachment claims behind.
+func (r *resourceRepository) DeleteBindingsByKB(
+	ctx context.Context, tenantID uint64, kbID string,
+) error {
+	if tenantID == 0 || kbID == "" {
+		return nil
+	}
+	return r.db.WithContext(ctx).
+		Where("tenant_id = ? AND resource_id IN (?)",
+			tenantID,
+			r.db.Model(&types.StoredResource{}).Select("id").
+				Where("tenant_id = ? AND kb_id = ?", tenantID, kbID),
+		).
+		Delete(&types.ResourceBinding{}).Error
+}
+
 // ListOrphanImages lists active knowledge images older than the grace period
 // with no binding of any relation. Scoped cleanup then decides whether bytes
 // may be deleted.

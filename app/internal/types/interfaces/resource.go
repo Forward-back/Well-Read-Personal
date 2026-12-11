@@ -31,6 +31,10 @@ type ResourceRepository interface {
 	ReleaseBinding(ctx context.Context, resourceID, ownerType, ownerID, relation string) error
 	ListBindingsByOwner(ctx context.Context, tenantID uint64, ownerType, ownerID, relation string) ([]*types.ResourceBinding, error)
 	FindActiveImage(ctx context.Context, tenantID uint64, kbID, contentHash string) (*types.StoredResource, error)
+	// ListActiveByKB returns active knowledge assets owned by one KB.
+	ListActiveByKB(ctx context.Context, tenantID uint64, kbID string) ([]*types.StoredResource, error)
+	// DeleteBindingsByKB removes every binding whose resource belongs to the KB.
+	DeleteBindingsByKB(ctx context.Context, tenantID uint64, kbID string) error
 	ListOrphanImages(ctx context.Context, tenantID uint64, olderThan time.Time) ([]*types.StoredResource, error)
 	ReleaseMissingKnowledgeBindings(ctx context.Context, tenantID uint64) (int64, error)
 	CountBindings(ctx context.Context, resourceID string) (int64, error)
