@@ -33,6 +33,9 @@ type ResourceRepository interface {
 	FindActiveImage(ctx context.Context, tenantID uint64, kbID, contentHash string) (*types.StoredResource, error)
 	// ListActiveByKB returns active knowledge assets owned by one KB.
 	ListActiveByKB(ctx context.Context, tenantID uint64, kbID string) ([]*types.StoredResource, error)
+	// ListAssetGroups returns the distinct non-empty image groups of one KB.
+	// Import flows use it to suffix a new group when the name is already taken.
+	ListAssetGroups(ctx context.Context, tenantID uint64, kbID string) ([]string, error)
 	// DeleteBindingsByKB removes every binding whose resource belongs to the KB.
 	DeleteBindingsByKB(ctx context.Context, tenantID uint64, kbID string) error
 	ListOrphanImages(ctx context.Context, tenantID uint64, olderThan time.Time) ([]*types.StoredResource, error)

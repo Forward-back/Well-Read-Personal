@@ -4087,6 +4087,90 @@ const docTemplate = `{
                 }
             }
         },
+        "/knowledge-bases/{id}/knowledge/import-folder": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "文件夹上传的 Markdown 与相对路径图片走与 zip 相同的引用解析、图片资产迁移与改写管线；只有被引用的图片入库",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "从文件夹导入 Markdown 文档",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "文件夹内文件（filename 携带相对路径）",
+                        "name": "files",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "目标文件夹路径",
+                        "name": "target_folder",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "元数据JSON",
+                        "name": "metadata",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "启用多模态处理",
+                        "name": "enable_multimodel",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "分类ID列表，逗号分隔",
+                        "name": "tag_ids",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "处理配置JSON（KnowledgeProcessOverrides）",
+                        "name": "process_config",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "导入结果",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "请求参数错误",
+                        "schema": {
+                            "$ref": "#/definitions/gaze_internal_errors.AppError"
+                        }
+                    }
+                }
+            }
+        },
         "/knowledge-bases/{id}/knowledge/manual": {
             "post": {
                 "security": [
@@ -12728,6 +12812,10 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "card_coarse_enabled": {
+                    "description": "CardCoarseEnabled allows falling back to plain retrieval without\ndeleting graph data.",
+                    "type": "boolean"
+                },
                 "chunk_count": {
                     "description": "Chunk count (not stored in database, calculated on query)",
                     "type": "integer"
@@ -12792,6 +12880,10 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "graph_enabled": {
+                    "description": "IsPinned and PinnedAt are computed per-caller from user_kb_pins\n(see migration 000050). They used to be stored on the row itself,\nwhich made pinning a workspace-wide ordering decision gated behind\nthe kb-edit RBAC guard. The columns are still present in legacy\nschemas for rollback safety but are no longer read or written by\nthe application — both fields are tagged ` + "`" + `gorm:\"-\"` + "`" + ` so GORM\nignores them on every CRUD call and the list handler stamps them\nafter enriching with the caller's pin set.\nGraphEnabled turns on node-card coarse recall for this knowledge base.",
+                    "type": "boolean"
+                },
                 "id": {
                     "description": "Unique identifier of the knowledge base",
                     "type": "string"
@@ -12813,7 +12905,6 @@ const docTemplate = `{
                     ]
                 },
                 "is_pinned": {
-                    "description": "IsPinned and PinnedAt are computed per-caller from user_kb_pins\n(see migration 000050). They used to be stored on the row itself,\nwhich made pinning a workspace-wide ordering decision gated behind\nthe kb-edit RBAC guard. The columns are still present in legacy\nschemas for rollback safety but are no longer read or written by\nthe application — both fields are tagged ` + "`" + `gorm:\"-\"` + "`" + ` so GORM\nignores them on every CRUD call and the list handler stamps them\nafter enriching with the caller's pin set.",
                     "type": "boolean"
                 },
                 "is_processing": {
@@ -12913,6 +13004,9 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "card_coarse_enabled": {
+                    "type": "boolean"
+                },
                 "chunking_config": {
                     "description": "Chunking configuration",
                     "allOf": [
@@ -12936,6 +13030,10 @@ const docTemplate = `{
                             "$ref": "#/definitions/gaze_internal_types.GazeConfig"
                         }
                     ]
+                },
+                "graph_enabled": {
+                    "description": "GraphEnabled / CardCoarseEnabled control card coarse recall. Pointers\ndistinguish \"no change\" from an explicit false.",
+                    "type": "boolean"
                 },
                 "image_processing_config": {
                     "description": "Image processing configuration",
@@ -14328,6 +14426,10 @@ const docTemplate = `{
                     "description": "Content",
                     "type": "string"
                 },
+                "document_kind": {
+                    "description": "Graph binding returned by graph-aware retrieval.",
+                    "type": "string"
+                },
                 "end_at": {
                     "description": "End at",
                     "type": "integer"
@@ -14391,6 +14493,12 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "node_id": {
+                    "type": "string"
+                },
+                "node_kind": {
+                    "type": "string"
+                },
                 "parent_chunk_id": {
                     "description": "父 Chunk ID",
                     "type": "string"
@@ -14398,6 +14506,9 @@ const docTemplate = `{
                 "score": {
                     "description": "Score",
                     "type": "number"
+                },
+                "section_id": {
+                    "type": "string"
                 },
                 "seq": {
                     "description": "Seq",

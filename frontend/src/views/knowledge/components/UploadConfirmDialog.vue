@@ -72,6 +72,10 @@
                   <t-icon name="info-circle-filled" />
                   <span>{{ t('uploadConfirm.markdownZipHint') }}</span>
                 </div>
+                <div v-if="folderMarkdownFiles.length > 0" class="section-notice archive-import-notice">
+                  <t-icon name="info-circle-filled" />
+                  <span>{{ t('uploadConfirm.markdownFolderHint', { images: folderAttachmentImages.length }) }}</span>
+                </div>
                 <div v-if="mode === 'manual' && manualPreview" class="manual-source-panel">
                   <p class="manual-source-title" :title="manualPreview.title">{{ manualPreview.title }}</p>
                   <p class="manual-source-meta">
@@ -572,7 +576,7 @@ import { getUploadFileKey } from '../utils/uploadSources'
 import { listKnowledgeTags } from '@/api/knowledge-base'
 import KbUploadSourceDropdown from './KbUploadSourceDropdown.vue'
 import FolderPickerMenu, { type FolderOption } from './FolderPickerMenu.vue'
-import { folderOptionFromPath, sortFolderOptions } from '../folderTree'
+import { folderOptionFromPath, sortFolderOptions, isFolderUpload } from '../folderTree'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 import type {
   UploadConfirmManualSource,
@@ -828,7 +832,22 @@ const hasZipFiles = computed(() => {
 })
 
 const hasLooseMarkdown = computed(() => {
-  return localFiles.value.some(file => ['md', 'markdown'].includes(getFileExt(file)))
+  return localFiles.value.some(file => !isFolderUpload(file) && ['md', 'markdown'].includes(getFileExt(file)))
+})
+
+const folderMarkdownFiles = computed(() => {
+  return localFiles.value.filter(file => isFolderUpload(file) && ['md', 'markdown'].includes(getFileExt(file)))
+})
+
+// Images inside a folder that also carries Markdown are attachments of those
+// documents, not standalone image knowledge: they must not require a VLM or
+// count as image documents.
+const IMPORT_ATTACHMENT_IMAGE_EXTENSIONS = [...IMAGE_EXTENSIONS, 'tif', 'tiff']
+const folderAttachmentImages = computed(() => {
+  if (folderMarkdownFiles.value.length === 0) return []
+  return localFiles.value.filter(
+    file => isFolderUpload(file) && IMPORT_ATTACHMENT_IMAGE_EXTENSIONS.includes(getFileExt(file)),
+  )
 })
 
 const chunkingStrategyOptions = computed(() => [
@@ -867,7 +886,12 @@ const hasImages = computed(() => {
     const content = props.manualPreview.content
     if (/data:image\/|!\[[^\]]*\]\([^)]+\)/i.test(content)) return true
   }
-  return batchFileExts.value.some(ext => IMAGE_EXTENSIONS.includes(ext))
+  const attachments = new Set(folderAttachmentImages.value)
+  const standaloneImage = localFiles.value.some(
+    file => !attachments.has(file) && IMAGE_EXTENSIONS.includes(getFileExt(file)),
+  )
+  if (standaloneImage) return true
+  return localUrls.value.some(url => IMAGE_EXTENSIONS.includes(getExtFromUrl(url)))
 })
 
 const hasAudio = computed(() => {

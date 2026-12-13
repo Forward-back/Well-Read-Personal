@@ -285,6 +285,12 @@ func (s *archiveAssetServiceStub) CloneResourceForKB(context.Context, string, st
 	return "", errors.New("not implemented")
 }
 
+func (s *archiveAssetServiceStub) ResolveAssetGroup(
+	_ context.Context, _ string, _ uint64, desired string,
+) (string, error) {
+	return desired, nil
+}
+
 func (s *archiveAssetServiceStub) BindContent(
 	_ context.Context, _, _, content string,
 ) (int, error) {
@@ -315,4 +321,80 @@ func TestCreateKnowledgeFromMarkdownArchiveImportsThroughAssetService(t *testing
 	require.NotEmpty(t, assets.importedGroups[0])
 	require.Equal(t, 1, assets.bindContentCalls)
 	require.Contains(t, assets.boundContent, "resource://stub/")
+}
+
+func folderImportFile(name string, data []byte) *types.MarkdownFolderImportFile {
+	return &types.MarkdownFolderImportFile{Name: name, Data: data}
+}
+
+func TestCreateKnowledgeFromMarkdownFolderImportsReferencedImages(t *testing.T) {
+	files := []*types.MarkdownFolderImportFile{
+		folderImportFile("Notes/a.md", []byte("![x](images/a.png)")),
+		folderImportFile("Notes/images/a.png", testPNG(t)),
+		folderImportFile("Notes/b.md", []byte("![x](assets/b.png)")),
+		folderImportFile("Notes/assets/b.png", testPNG(t)),
+		folderImportFile("Notes/c.md", []byte("![x](c.png)")),
+		folderImportFile("Notes/c.png", testPNG(t)),
+		folderImportFile("Notes/d.md", []byte("![x](/Notes/scattered/e.png)")),
+		folderImportFile("Notes/scattered/e.png", testPNG(t)),
+		folderImportFile("Notes/unused.png", testPNG(t)),
+		folderImportFile("Notes/skip.txt", []byte("ignored")),
+	}
+
+	svc, fileSvc, _ := newMarkdownArchiveTestService(t)
+	assets := &archiveAssetServiceStub{}
+	svc.assetService = assets
+
+	result, err := svc.CreateKnowledgeFromMarkdownFolder(
+		newCreateKnowledgeFileContext(), "kb-1", files, nil, nil, nil, "", nil, "dest",
+	)
+	require.NoError(t, err)
+	require.Empty(t, result.Errors)
+	require.Equal(t, 4, result.MarkdownCount)
+	require.Len(t, result.Documents, 4)
+	require.Equal(t, 4, result.ImagesImported)
+	require.Equal(t, 0, result.ImagesSkipped)
+	require.Empty(t, fileSvc.savedURLs, "asset service owns the import path")
+
+	for _, doc := range result.Documents {
+		require.Equal(t, "dest/Notes", doc.FolderPath)
+		require.Contains(t, assets.boundContent, "resource://stub/")
+		saved := fileSvc.savedDocs[doc.Knowledge.ID]
+		require.NotContains(t, saved, "images/")
+		require.NotContains(t, saved, "assets/")
+		require.NotContains(t, saved, "scattered/")
+	}
+	groups := map[string]struct{}{}
+	for _, group := range assets.importedGroups {
+		groups[group] = struct{}{}
+	}
+	require.Equal(t, map[string]struct{}{"Notes": {}}, groups)
+}
+
+func TestCreateKnowledgeFromMarkdownFolderRequiresMarkdown(t *testing.T) {
+	svc, _, _ := newMarkdownArchiveTestService(t)
+	_, err := svc.CreateKnowledgeFromMarkdownFolder(
+		newCreateKnowledgeFileContext(), "kb-1",
+		[]*types.MarkdownFolderImportFile{folderImportFile("Notes/a.png", testPNG(t))},
+		nil, nil, nil, "", nil, "",
+	)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "未找到 Markdown")
+}
+
+func TestCreateKnowledgeFromMarkdownFolderRejectsTraversal(t *testing.T) {
+	svc, _, _ := newMarkdownArchiveTestService(t)
+	_, err := svc.CreateKnowledgeFromMarkdownFolder(
+		newCreateKnowledgeFileContext(), "kb-1",
+		[]*types.MarkdownFolderImportFile{folderImportFile("../evil.md", []byte("# evil"))},
+		nil, nil, nil, "", nil, "",
+	)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "路径非法")
+}
+
+func TestFolderAssetGroupUsesPickedRoot(t *testing.T) {
+	require.Equal(t, "Notes", folderAssetGroup("Notes/sub/a.md", "dest"))
+	require.Equal(t, "dest", folderAssetGroup("a.md", "dest"))
+	require.Equal(t, "文件夹导入", folderAssetGroup("a.md", ""))
 }

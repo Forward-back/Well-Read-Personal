@@ -41,10 +41,29 @@ var markdownArchiveImageExtensions = map[string]struct{}{
 	"png": {}, "jpg": {}, "jpeg": {}, "gif": {}, "webp": {}, "bmp": {}, "tif": {}, "tiff": {},
 }
 
-type markdownArchiveEntry struct {
-	file *zip.File
+type markdownImportEntry struct {
 	name string
 	size int64
+	open func() (io.ReadCloser, error)
+}
+
+func (e markdownImportEntry) read(max int64) ([]byte, error) {
+	if e.open == nil {
+		return nil, fmt.Errorf("markdown import entry %q has no reader", e.name)
+	}
+	rc, err := e.open()
+	if err != nil {
+		return nil, fmt.Errorf("open entry %q: %w", e.name, err)
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, max+1))
+	if err != nil {
+		return nil, fmt.Errorf("read entry %q: %w", e.name, err)
+	}
+	if int64(len(data)) > max {
+		return nil, fmt.Errorf("entry %q exceeds %d bytes", e.name, max)
+	}
+	return data, nil
 }
 
 // CreateKnowledgeFromMarkdownArchive imports a zip of Markdown files. Every
@@ -82,7 +101,7 @@ func (s *knowledgeService) CreateKnowledgeFromMarkdownArchive(
 		return nil, err
 	}
 
-	markdownEntries := make([]markdownArchiveEntry, 0)
+	markdownEntries := make([]markdownImportEntry, 0)
 	for _, entry := range entries {
 		if isMarkdownArchiveName(entry.name) {
 			markdownEntries = append(markdownEntries, entry)
@@ -103,16 +122,18 @@ func (s *knowledgeService) CreateKnowledgeFromMarkdownArchive(
 	}
 	imageCache := make(map[string]string)
 	imageHashes := make(map[string]string)
-	assetGroup := markdownArchiveGroup(entries, file.Filename)
+	groupCache := make(map[string]string)
+	assetGroup := s.resolveImportGroup(ctx, kb.ID, tenantID,
+		markdownArchiveGroup(entries, file.Filename), groupCache)
 
 	result := &types.MarkdownArchiveImportResult{
 		MarkdownCount: len(markdownEntries),
 		Documents:     make([]types.MarkdownArchiveDocument, 0, len(markdownEntries)),
 	}
 	for _, entry := range markdownEntries {
-		doc, importErr := s.importMarkdownArchiveEntry(
+		doc, importErr := s.importMarkdownEntry(
 			ctx, kb, entry, archiveLookup, imageCache, imageHashes, fileSvc, tenantID,
-			metadata, multimodal, tagIDs, channel, processOverrides, assetGroup,
+			metadata, multimodal, tagIDs, channel, processOverrides, assetGroup, "",
 		)
 		if importErr != nil {
 			message := importErr.Error()
@@ -131,6 +152,163 @@ func (s *knowledgeService) CreateKnowledgeFromMarkdownArchive(
 		result.ImagesSkipped += doc.ImagesSkipped
 	}
 	return result, nil
+}
+
+// CreateKnowledgeFromMarkdownFolder imports a folder-picker upload through the
+// same Markdown rewrite pipeline as the zip import. Only images referenced by
+// the uploaded Markdown files are stored; unreferenced images stay client-side.
+func (s *knowledgeService) CreateKnowledgeFromMarkdownFolder(
+	ctx context.Context,
+	kbID string,
+	files []*types.MarkdownFolderImportFile,
+	metadata map[string]string,
+	enableMultimodel *bool,
+	tagIDs []string,
+	channel string,
+	processOverrides *types.KnowledgeProcessOverrides,
+	targetFolder string,
+) (*types.MarkdownArchiveImportResult, error) {
+	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
+	if err != nil {
+		return nil, err
+	}
+	if kb == nil {
+		return nil, werrors.NewNotFoundError("知识库不存在")
+	}
+	if kb.Type == types.KnowledgeBaseTypeFAQ {
+		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
+	}
+	if len(files) == 0 {
+		return nil, werrors.NewBadRequestError("缺少上传文件")
+	}
+	if len(files) > maxMarkdownArchiveEntries {
+		return nil, werrors.NewBadRequestError(
+			fmt.Sprintf("文件夹条目超过上限（%d）", maxMarkdownArchiveEntries))
+	}
+
+	entries := make([]markdownImportEntry, 0, len(files))
+	var total int64
+	for _, file := range files {
+		if file == nil {
+			continue
+		}
+		name, err := safeArchiveEntryName(file.Name)
+		if err != nil {
+			return nil, err
+		}
+		size := int64(len(file.Data))
+		if size > maxMarkdownArchiveEntryBytes {
+			return nil, werrors.NewBadRequestError(fmt.Sprintf("文件过大：%s", name))
+		}
+		total += size
+		if total > maxMarkdownArchiveTotalBytes {
+			return nil, werrors.NewBadRequestError("文件夹内容超过大小上限")
+		}
+		data := file.Data
+		entries = append(entries, markdownImportEntry{
+			name: name,
+			size: size,
+			open: func() (io.ReadCloser, error) {
+				return io.NopCloser(bytes.NewReader(data)), nil
+			},
+		})
+	}
+
+	markdownEntries := make([]markdownImportEntry, 0)
+	for _, entry := range entries {
+		if isMarkdownArchiveName(entry.name) {
+			markdownEntries = append(markdownEntries, entry)
+		}
+	}
+	if len(markdownEntries) == 0 {
+		return nil, werrors.NewBadRequestError("文件夹中未找到 Markdown 文件")
+	}
+
+	tenantID, _ := ctx.Value(types.TenantIDContextKey).(uint64)
+	fileSvc := s.resolveFileService(ctx, kb)
+	lookup := newMarkdownArchiveLookup(entries)
+
+	multimodal := enableMultimodel
+	if multimodal == nil {
+		enabled := true
+		multimodal = &enabled
+	}
+	imageCache := make(map[string]string)
+	imageHashes := make(map[string]string)
+	groupCache := make(map[string]string)
+	targetFolder = types.NormalizeKnowledgeFolderPath(targetFolder)
+
+	result := &types.MarkdownArchiveImportResult{
+		MarkdownCount: len(markdownEntries),
+		Documents:     make([]types.MarkdownArchiveDocument, 0, len(markdownEntries)),
+	}
+	for _, entry := range markdownEntries {
+		assetGroup := s.resolveImportGroup(ctx, kb.ID, tenantID,
+			folderAssetGroup(entry.name, targetFolder), groupCache)
+		doc, importErr := s.importMarkdownEntry(
+			ctx, kb, entry, lookup, imageCache, imageHashes, fileSvc, tenantID,
+			metadata, multimodal, tagIDs, channel, processOverrides, assetGroup, targetFolder,
+		)
+		if importErr != nil {
+			message := importErr.Error()
+			if dup, ok := importErr.(*types.DuplicateKnowledgeError); ok && dup.Knowledge != nil {
+				message = fmt.Sprintf("文档已存在：%s", dup.Knowledge.FileName)
+			}
+			logger.Warnf(ctx, "[MarkdownFolder] import %s failed: %v", entry.name, importErr)
+			result.Errors = append(result.Errors, types.MarkdownArchiveError{
+				Entry:   entry.name,
+				Message: message,
+			})
+			continue
+		}
+		result.Documents = append(result.Documents, *doc)
+		result.ImagesImported += doc.ImagesImported
+		result.ImagesSkipped += doc.ImagesSkipped
+	}
+	return result, nil
+}
+
+// resolveImportGroup maps a desired asset group to one that is unique within
+// the KB. Existing groups get a -2/-3 suffix so a second import of the same
+// folder stays distinguishable; the cache keeps one group stable within a
+// single import even after its first assets are stored.
+func (s *knowledgeService) resolveImportGroup(
+	ctx context.Context, kbID string, tenantID uint64, desired string, cache map[string]string,
+) string {
+	desired = strings.TrimSpace(desired)
+	if desired == "" {
+		desired = "文件夹导入"
+	}
+	if cached, ok := cache[desired]; ok {
+		return cached
+	}
+	resolved := desired
+	if s.assetService != nil {
+		unique, err := s.assetService.ResolveAssetGroup(ctx, kbID, tenantID, desired)
+		if err != nil {
+			logger.Warnf(ctx, "[MarkdownArchive] resolve asset group %q failed: %v", desired, err)
+		} else {
+			resolved = unique
+		}
+	}
+	cache[desired] = resolved
+	return resolved
+}
+
+// folderAssetGroup takes the picked folder root as the image group. A Markdown
+// file that sits directly in the picked root uses the destination folder name;
+// files without any folder context fall back to a generic label.
+func folderAssetGroup(entryName, targetFolder string) string {
+	name := strings.TrimPrefix(path.Clean(entryName), "./")
+	if idx := strings.IndexByte(name, '/'); idx > 0 {
+		return truncateUTF8(name[:idx], 128)
+	}
+	if targetFolder != "" {
+		if base := path.Base(targetFolder); base != "" && base != "." && base != "/" {
+			return truncateUTF8(base, 128)
+		}
+	}
+	return "文件夹导入"
 }
 
 var wikiImageEmbedRE = regexp.MustCompile(`!\[\[([^\]]+)\]\]`)
@@ -185,7 +363,7 @@ func convertWikiImageMatch(match string) string {
 	return "![" + alt + "](" + target + ")"
 }
 
-func markdownArchiveGroup(entries []markdownArchiveEntry, archiveName string) string {
+func markdownArchiveGroup(entries []markdownImportEntry, archiveName string) string {
 	roots := make(map[string]struct{})
 	for _, entry := range entries {
 		name := strings.TrimPrefix(path.Clean(entry.name), "./")
@@ -209,9 +387,9 @@ func markdownArchiveGroup(entries []markdownArchiveEntry, archiveName string) st
 	return group
 }
 
-func (s *knowledgeService) importMarkdownArchiveEntry(ctx context.Context,
+func (s *knowledgeService) importMarkdownEntry(ctx context.Context,
 	kb *types.KnowledgeBase,
-	entry markdownArchiveEntry,
+	entry markdownImportEntry,
 	lookup *markdownArchiveLookup,
 	imageCache map[string]string,
 	imageHashes map[string]string,
@@ -223,8 +401,9 @@ func (s *knowledgeService) importMarkdownArchiveEntry(ctx context.Context,
 	channel string,
 	processOverrides *types.KnowledgeProcessOverrides,
 	assetGroup string,
+	folderPrefix string,
 ) (*types.MarkdownArchiveDocument, error) {
-	source, err := readZipEntry(entry.file, maxMarkdownArchiveMarkdownMax)
+	source, err := entry.read(maxMarkdownArchiveMarkdownMax)
 	if err != nil {
 		return nil, err
 	}
@@ -253,8 +432,8 @@ func (s *knowledgeService) importMarkdownArchiveEntry(ctx context.Context,
 			recordSkip(target + "：" + reason)
 			return "", false
 		}
-		zipFile, matched, reason := lookup.find(mdDir, resolved)
-		if zipFile == nil {
+		imageEntry, matched, reason := lookup.find(mdDir, resolved)
+		if imageEntry.open == nil {
 			recordSkip(target + "：" + reason)
 			return "", false
 		}
@@ -271,7 +450,7 @@ func (s *knowledgeService) importMarkdownArchiveEntry(ctx context.Context,
 			recordSkip(target + "：超过单次导入图片上限")
 			return "", false
 		}
-		data, readErr := readZipEntry(zipFile, maxMarkdownArchiveImageBytes)
+		data, readErr := imageEntry.read(maxMarkdownArchiveImageBytes)
 		if readErr != nil {
 			recordSkip(target + "：图片读取失败")
 			return "", false
@@ -324,9 +503,18 @@ func (s *knowledgeService) importMarkdownArchiveEntry(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
+	customName := entry.name
+	resultFolder := mdDir
+	if folderPrefix != "" {
+		customName = path.Join(folderPrefix, entry.name)
+		resultFolder = path.Join(folderPrefix, mdDir)
+		if resultFolder == "." {
+			resultFolder = ""
+		}
+	}
 	originalHash := fmt.Sprintf("%x", md5.Sum(source))
 	knowledge, err := s.createKnowledgeFromFile(
-		ctx, kb.ID, header, metadata, enableMultimodel, entry.name, tagIDs, channel, processOverrides, originalHash,
+		ctx, kb.ID, header, metadata, enableMultimodel, customName, tagIDs, channel, processOverrides, originalHash,
 	)
 	if err != nil {
 		return nil, err
@@ -346,14 +534,14 @@ func (s *knowledgeService) importMarkdownArchiveEntry(ctx context.Context,
 	return &types.MarkdownArchiveDocument{
 		Knowledge:      knowledge,
 		FileName:       fileName,
-		FolderPath:     mdDir,
+		FolderPath:     resultFolder,
 		ImagesImported: len(imported),
 		ImagesSkipped:  len(skipped),
 		SkippedReasons: skipped,
 	}, nil
 }
 
-func indexMarkdownArchive(archive []byte) ([]markdownArchiveEntry, error) {
+func indexMarkdownArchive(archive []byte) ([]markdownImportEntry, error) {
 	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
 		return nil, werrors.NewBadRequestError("文件不是有效的 zip 压缩包")
@@ -363,7 +551,7 @@ func indexMarkdownArchive(archive []byte) ([]markdownArchiveEntry, error) {
 			fmt.Sprintf("压缩包条目超过上限（%d）", maxMarkdownArchiveEntries))
 	}
 
-	entries := make([]markdownArchiveEntry, 0, len(reader.File))
+	entries := make([]markdownImportEntry, 0, len(reader.File))
 	var total int64
 	for _, file := range reader.File {
 		if file.FileInfo().IsDir() || strings.HasPrefix(file.Name, "__MACOSX/") {
@@ -386,7 +574,12 @@ func indexMarkdownArchive(archive []byte) ([]markdownArchiveEntry, error) {
 			return nil, werrors.NewBadRequestError(
 				fmt.Sprintf("压缩包包含符号链接：%s", file.Name))
 		}
-		entries = append(entries, markdownArchiveEntry{file: file, name: name, size: size})
+		zipFile := file
+		entries = append(entries, markdownImportEntry{
+			name: name,
+			size: size,
+			open: zipFile.Open,
+		})
 	}
 	return entries, nil
 }
@@ -450,24 +643,24 @@ func resolveArchiveImagePath(mdDir, target string) (string, bool, string) {
 }
 
 type markdownArchiveLookup struct {
-	exact    map[string]*zip.File
-	folded   map[string]*zip.File
+	exact    map[string]markdownImportEntry
+	folded   map[string]markdownImportEntry
 	bySuffix map[string][]string
 	byBase   map[string][]string
 }
 
-func newMarkdownArchiveLookup(entries []markdownArchiveEntry) *markdownArchiveLookup {
+func newMarkdownArchiveLookup(entries []markdownImportEntry) *markdownArchiveLookup {
 	lookup := &markdownArchiveLookup{
-		exact:    make(map[string]*zip.File, len(entries)),
-		folded:   make(map[string]*zip.File, len(entries)),
+		exact:    make(map[string]markdownImportEntry, len(entries)),
+		folded:   make(map[string]markdownImportEntry, len(entries)),
 		bySuffix: make(map[string][]string, len(entries)),
 		byBase:   make(map[string][]string, len(entries)),
 	}
 	for _, entry := range entries {
-		lookup.exact[entry.name] = entry.file
+		lookup.exact[entry.name] = entry
 		key := strings.ToLower(entry.name)
 		if _, exists := lookup.folded[key]; !exists {
-			lookup.folded[key] = entry.file
+			lookup.folded[key] = entry
 		}
 		lookup.byBase[strings.ToLower(path.Base(entry.name))] = append(
 			lookup.byBase[strings.ToLower(path.Base(entry.name))], key)
@@ -484,17 +677,17 @@ func newMarkdownArchiveLookup(entries []markdownArchiveEntry) *markdownArchiveLo
 // keep Markdown in one folder and images in a sibling or root-level folder, so
 // after the Markdown directory and the archive root it falls back to a unique
 // path-suffix or file-name match. Ambiguous matches are skipped, never guessed.
-func (l *markdownArchiveLookup) find(mdDir, target string) (*zip.File, string, string) {
+func (l *markdownArchiveLookup) find(mdDir, target string) (markdownImportEntry, string, string) {
 	candidates := []string{path.Clean(path.Join(mdDir, target))}
 	if root := path.Clean(target); root != candidates[0] {
 		candidates = append(candidates, root)
 	}
 	for _, candidate := range candidates {
-		if file := l.exact[candidate]; file != nil {
+		if file, ok := l.exact[candidate]; ok {
 			return file, candidate, ""
 		}
 		key := strings.ToLower(candidate)
-		if file := l.folded[key]; file != nil {
+		if file, ok := l.folded[key]; ok {
 			return file, key, ""
 		}
 	}
@@ -505,7 +698,7 @@ func (l *markdownArchiveLookup) find(mdDir, target string) (*zip.File, string, s
 			return l.folded[matches[0]], matches[0], ""
 		case 0:
 		default:
-			return nil, "", "同名图片存在多个目录，无法确定"
+			return markdownImportEntry{}, "", "同名图片存在多个目录，无法确定"
 		}
 	}
 	matches := l.byBase[strings.ToLower(path.Base(target))]
@@ -513,29 +706,10 @@ func (l *markdownArchiveLookup) find(mdDir, target string) (*zip.File, string, s
 	case 1:
 		return l.folded[matches[0]], matches[0], ""
 	case 0:
-		return nil, "", "压缩包内不存在"
+		return markdownImportEntry{}, "", "压缩包内不存在"
 	default:
-		return nil, "", "同名图片存在多个目录，无法确定"
+		return markdownImportEntry{}, "", "同名图片存在多个目录，无法确定"
 	}
-}
-
-func readZipEntry(entry *zip.File, max int64) ([]byte, error) {
-	if entry == nil {
-		return nil, fmt.Errorf("zip entry is nil")
-	}
-	rc, err := entry.Open()
-	if err != nil {
-		return nil, fmt.Errorf("open zip entry %q: %w", entry.Name, err)
-	}
-	defer rc.Close()
-	data, err := io.ReadAll(io.LimitReader(rc, max+1))
-	if err != nil {
-		return nil, fmt.Errorf("read zip entry %q: %w", entry.Name, err)
-	}
-	if int64(len(data)) > max {
-		return nil, fmt.Errorf("zip entry %q exceeds %d bytes", entry.Name, max)
-	}
-	return data, nil
 }
 
 func readUploadedFile(file *multipart.FileHeader, max int64) ([]byte, error) {

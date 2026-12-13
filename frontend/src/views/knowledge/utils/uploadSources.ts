@@ -1,6 +1,11 @@
-import { kbFileTypeVerification } from '@/utils'
+import { fileSizeVerification, kbFileTypeVerification } from '@/utils'
 
 export const UPLOAD_VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'wmv', 'flv']
+
+// Formats the folder-import pipeline can migrate when they are referenced by a
+// Markdown file. They are not standalone knowledge documents.
+const IMPORT_IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'])
+const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown'])
 
 export function getUploadFileExt(file: File): string {
   const dot = file.name.lastIndexOf('.')
@@ -46,6 +51,11 @@ export function filterUploadFiles(
   let videoFilteredCount = 0
   let hiddenFileCount = 0
   const multiFile = options.multiFile ?? list.length > 1
+  // Folder uploads that carry Markdown also carry its images: the server
+  // migrates referenced images into KB assets, so they must survive the
+  // parser-engine whitelist even when no engine handles images directly.
+  const folderHasMarkdown = options.fromFolder
+    && list.some(file => MARKDOWN_EXTENSIONS.has(getUploadFileExt(file)))
 
   for (const file of list) {
     if (options.fromFolder) {
@@ -59,6 +69,15 @@ export function filterUploadFiles(
     const fileExt = getUploadFileExt(file)
     if (UPLOAD_VIDEO_EXTENSIONS.includes(fileExt)) {
       videoFilteredCount++
+      continue
+    }
+
+    if (folderHasMarkdown && IMPORT_IMAGE_EXTENSIONS.has(fileExt)) {
+      if (fileSizeVerification(file, true)) {
+        skippedCount++
+        continue
+      }
+      validFiles.push(file)
       continue
     }
 

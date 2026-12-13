@@ -18,12 +18,14 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	werrors "gaze/internal/errors"
 	"gaze/internal/types"
 	"gaze/internal/types/interfaces"
 	secutils "gaze/internal/utils"
+	"github.com/google/uuid"
 )
 
 const maxKnowledgeImagesPerDocument = 60
@@ -234,6 +236,47 @@ func (s *knowledgeAssetService) storeAsset(
 		Deduped:      false,
 		AssetGroup:   resource.AssetGroup,
 	}, nil
+}
+
+func (s *knowledgeAssetService) ResolveAssetGroup(
+	ctx context.Context, kbID string, tenantID uint64, desired string,
+) (string, error) {
+	desired = sanitizeAssetGroup(desired)
+	if desired == "" {
+		desired = "文件夹导入"
+	}
+	groups, err := s.repo.ListAssetGroups(ctx, tenantID, kbID)
+	if err != nil {
+		return "", err
+	}
+	taken := make(map[string]struct{}, len(groups))
+	for _, group := range groups {
+		taken[group] = struct{}{}
+	}
+	if _, exists := taken[desired]; !exists {
+		return desired, nil
+	}
+	for i := 2; i <= 999; i++ {
+		candidate := truncateUTF8(desired, 120) + "-" + strconv.Itoa(i)
+		if _, exists := taken[candidate]; !exists {
+			return candidate, nil
+		}
+	}
+	return truncateUTF8(desired, 110) + "-" + uuid.NewString()[:8], nil
+}
+
+// sanitizeAssetGroup strips control characters and path separators so a folder
+// name cannot leak into logs or storage metadata as a path-like string.
+func sanitizeAssetGroup(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r == '/' || r == '\\' || r < 0x20 || r == 0x7f {
+			return '-'
+		}
+		return r
+	}, name)
+	name = strings.TrimSpace(name)
+	name = strings.Trim(name, ".")
+	return truncateUTF8(name, 128)
 }
 
 func (s *knowledgeAssetService) BindContent(

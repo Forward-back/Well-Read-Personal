@@ -6,6 +6,7 @@ const dialog = readFileSync(new URL('./UploadConfirmDialog.vue', import.meta.url
 const host = readFileSync(new URL('../../../components/UploadConfirmHost.vue', import.meta.url), 'utf8')
 const knowledgeBase = readFileSync(new URL('../KnowledgeBase.vue', import.meta.url), 'utf8')
 const shell = readFileSync(new URL('../../shell/AppShell.vue', import.meta.url), 'utf8')
+const uploadSources = readFileSync(new URL('../utils/uploadSources.ts', import.meta.url), 'utf8')
 
 test('selects multiple document tags and returns them with the confirmation result', () => {
   assert.match(host, /:tag-ids="uploadConfirmStore\.tagIds"/)
@@ -65,6 +66,18 @@ test('routes global knowledge file drops through the upload confirmation flow', 
   assert.match(shell, /gaze:knowledge-file-drop/)
   assert.match(knowledgeBase, /handleKnowledgeFileDrop/)
   assert.match(knowledgeBase, /handleUploadSourceFiles\(files\)/)
+})
+
+test('sends folder Markdown and referenced images through the batch import once', () => {
+  assert.match(uploadSources, /IMPORT_IMAGE_EXTENSIONS/)
+  assert.match(uploadSources, /folderHasMarkdown/)
+  assert.match(dialog, /folderMarkdownFiles/)
+  assert.match(dialog, /folderAttachmentImages/)
+  assert.match(dialog, /uploadConfirm\.markdownFolderHint/)
+  assert.match(knowledgeBase, /uploadKnowledgeFolder/)
+  assert.match(knowledgeBase, /folderBatchFiles/)
+  assert.match(knowledgeBase, /useFolderBatch/)
+  assert.match(knowledgeBase, /showMarkdownArchiveResult\(data, 'folder'\)/)
 })
 
 test('uses section navigation with inline chunking controls and advanced options grouped', () => {

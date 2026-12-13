@@ -27,3 +27,12 @@ type MarkdownArchiveError struct {
 	Entry   string `json:"entry"`
 	Message string `json:"message"`
 }
+
+// MarkdownFolderImportFile is one file of a folder import. Markdown entries
+// become knowledge records; image entries only feed relative references found
+// in those Markdown files. Name is the path relative to the picked folder root
+// and keeps the root segment so the asset group can be derived from it.
+type MarkdownFolderImportFile struct {
+	Name string
+	Data []byte
+}

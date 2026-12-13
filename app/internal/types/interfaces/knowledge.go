@@ -38,6 +38,21 @@ type KnowledgeService interface {
 		channel string,
 		processOverrides *types.KnowledgeProcessOverrides,
 	) (*types.MarkdownArchiveImportResult, error)
+	// CreateKnowledgeFromMarkdownFolder imports a folder picker upload
+	// (Markdown plus referenced images) through the same rewrite pipeline as
+	// the zip archive import. targetFolder is the sidebar destination; entry
+	// names are relative to the picked folder root.
+	CreateKnowledgeFromMarkdownFolder(
+		ctx context.Context,
+		kbID string,
+		files []*types.MarkdownFolderImportFile,
+		metadata map[string]string,
+		enableMultimodel *bool,
+		tagIDs []string,
+		channel string,
+		processOverrides *types.KnowledgeProcessOverrides,
+		targetFolder string,
+	) (*types.MarkdownArchiveImportResult, error)
 	// CreateKnowledgeFromURL creates knowledge from a URL.
 	// When fileName or fileType is provided (or the URL path has a known file extension),
 	// the URL is treated as a direct file download instead of a web page crawl.

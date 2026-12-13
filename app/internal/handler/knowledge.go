@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	goerrors "errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -451,7 +452,133 @@ func (h *KnowledgeHandler) CreateKnowledgeFromMarkdownArchive(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
 }
 
-// CreateKnowledgeFromURL godoc
+// CreateKnowledgeFromMarkdownFolder godoc
+// @Summary      从文件夹导入 Markdown 文档
+// @Description  文件夹上传的 Markdown 与相对路径图片走与 zip 相同的引用解析、图片资产迁移与改写管线；只有被引用的图片入库
+// @Tags         知识管理
+// @Accept       multipart/form-data
+// @Produce      json
+// @Param        id                path      string  true   "知识库ID"
+// @Param        files             formData  file    true   "文件夹内文件（filename 携带相对路径）"
+// @Param        target_folder     formData  string  false  "目标文件夹路径"
+// @Param        metadata          formData  string  false  "元数据JSON"
+// @Param        enable_multimodel formData  bool    false  "启用多模态处理"
+// @Param        tag_ids           formData  string  false  "分类ID列表，逗号分隔"
+// @Param        process_config    formData  string  false  "处理配置JSON（KnowledgeProcessOverrides）"
+// @Success      200               {object}  map[string]interface{}  "导入结果"
+// @Failure      400               {object}  errors.AppError         "请求参数错误"
+// @Security     Bearer
+// @Security     ApiKeyAuth
+// @Router       /knowledge-bases/{id}/knowledge/import-folder [post]
+func (h *KnowledgeHandler) CreateKnowledgeFromMarkdownFolder(c *gin.Context) {
+	ctx := c.Request.Context()
+	_, kbID, effectiveTenantID, err := h.validateKnowledgeBaseAccess(c)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
+
+	maxSizeMB := utils.GetMaxFileSizeMB()
+	maxSize := maxSizeMB * 1024 * 1024
+	limitUploadBody(c, maxSize)
+
+	form, err := c.MultipartForm()
+	if err != nil {
+		if isRequestBodyTooLarge(err) {
+			c.Error(errors.NewBadRequestError(fmt.Sprintf("文件大小不能超过%dMB", maxSizeMB)))
+			return
+		}
+		c.Error(errors.NewBadRequestError("File upload failed").WithDetails(err.Error()))
+		return
+	}
+	headers := form.File["files"]
+	if len(headers) == 0 {
+		c.Error(errors.NewBadRequestError("缺少上传文件"))
+		return
+	}
+	// Browsers strip directories from multipart filenames, so the client sends
+	// the folder-relative path of each file in a parallel "paths" field.
+	paths := form.Value["paths"]
+
+	files := make([]*types.MarkdownFolderImportFile, 0, len(headers))
+	for i, header := range headers {
+		if header.Size > maxSize {
+			c.Error(errors.NewBadRequestError(fmt.Sprintf("文件大小不能超过%dMB", maxSizeMB)))
+			return
+		}
+		reader, openErr := header.Open()
+		if openErr != nil {
+			c.Error(errors.NewBadRequestError("读取上传文件失败").WithDetails(openErr.Error()))
+			return
+		}
+		data, readErr := io.ReadAll(io.LimitReader(reader, maxSize+1))
+		reader.Close()
+		if readErr != nil || int64(len(data)) > maxSize {
+			c.Error(errors.NewBadRequestError(fmt.Sprintf("文件大小不能超过%dMB", maxSizeMB)))
+			return
+		}
+		name := header.Filename
+		if i < len(paths) && strings.TrimSpace(paths[i]) != "" {
+			name = paths[i]
+		}
+		files = append(files, &types.MarkdownFolderImportFile{
+			Name: name,
+			Data: data,
+		})
+	}
+
+	var metadata map[string]string
+	if raw := c.PostForm("metadata"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &metadata); err != nil {
+			c.Error(errors.NewBadRequestError("Invalid metadata format").WithDetails(err.Error()))
+			return
+		}
+	}
+
+	var enableMultimodel *bool
+	if raw := c.PostForm("enable_multimodel"); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			c.Error(errors.NewBadRequestError("Invalid enable_multimodel format").WithDetails(err.Error()))
+			return
+		}
+		enableMultimodel = &parsed
+	}
+
+	var processOverrides *types.KnowledgeProcessOverrides
+	if raw := c.PostForm("process_config"); raw != "" {
+		processOverrides = &types.KnowledgeProcessOverrides{}
+		if err := json.Unmarshal([]byte(raw), processOverrides); err != nil {
+			c.Error(errors.NewBadRequestError("Invalid process_config format").WithDetails(err.Error()))
+			return
+		}
+	}
+	if enableMultimodel != nil && (processOverrides == nil || processOverrides.EnableMultimodel == nil) {
+		if processOverrides == nil {
+			processOverrides = &types.KnowledgeProcessOverrides{EnableMultimodel: enableMultimodel}
+		} else {
+			processOverrides.EnableMultimodel = enableMultimodel
+		}
+	}
+
+	tagIDs := parseCommaSeparatedTagIDs(c.PostForm("tag_ids"))
+	result, err := h.kgService.CreateKnowledgeFromMarkdownFolder(
+		ctx, kbID, files, metadata, enableMultimodel, tagIDs,
+		c.PostForm("channel"), processOverrides, c.PostForm("target_folder"),
+	)
+	if err != nil {
+		if appErr, ok := errors.IsAppError(err); ok {
+			c.Error(appErr)
+			return
+		}
+		logger.ErrorWithFields(ctx, err, nil)
+		c.Error(errors.NewInternalServerError(err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+}
+
 // @Summary      从URL创建知识
 // @Description  从指定URL抓取内容并创建知识条目。当提供 file_name/file_type 或 URL 路径含已知文件扩展名时，自动切换为文件下载模式
 // @Tags         知识管理

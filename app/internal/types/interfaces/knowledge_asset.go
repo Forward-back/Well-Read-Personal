@@ -18,5 +18,9 @@ type KnowledgeAssetService interface {
 	// CloneResourceForKB copies bytes into the destination KB asset store and
 	// returns the new stable reference.
 	CloneResourceForKB(ctx context.Context, srcRef, dstKBID string, tenantID uint64) (string, error)
+	// ResolveAssetGroup returns desired, or desired-2/-3/... when the KB already
+	// uses that group name, so a second import of the same folder stays
+	// distinguishable in the asset metadata.
+	ResolveAssetGroup(ctx context.Context, kbID string, tenantID uint64, desired string) (string, error)
 	BindContent(ctx context.Context, kbID, knowledgeID, content string) (int, error)
 }

@@ -29,6 +29,7 @@ import {
   updateKnowledgeTagBatch,
   uploadKnowledgeFile,
   uploadKnowledgeArchive,
+  uploadKnowledgeFolder,
   createKnowledgeFromURL,
   reparseKnowledge,
   cancelKnowledgeParse,
@@ -1913,7 +1914,7 @@ const uploadFileExt = (name: string) => {
   return dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
 };
 
-const showMarkdownArchiveResult = (data: any) => {
+const showMarkdownArchiveResult = (data: any, mode: 'archive' | 'folder' = 'archive') => {
   const documents = Array.isArray(data?.documents) ? data.documents : [];
   const errors = Array.isArray(data?.errors) ? data.errors : [];
   const importedImages = Number(data?.images_imported || 0);
@@ -1921,11 +1922,17 @@ const showMarkdownArchiveResult = (data: any) => {
 
   if (documents.length === 0) {
     const detail = errors[0] ? `${errors[0].entry}: ${errors[0].message}` : '';
-    MessagePlugin.error(detail || t('knowledgeBase.markdownArchiveFailedAll'));
+    const fallbackKey = mode === 'folder'
+      ? 'knowledgeBase.markdownFolderFailedAll'
+      : 'knowledgeBase.markdownArchiveFailedAll';
+    MessagePlugin.error(detail || t(fallbackKey));
     return;
   }
 
-  let message = t('knowledgeBase.markdownArchiveSummary', {
+  const summaryKey = mode === 'folder'
+    ? 'knowledgeBase.markdownFolderSummary'
+    : 'knowledgeBase.markdownArchiveSummary';
+  let message = t(summaryKey, {
     docs: documents.length,
     images: importedImages,
   });
@@ -1964,8 +1971,46 @@ const executeUploadBatch = async (
   let archiveCount = 0;
   const totalCount = files.length;
   const hasFolderPaths = files.some(isFolderUpload);
+  const isMarkdownFile = (file: File) => ['md', 'markdown'].includes(uploadFileExt(file.name));
+  const isImportImageFile = (file: File) => (
+    ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'].includes(uploadFileExt(file.name))
+  );
 
-  for (const file of files) {
+  // A folder that contains Markdown goes through the batch endpoint once so
+  // the backend can migrate referenced images and rewrite the links. Other
+  // folder files (PDF and friends) keep the per-file path.
+  const folderBatchFiles = hasFolderPaths
+    ? files.filter(file => isFolderUpload(file) && (isMarkdownFile(file) || isImportImageFile(file)))
+    : [];
+  const useFolderBatch = folderBatchFiles.some(isMarkdownFile);
+  const batchFiles = useFolderBatch ? folderBatchFiles : [];
+  const individualFiles = useFolderBatch
+    ? files.filter(file => !batchFiles.includes(file))
+    : files;
+
+  if (useFolderBatch) {
+    try {
+      const responseData: any = await uploadKnowledgeFolder(targetKbId, {
+        files: batchFiles,
+        target_folder: options.targetFolder || ROOT_FOLDER_PATH,
+        tag_ids: tagIdsToUpload,
+        process_config: options.processConfig,
+      });
+      const data = responseData?.data ?? responseData;
+      const documents = Array.isArray(data?.documents) ? data.documents : [];
+      if (documents.length > 0) {
+        successCount += documents.length;
+      } else {
+        failCount += batchFiles.length;
+      }
+      showMarkdownArchiveResult(data, 'folder');
+    } catch (error: any) {
+      failCount += batchFiles.length;
+      MessagePlugin.error(error?.error?.message || error?.message || t('knowledgeBase.markdownFolderFailedAll'));
+    }
+  }
+
+  for (const file of individualFiles) {
     if (uploadFileExt(file.name) === 'zip') {
       archiveCount++;
       try {
@@ -2040,7 +2085,7 @@ const executeUploadBatch = async (
     }));
   }
 
-  if (!(totalCount === 1 && archiveCount === 1)) {
+  if (!(totalCount === 1 && archiveCount === 1) && (!useFolderBatch || individualFiles.length > 0)) {
     showUploadResultMessages(successCount, failCount, totalCount, hasFolderPaths ? 'folder' : 'document');
   }
   return { successCount, failCount };

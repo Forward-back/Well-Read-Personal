@@ -142,6 +142,23 @@ func (r *resourceRepository) ListActiveByKB(
 	return resources, err
 }
 
+// ListAssetGroups returns the distinct non-empty image groups of one KB.
+func (r *resourceRepository) ListAssetGroups(
+	ctx context.Context, tenantID uint64, kbID string,
+) ([]string, error) {
+	if tenantID == 0 || kbID == "" {
+		return nil, nil
+	}
+	var groups []string
+	err := r.db.WithContext(ctx).
+		Model(&types.StoredResource{}).
+		Where("tenant_id = ? AND kb_id = ? AND kind = ? AND state = ? AND asset_group <> ''",
+			tenantID, kbID, "image", types.ResourceStateActive).
+		Distinct().
+		Pluck("asset_group", &groups).Error
+	return groups, err
+}
+
 // DeleteBindingsByKB removes every binding whose resource is owned by the KB.
 // The KB-delete task calls this before marking the resource rows deleted, so a
 // soft-deleted KB cannot leave permanent attachment claims behind.

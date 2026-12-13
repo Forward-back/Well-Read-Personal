@@ -1200,6 +1200,11 @@ definitions:
         - $ref: '#/definitions/gaze_internal_types.AutoTagConfig'
         description: AutoTagConfig controls asynchronous association of existing tags
           after parsing.
+      card_coarse_enabled:
+        description: |-
+          CardCoarseEnabled allows falling back to plain retrieval without
+          deleting graph data.
+        type: boolean
       chunk_count:
         description: Chunk count (not stored in database, calculated on query)
         type: integer
@@ -1248,6 +1253,18 @@ definitions:
         - $ref: '#/definitions/gaze_internal_types.GazeConfig'
         description: GazeConfig stores gaze-specific configuration (only for gaze
           type knowledge bases)
+      graph_enabled:
+        description: |-
+          IsPinned and PinnedAt are computed per-caller from user_kb_pins
+          (see migration 000050). They used to be stored on the row itself,
+          which made pinning a workspace-wide ordering decision gated behind
+          the kb-edit RBAC guard. The columns are still present in legacy
+          schemas for rollback safety but are no longer read or written by
+          the application — both fields are tagged `gorm:"-"` so GORM
+          ignores them on every CRUD call and the list handler stamps them
+          after enriching with the caller's pin set.
+          GraphEnabled turns on node-card coarse recall for this knowledge base.
+        type: boolean
       id:
         description: Unique identifier of the knowledge base
         type: string
@@ -1262,15 +1279,6 @@ definitions:
           IndexingStrategy controls which indexing pipelines are active for this knowledge base.
           Pipelines: vector search, keyword search, gaze generation, knowledge graph extraction.
       is_pinned:
-        description: |-
-          IsPinned and PinnedAt are computed per-caller from user_kb_pins
-          (see migration 000050). They used to be stored on the row itself,
-          which made pinning a workspace-wide ordering decision gated behind
-          the kb-edit RBAC guard. The columns are still present in legacy
-          schemas for rollback safety but are no longer read or written by
-          the application — both fields are tagged `gorm:"-"` so GORM
-          ignores them on every CRUD call and the list handler stamps them
-          after enriching with the caller's pin set.
         type: boolean
       is_processing:
         description: IsProcessing indicates if there is a processing import task (for
@@ -1352,6 +1360,8 @@ definitions:
         - $ref: '#/definitions/gaze_internal_types.AutoTagConfig'
         description: AutoTagConfig controls optional automatic association of existing
           KB tags.
+      card_coarse_enabled:
+        type: boolean
       chunking_config:
         allOf:
         - $ref: '#/definitions/gaze_internal_types.ChunkingConfig'
@@ -1364,6 +1374,11 @@ definitions:
         allOf:
         - $ref: '#/definitions/gaze_internal_types.GazeConfig'
         description: Gaze configuration (only for gaze-enabled knowledge bases)
+      graph_enabled:
+        description: |-
+          GraphEnabled / CardCoarseEnabled control card coarse recall. Pointers
+          distinguish "no change" from an explicit false.
+        type: boolean
       image_processing_config:
         allOf:
         - $ref: '#/definitions/gaze_internal_types.ImageProcessingConfig'
@@ -2501,6 +2516,9 @@ definitions:
       content:
         description: Content
         type: string
+      document_kind:
+        description: Graph binding returned by graph-aware retrieval.
+        type: string
       end_at:
         description: End at
         type: integer
@@ -2555,12 +2573,18 @@ definitions:
           type: string
         description: Metadata
         type: object
+      node_id:
+        type: string
+      node_kind:
+        type: string
       parent_chunk_id:
         description: 父 Chunk ID
         type: string
       score:
         description: Score
         type: number
+      section_id:
+        type: string
       seq:
         description: Seq
         type: integer
@@ -6938,6 +6962,60 @@ paths:
       - Bearer: []
       - ApiKeyAuth: []
       summary: 重命名或移动文件夹
+      tags:
+      - 知识管理
+  /knowledge-bases/{id}/knowledge/import-folder:
+    post:
+      consumes:
+      - multipart/form-data
+      description: 文件夹上传的 Markdown 与相对路径图片走与 zip 相同的引用解析、图片资产迁移与改写管线；只有被引用的图片入库
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 文件夹内文件（filename 携带相对路径）
+        in: formData
+        name: files
+        required: true
+        type: file
+      - description: 目标文件夹路径
+        in: formData
+        name: target_folder
+        type: string
+      - description: 元数据JSON
+        in: formData
+        name: metadata
+        type: string
+      - description: 启用多模态处理
+        in: formData
+        name: enable_multimodel
+        type: boolean
+      - description: 分类ID列表，逗号分隔
+        in: formData
+        name: tag_ids
+        type: string
+      - description: 处理配置JSON（KnowledgeProcessOverrides）
+        in: formData
+        name: process_config
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 导入结果
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 请求参数错误
+          schema:
+            $ref: '#/definitions/gaze_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 从文件夹导入 Markdown 文档
       tags:
       - 知识管理
   /knowledge-bases/{id}/knowledge/manual:

@@ -170,22 +170,87 @@ func (s *knowledgeService) RestoreDocuments(ctx context.Context, knowledgeIDs []
 		restored = append(restored, id)
 		restoredDocs = append(restoredDocs, row)
 	}
-	// Rebuild only the restored documents. Non-manual reparse deletes chunks
-	// synchronously, so their graph is rebuilt again by processChunks once
-	// parsing finishes; manual documents keep chunks and rebuild now. A
-	// whole-KB sweep would replace code_file nodes of synced code files with
-	// doc nodes and break code recall.
-	if s.docVersions != nil {
-		for _, doc := range restoredDocs {
-			if doc == nil || doc.Type == types.KnowledgeTypeCode || doc.Type == types.KnowledgeTypeFAQ {
-				continue
-			}
-			if err := s.docVersions.RebuildDocumentGraph(ctx, tenantID, doc.KnowledgeBaseID, doc.ID); err != nil {
-				logger.Warnf(ctx, "restore graph %s failed: %v", doc.ID, err)
-			}
-		}
+	// Graph rebuilds are best-effort and can sit behind slow RAG card pushes.
+	// Run them after the response so restore stays fast; the sweep also
+	// restores edges that other documents keep pointing at the restored one.
+	if s.docVersions != nil && len(restoredDocs) > 0 {
+		docs := append([]*types.Knowledge(nil), restoredDocs...)
+		go func() {
+			graphCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+			defer cancel()
+			s.rebuildRestoredGraphs(graphCtx, tenantID, docs)
+		}()
 	}
 	return restored, nil
+}
+
+// rebuildRestoredGraphs rebuilds the restored documents' own graphs, then
+// sweeps completed document-type siblings so references pointing at a restored
+// document reappear without waiting for their next content rebuild. A whole-KB
+// sweep would replace code_file nodes of synced code files with doc nodes and
+// break code recall, so code files and FAQ entries are skipped.
+func (s *knowledgeService) rebuildRestoredGraphs(
+	ctx context.Context, tenantID uint64, restoredDocs []*types.Knowledge,
+) {
+	restoredByKB := make(map[string]map[string]struct{})
+	for _, doc := range restoredDocs {
+		if doc == nil || doc.Type == types.KnowledgeTypeCode || doc.Type == types.KnowledgeTypeFAQ {
+			continue
+		}
+		if err := s.docVersions.RebuildDocumentGraph(ctx, tenantID, doc.KnowledgeBaseID, doc.ID); err != nil {
+			logger.Warnf(ctx, "restore graph %s failed: %v", doc.ID, err)
+			continue
+		}
+		ids := restoredByKB[doc.KnowledgeBaseID]
+		if ids == nil {
+			ids = make(map[string]struct{})
+			restoredByKB[doc.KnowledgeBaseID] = ids
+		}
+		ids[doc.ID] = struct{}{}
+	}
+	for kbID, restoredSet := range restoredByKB {
+		s.rebuildSiblingDocumentGraphs(ctx, tenantID, kbID, restoredSet)
+	}
+}
+
+// rebuildSiblingDocumentGraphs rebuilds the graphs of other completed
+// documents in a KB so references pointing at a restored document reappear
+// immediately instead of waiting for their next content rebuild. Code files
+// use file nodes and in-flight documents have no stable chunks, so both are
+// skipped; a disabled graph KB is left untouched.
+func (s *knowledgeService) rebuildSiblingDocumentGraphs(
+	ctx context.Context, tenantID uint64, kbID string, restored map[string]struct{},
+) {
+	if s.docVersions == nil || kbID == "" {
+		return
+	}
+	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
+	if err != nil || kb == nil || !kb.GraphEnabled {
+		return
+	}
+	docs, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, tenantID, kbID)
+	if err != nil {
+		logger.Warnf(ctx, "[restore] list sibling documents for %s failed: %v", kbID, err)
+		return
+	}
+	rebuilt := 0
+	for _, doc := range docs {
+		if doc == nil || doc.ParseStatus != types.ParseStatusCompleted {
+			continue
+		}
+		if _, skip := restored[doc.ID]; skip {
+			continue
+		}
+		if doc.Type == types.KnowledgeTypeCode || doc.Type == types.KnowledgeTypeFAQ {
+			continue
+		}
+		if err := s.docVersions.RebuildDocumentGraph(ctx, tenantID, kbID, doc.ID); err != nil {
+			logger.Warnf(ctx, "[restore] rebuild sibling graph %s failed: %v", doc.ID, err)
+			continue
+		}
+		rebuilt++
+	}
+	logger.Infof(ctx, "[restore] rebuilt %d sibling document graphs in kb %s", rebuilt, kbID)
 }
 
 // PurgeDocuments permanently removes trashed documents and their resources.

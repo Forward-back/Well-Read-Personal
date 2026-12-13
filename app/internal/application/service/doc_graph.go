@@ -349,6 +349,26 @@ func (s *documentVersionService) rebuildDocumentGraph(
 		s.pushDocumentContent(ctx, kbID, knowledge, chunks)
 	}
 
+	// Card pushes can sit behind slow embedding calls; they only affect coarse
+	// recall, so finish them after returning. Callers that rebuild several
+	// documents (restore + sibling sweep) would otherwise serialize minutes of
+	// card ingestion.
+	go s.pushNodeCards(ctx, kbID, nodes, prevNodes)
+	logger.Infof(ctx, "[doc-graph] knowledge=%s nodes=%d edges=%d refs=%d", knowledgeID, len(nodes), len(edges), len(refEdges))
+	return nil
+}
+
+// pushNodeCards updates card documents for changed nodes with bounded
+// concurrency. The context is detached from the caller so a finished request
+// or worker does not cancel the pushes; a 5-minute cap bounds a stuck RAG.
+func (s *documentVersionService) pushNodeCards(
+	ctx context.Context, kbID string, nodes []*types.KnowledgeNode, prevNodes map[string]*types.KnowledgeNode,
+) {
+	if s == nil || s.ragEngine == nil || s.graphRepo == nil {
+		return
+	}
+	pushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
 	var cardWg sync.WaitGroup
 	cardSem := make(chan struct{}, 4)
 	for _, node := range nodes {
@@ -364,16 +384,14 @@ func (s *documentVersionService) rebuildDocumentGraph(
 		go func() {
 			defer cardWg.Done()
 			defer func() { <-cardSem }()
-			if err := s.pushCardDocument(ctx, kbID, node); err != nil {
-				_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusFailed, err.Error())
+			if err := s.pushCardDocument(pushCtx, kbID, node); err != nil {
+				_ = s.graphRepo.UpdateCardSync(pushCtx, node.ID, types.CardSyncStatusFailed, err.Error())
 				return
 			}
-			_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusSynced, "")
+			_ = s.graphRepo.UpdateCardSync(pushCtx, node.ID, types.CardSyncStatusSynced, "")
 		}()
 	}
 	cardWg.Wait()
-	logger.Infof(ctx, "[doc-graph] knowledge=%s nodes=%d edges=%d refs=%d", knowledgeID, len(nodes), len(edges), len(refEdges))
-	return nil
 }
 
 func (s *documentVersionService) pushDocumentContent(

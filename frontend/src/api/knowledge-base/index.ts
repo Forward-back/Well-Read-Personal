@@ -270,6 +270,41 @@ export function uploadKnowledgeArchive(
   return postUpload(`/api/v1/knowledge-bases/${kbId}/knowledge/archive`, formData, onProgress);
 }
 
+// 文件夹批量导入：Markdown 与图片一起上传，后端按 zip 同款管线解析引用并迁移图片。
+// 浏览器 multipart 的 filename 会被服务端剥掉目录，所以相对路径单独走 paths 字段。
+export function uploadKnowledgeFolder(
+  kbId: string,
+  data: {
+    files: File[]
+    target_folder?: string
+    tag_ids?: string[]
+    process_config?: KnowledgeProcessOverrides | string
+  },
+  onProgress?: (progressEvent: any) => void,
+) {
+  const formData = new FormData();
+  for (const file of data.files) {
+    const relative = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+    formData.append('files', file, file.name);
+    formData.append('paths', relative);
+  }
+  if (data.target_folder) {
+    formData.append('target_folder', data.target_folder);
+  }
+  if (data.tag_ids && data.tag_ids.length > 0) {
+    formData.append('tag_ids', data.tag_ids.join(','));
+  }
+  if (data.process_config) {
+    formData.append(
+      'process_config',
+      typeof data.process_config === 'string'
+        ? data.process_config
+        : JSON.stringify(data.process_config),
+    );
+  }
+  return postUpload(`/api/v1/knowledge-bases/${kbId}/knowledge/import-folder`, formData, onProgress);
+}
+
 // 从URL创建知识
 // data.tag_ids: 可选，指定知识所属的多个标签 ID
 export function createKnowledgeFromURL(
