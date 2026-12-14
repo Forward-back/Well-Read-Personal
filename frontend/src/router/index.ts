@@ -131,6 +131,11 @@ const router = createRouter({
       name: 'markdownEditorTest',
       component: () => import('../views/dev/MarkdownEditorTestPage.vue'),
       meta: { requiresAuth: false },
+    }, {
+      path: '/platform/dev/graph-spike',
+      name: 'graphSpike',
+      component: () => import('../views/dev/GraphSpikePage.vue'),
+      meta: { requiresAuth: false },
     }] : []),
   ],
 })
