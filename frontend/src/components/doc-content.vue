@@ -337,6 +337,17 @@ function openTimeline() {
   timelineDrawerVisible.value = true;
 }
 
+function openGraphView() {
+  const knowledgeId = props.details?.id;
+  if (!props.kbId || !knowledgeId) return;
+  const nodeId = props.details?.type === 'code' ? `k:${knowledgeId}` : `d:${knowledgeId}`;
+  void router.push({
+    name: 'knowledgeGraphView',
+    params: { kbId: props.kbId },
+    query: { node_id: nodeId },
+  });
+}
+
 function closeTimeline() {
   timelineDrawerVisible.value = false;
 }
@@ -2123,6 +2134,13 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
           @click="downloadFile()">
           <template #icon>
             <t-icon name="download" size="16px" />
+          </template>
+        </t-button>
+        <t-button v-if="kbId && details.id" class="header-action-btn" size="small" variant="text" shape="square"
+          theme="default" :title="$t('graphView.entry.docTooltip')" data-testid="doc-open-graph"
+          @click="openGraphView">
+          <template #icon>
+            <t-icon name="relation" size="16px" />
           </template>
         </t-button>
         <t-button v-if="details.id && hasTimelineSpans" class="header-action-btn trace-entry-btn" size="small"

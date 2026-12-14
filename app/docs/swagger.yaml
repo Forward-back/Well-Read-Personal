@@ -6597,6 +6597,81 @@ paths:
       summary: 重推知识库检索索引
       tags:
       - 知识库
+  /knowledge-bases/{id}/graph:
+    get:
+      description: 只读返回当前知识库的全局关系图（节点、边、度数、截断与回填状态）。不写数据库。
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 节点类型，逗号分隔：code_file,doc,doc_section；缺省全部
+        in: query
+        name: node_types
+        type: string
+      - description: 知识库相对文件夹路径前缀；空或根目录不过滤
+        in: query
+        name: folder_path
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 关系图数据
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/gaze_internal_errors.AppError'
+        "404":
+          description: 知识库不存在
+          schema:
+            $ref: '#/definitions/gaze_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取知识库全局关系图
+      tags:
+      - 知识库
+  /knowledge-bases/{id}/graph/local:
+    get:
+      description: 只读返回以指定节点为中心的一跳局部图（中心含摘要与精简 metadata）。MVP 固定 1 跳。
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 中心节点 ID
+        in: query
+        name: node_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 局部图数据
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/gaze_internal_errors.AppError'
+        "404":
+          description: 知识库或节点不存在
+          schema:
+            $ref: '#/definitions/gaze_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取关系图局部图
+      tags:
+      - 知识库
   /knowledge-bases/{id}/hybrid-search:
     get:
       consumes:

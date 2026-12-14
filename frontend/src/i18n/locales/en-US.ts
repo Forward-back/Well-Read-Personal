@@ -6987,5 +6987,102 @@ export default {
     capabilityRequired: 'Select at least one capability',
     loadFailed: 'Failed to load platform API keys',
     createFailed: 'Failed to create platform API key'
+  },
+  graphView: {
+    title: 'Relationship Graph',
+    rootFolder: 'Root folder',
+    entry: {
+      tooltip: 'Relationship graph',
+      docTooltip: 'View in relationship graph'
+    },
+    canvas: {
+      ariaLabel: 'Knowledge base relationship graph canvas'
+    },
+    local: {
+      badge: 'Local graph',
+      backToGlobal: 'Back to global graph'
+    },
+    type: {
+      code_file: 'Code file',
+      doc: 'Document',
+      doc_section: 'Section'
+    },
+    edgeType: {
+      contains: 'contains',
+      imports: 'imports',
+      references: 'references'
+    },
+    search: {
+      placeholder: 'Search title, path or section…',
+      noMatch: '0 matches'
+    },
+    filters: {
+      nodeTypes: 'Node types',
+      folder: 'Folder filter',
+      showOrphans: 'Orphans'
+    },
+    toolbar: {
+      openLocal: 'Local graph from node',
+      fit: 'Fit view',
+      refreshLayout: 'Refresh layout',
+      fullscreen: 'Fullscreen'
+    },
+    settings: {
+      title: 'Display',
+      arrows: 'Show arrows',
+      labelFade: 'Label fade',
+      edgeThickness: 'Edge width by weight',
+      hideUnmatched: 'Hide non-matches while searching',
+      folderBands: 'Folder bands',
+      nodeSize: 'Node size',
+      nodeSizeDegree: 'By degree',
+      nodeSizeUniform: 'Uniform'
+    },
+    sidePanel: {
+      title: 'Node details',
+      type: 'Type',
+      fileName: 'File name',
+      folder: 'Folder',
+      headingPath: 'Heading path',
+      filePath: 'File path',
+      degree: 'Degree',
+      degreeIn: 'in {count}',
+      degreeOut: 'out {count}',
+      size: 'File size',
+      lines: '{count} lines',
+      cardSummary: 'Card summary',
+      cardPending: 'Pending backfill',
+      relations: 'Direct relations',
+      noRelations: 'No direct relations',
+      centerHere: 'Center on this node',
+      openDocument: 'Open document'
+    },
+    states: {
+      loading: 'Loading relationship graph…',
+      errorTitle: 'Failed to load relationship graph',
+      retry: 'Retry',
+      disabledTitle: 'Relationship graph is off',
+      disabledDesc: 'Graph is disabled for this knowledge base. Enable it to see how files, documents and sections relate.',
+      enableAction: 'Enable',
+      pendingTitle: 'Graph backfill in progress, {count} document(s) processing',
+      pendingDesc: 'Nodes appear once parsing finishes; refresh to check again.',
+      failedTitle: '{count} document(s) failed to parse; no graph nodes available',
+      failedDesc: 'Check the parse status of those documents and try again.',
+      emptyTitle: 'No nodes to show',
+      emptyDesc: 'Sync a code project or import documents with graph enabled to see file, document and section relations.',
+      refresh: 'Refresh',
+      viewDocuments: 'View documents',
+      truncated: 'Showing {returned} / {total} nodes; narrow with filters. Search only covers loaded nodes.',
+      filterEmptyTitle: 'No nodes match the current filters',
+      filterEmptyDesc: 'Adjust node types, folder or orphan toggle and try again.',
+      clearFilters: 'Clear filters',
+      webglLost: 'Graphics context lost; the graph cannot be drawn right now.',
+      reload: 'Reload graph'
+    },
+    errors: {
+      loadFailed: 'Failed to load relationship graph',
+      noDocument: 'This node has no linked document',
+      nodeDetailMissing: 'Graph data not ready'
+    }
   }
 }

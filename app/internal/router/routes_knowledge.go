@@ -120,6 +120,17 @@ func RegisterKnowledgeBaseRoutes(r *gin.RouterGroup, handler *handler.KnowledgeB
 	}
 }
 
+// RegisterKnowledgeGraphRoutes registers the read-only relationship graph
+// endpoints. They reuse the knowledge-base read guard (JWT owner or a
+// retrieve-capable API key).
+func RegisterKnowledgeGraphRoutes(r *gin.RouterGroup, graphHandler *handler.KnowledgeGraphHandler, g *apiKeyGuards) {
+	graph := g.apiKeyGroup(r.Group("/knowledge-bases/:id/graph"), apiKeyRetrieve(apiKeyFullAccess()))
+	{
+		graph.GET("", graphHandler.GetKnowledgeGraph)
+		graph.GET("/local", graphHandler.GetKnowledgeGraphLocal)
+	}
+}
+
 // RegisterKnowledgeTagRoutes 注册知识库标签相关路由。
 func RegisterKnowledgeTagRoutes(r *gin.RouterGroup, tagHandler *handler.TagHandler, g *apiKeyGuards) {
 	if tagHandler == nil {

@@ -60,6 +60,12 @@ const router = createRouter({
           meta: { requiresAuth: true },
         },
         {
+          path: 'platform/knowledge-bases/:kbId/graph',
+          name: 'knowledgeGraphView',
+          component: () => import('../views/knowledge/graph/KnowledgeGraphPage.vue'),
+          meta: { requiresAuth: true },
+        },
+        {
           path: 'platform/knowledge-bases/:kbId/creatChat',
           name: 'kbCreatChat',
           component: () => import('../views/creatChat/creatChat.vue'),

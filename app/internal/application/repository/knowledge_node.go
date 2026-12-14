@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"gaze/internal/types"
 	"gaze/internal/types/interfaces"
@@ -212,4 +213,85 @@ func (r *knowledgeGraphRepository) CountIncoming(
 	}
 	err := query.Count(&count).Error
 	return count, err
+}
+
+// graphNodeJoin keeps nodes without a live knowledge row visible; the
+// companion graphNodeAlive predicate hides nodes whose knowledge row exists
+// but is soft-deleted.
+const graphNodeJoin = "LEFT JOIN knowledges k ON k.id = n.knowledge_id AND k.tenant_id = n.tenant_id"
+
+const graphNodeAlive = "(k.id IS NULL OR k.deleted_at IS NULL)"
+
+const graphNodeSlimSelect = `n.id AS id, n.node_type AS node_type, COALESCE(n.parent_id, '') AS parent_id,
+	n.title AS title, n.path AS path, n.size_bytes AS size_bytes, n.line_count AS line_count,
+	COALESCE(n.knowledge_id, '') AS knowledge_id,
+	COALESCE(k.file_name, '') AS file_name, COALESCE(k.folder_id, '') AS folder_id,
+	COALESCE(k.folder_path, '') AS folder_path`
+
+func escapeGraphFolderLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+func (r *knowledgeGraphRepository) ListGraphNodes(
+	ctx context.Context, tenantID uint64, kbID string, nodeTypes []string, folderPath string,
+) ([]*types.KnowledgeGraphNodeRow, error) {
+	query := r.db.WithContext(ctx).Table("knowledge_nodes AS n").
+		Select(graphNodeSlimSelect).
+		Joins(graphNodeJoin).
+		Where("n.tenant_id = ? AND n.knowledge_base_id = ?", tenantID, kbID).
+		Where(graphNodeAlive)
+	if len(nodeTypes) > 0 {
+		query = query.Where("n.node_type IN ?", nodeTypes)
+	}
+	if folderPath = strings.Trim(folderPath, "/"); folderPath != "" {
+		query = query.Where(`(k.folder_path = ? OR k.folder_path LIKE ? ESCAPE '\')`,
+			folderPath, escapeGraphFolderLike(folderPath)+"/%")
+	}
+	var rows []*types.KnowledgeGraphNodeRow
+	err := query.Order("n.id").Find(&rows).Error
+	return rows, err
+}
+
+func (r *knowledgeGraphRepository) GetGraphNodeDetail(
+	ctx context.Context, tenantID uint64, kbID, nodeID string,
+) (*types.KnowledgeGraphNodeRow, error) {
+	var rows []*types.KnowledgeGraphNodeRow
+	err := r.db.WithContext(ctx).Table("knowledge_nodes AS n").
+		Select(graphNodeSlimSelect+`,
+			n.card_summary AS card_summary, n.card_summary_source AS card_summary_source,
+			n.metadata AS metadata`).
+		Joins(graphNodeJoin).
+		Where("n.tenant_id = ? AND n.knowledge_base_id = ? AND n.id = ?", tenantID, kbID, nodeID).
+		Where(graphNodeAlive).
+		Limit(1).Find(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+func (r *knowledgeGraphRepository) ListEdgesByKnowledgeBase(
+	ctx context.Context, tenantID uint64, kbID string,
+) ([]*types.KnowledgeEdge, error) {
+	var edges []*types.KnowledgeEdge
+	err := r.db.WithContext(ctx).
+		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+		Order("from_node_id, to_node_id, edge_type").
+		Find(&edges).Error
+	return edges, err
+}
+
+func (r *knowledgeGraphRepository) CountKnowledgeParseStatuses(
+	ctx context.Context, tenantID uint64, kbID string,
+) (int64, int64, error) {
+	var row struct {
+		Pending int64 `gorm:"column:pending"`
+		Failed  int64 `gorm:"column:failed"`
+	}
+	err := r.db.WithContext(ctx).Table("knowledges").
+		Select(`COALESCE(SUM(CASE WHEN parse_status IN ('pending','processing','finalizing') THEN 1 ELSE 0 END), 0) AS pending,
+			COALESCE(SUM(CASE WHEN parse_status = 'failed' THEN 1 ELSE 0 END), 0) AS failed`).
+		Where("tenant_id = ? AND knowledge_base_id = ? AND deleted_at IS NULL", tenantID, kbID).
+		Scan(&row).Error
+	return row.Pending, row.Failed, err
 }

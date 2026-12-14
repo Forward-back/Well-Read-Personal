@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import {
+  DEFAULT_GRAPH_DISPLAY_SETTINGS,
+  defaultGraphViewSettings,
+  graphSettingsStorageKey,
+  loadGraphSettings,
+  saveGraphSettings,
+} from './settings.ts'
+import { GRAPH_NODE_TYPES } from './model.ts'
+
+function memoryStorage() {
+  const map = new Map<string, string>()
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      map.set(key, value)
+    },
+  }
+}
+
+test('default settings keep all types, root folder and orphans visible', () => {
+  const state = defaultGraphViewSettings()
+  assert.deepEqual(state.display, DEFAULT_GRAPH_DISPLAY_SETTINGS)
+  assert.deepEqual(state.filters.nodeTypes, GRAPH_NODE_TYPES)
+  assert.equal(state.filters.folderPath, '')
+  assert.equal(state.filters.showOrphans, true)
+})
+
+test('settings round-trip through storage keyed by user and knowledge base', () => {
+  const storage = memoryStorage()
+  const state = defaultGraphViewSettings()
+  state.display.arrows = false
+  state.display.nodeSizeMode = 'uniform'
+  state.filters.nodeTypes = ['doc']
+  state.filters.folderPath = '/docs/'
+  state.filters.showOrphans = false
+  saveGraphSettings(storage, 'u1', 'kb-1', state)
+  assert.equal(graphSettingsStorageKey('u1', 'kb-1'), 'wellread:graph:u1:kb-1')
+  const loaded = loadGraphSettings(storage, 'u1', 'kb-1')
+  assert.equal(loaded.display.arrows, false)
+  assert.equal(loaded.display.nodeSizeMode, 'uniform')
+  assert.deepEqual(loaded.filters.nodeTypes, ['doc'])
+  assert.equal(loaded.filters.folderPath, 'docs')
+  assert.equal(loaded.filters.showOrphans, false)
+  // Another user/kb starts from defaults.
+  assert.deepEqual(loadGraphSettings(storage, 'u2', 'kb-1'), defaultGraphViewSettings())
+})
+
+test('invalid stored payload falls back safely', () => {
+  const storage = memoryStorage()
+  storage.setItem(graphSettingsStorageKey('u1', 'kb-1'), '{not json')
+  assert.deepEqual(loadGraphSettings(storage, 'u1', 'kb-1'), defaultGraphViewSettings())
+
+  storage.setItem(
+    graphSettingsStorageKey('u1', 'kb-1'),
+    JSON.stringify({
+      display: { arrows: 'yes', nodeSizeMode: 'bogus' },
+      filters: { nodeTypes: ['nope'], folderPath: 42, showOrphans: 'no' },
+    }),
+  )
+  const loaded = loadGraphSettings(storage, 'u1', 'kb-1')
+  assert.equal(loaded.display.arrows, DEFAULT_GRAPH_DISPLAY_SETTINGS.arrows)
+  assert.equal(loaded.display.nodeSizeMode, DEFAULT_GRAPH_DISPLAY_SETTINGS.nodeSizeMode)
+  assert.deepEqual(loaded.filters.nodeTypes, GRAPH_NODE_TYPES)
+  assert.equal(loaded.filters.folderPath, '')
+  assert.equal(loaded.filters.showOrphans, true)
+})
+
+test('missing storage or kb id returns defaults without throwing', () => {
+  assert.deepEqual(loadGraphSettings(null, 'u1', 'kb-1'), defaultGraphViewSettings())
+  assert.deepEqual(loadGraphSettings(memoryStorage(), 'u1', ''), defaultGraphViewSettings())
+  saveGraphSettings(null, 'u1', 'kb-1', defaultGraphViewSettings())
+})

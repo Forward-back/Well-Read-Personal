@@ -1,0 +1,114 @@
+import type { GraphNodeType } from '@/api/knowledge-base/graph'
+import {
+  GRAPH_NODE_SIZE_MODES,
+  GRAPH_NODE_TYPES,
+  normalizeFolderFilter,
+  normalizeNodeTypes,
+  type GraphFilters,
+  type GraphNodeSizeMode,
+} from './model'
+
+export interface GraphDisplaySettings {
+  arrows: boolean
+  labelFade: boolean
+  nodeSizeMode: GraphNodeSizeMode
+  edgeThicknessByWeight: boolean
+  hideUnmatched: boolean
+  folderBands: boolean
+}
+
+export interface GraphViewSettingsState {
+  display: GraphDisplaySettings
+  filters: GraphFilters
+}
+
+export const DEFAULT_GRAPH_DISPLAY_SETTINGS: GraphDisplaySettings = {
+  arrows: true,
+  labelFade: true,
+  nodeSizeMode: 'degree',
+  edgeThicknessByWeight: true,
+  hideUnmatched: false,
+  folderBands: true,
+}
+
+export function defaultGraphViewSettings(): GraphViewSettingsState {
+  return {
+    display: { ...DEFAULT_GRAPH_DISPLAY_SETTINGS },
+    filters: { nodeTypes: [...GRAPH_NODE_TYPES], folderPath: '', showOrphans: true },
+  }
+}
+
+export function graphSettingsStorageKey(userId: string, kbId: string): string {
+  return `wellread:graph:${userId || 'anon'}:${kbId}`
+}
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
+
+function asBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function normalizeDisplay(raw: unknown): GraphDisplaySettings {
+  const source = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const defaults = DEFAULT_GRAPH_DISPLAY_SETTINGS
+  const mode = GRAPH_NODE_SIZE_MODES.includes(source.nodeSizeMode as GraphNodeSizeMode)
+    ? (source.nodeSizeMode as GraphNodeSizeMode)
+    : defaults.nodeSizeMode
+  return {
+    arrows: asBoolean(source.arrows, defaults.arrows),
+    labelFade: asBoolean(source.labelFade, defaults.labelFade),
+    nodeSizeMode: mode,
+    edgeThicknessByWeight: asBoolean(source.edgeThicknessByWeight, defaults.edgeThicknessByWeight),
+    hideUnmatched: asBoolean(source.hideUnmatched, defaults.hideUnmatched),
+    folderBands: asBoolean(source.folderBands, defaults.folderBands),
+  }
+}
+
+function normalizeFilters(raw: unknown): GraphFilters {
+  const source = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const rawTypes = Array.isArray(source.nodeTypes) ? source.nodeTypes.map(String) : []
+  const nodeTypes = normalizeNodeTypes(rawTypes)
+  return {
+    nodeTypes: nodeTypes.length ? nodeTypes : [...GRAPH_NODE_TYPES],
+    folderPath: normalizeFolderFilter(typeof source.folderPath === 'string' ? source.folderPath : ''),
+    showOrphans: asBoolean(source.showOrphans, true),
+  }
+}
+
+export function loadGraphSettings(
+  storage: StorageLike | null | undefined,
+  userId: string,
+  kbId: string,
+): GraphViewSettingsState {
+  if (!storage || !kbId) return defaultGraphViewSettings()
+  try {
+    const raw = storage.getItem(graphSettingsStorageKey(userId, kbId))
+    if (!raw) return defaultGraphViewSettings()
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    return {
+      display: normalizeDisplay(parsed?.display),
+      filters: normalizeFilters(parsed?.filters),
+    }
+  } catch {
+    return defaultGraphViewSettings()
+  }
+}
+
+export function saveGraphSettings(
+  storage: StorageLike | null | undefined,
+  userId: string,
+  kbId: string,
+  state: GraphViewSettingsState,
+): void {
+  if (!storage || !kbId) return
+  try {
+    storage.setItem(
+      graphSettingsStorageKey(userId, kbId),
+      JSON.stringify({ display: state.display, filters: state.filters }),
+    )
+  } catch {
+    // Storage can be unavailable (private mode / quota); settings are best effort.
+  }
+}
+
+export type { GraphNodeType }

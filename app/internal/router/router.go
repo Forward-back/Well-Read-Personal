@@ -39,6 +39,7 @@ type RouterParams struct {
 	ModelService                 interfaces.ModelService
 	KBHandler                    *handler.KnowledgeBaseHandler
 	KnowledgeHandler             *handler.KnowledgeHandler
+	KnowledgeGraphHandler        *handler.KnowledgeGraphHandler
 	SettingsHandler              *handler.SettingsHandler
 	AgentSettingsHandler         *handler.AgentSettingsHandler
 	TenantService                interfaces.TenantService
@@ -168,6 +169,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterKnowledgeBaseRoutes(v1, params.KBHandler, apiKeyGuards)
 		RegisterKnowledgeTagRoutes(v1, params.TagHandler, apiKeyGuards)
 		RegisterKnowledgeRoutes(v1, params.KnowledgeHandler, apiKeyGuards)
+		RegisterKnowledgeGraphRoutes(v1, params.KnowledgeGraphHandler, apiKeyGuards)
 		serveKBScopedFiles(v1, params.KBService, params.FileService, params.StorageBackendResolver, params.ResourceCatalog)
 		RegisterAgentRuntimeRoutes(v1, params.AgentRuntimeHandler, apiKeyGuards)
 		RegisterMemoryRuntimeRoutes(v1, params.MemoryRuntimeHandler, apiKeyGuards)

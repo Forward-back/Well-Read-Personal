@@ -64,6 +64,17 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return
           if (
+            id.includes('pixi.js') ||
+            id.includes('/@pixi/') ||
+            id.includes('/d3-force') ||
+            id.includes('/d3-quadtree') ||
+            id.includes('/d3-dispatch') ||
+            id.includes('/d3-timer') ||
+            id.includes('/d3-array')
+          ) {
+            return 'vendor-graph'
+          }
+          if (
             id.includes('@codemirror') ||
             id.includes('@lezer') ||
             id.includes('style-mod') ||

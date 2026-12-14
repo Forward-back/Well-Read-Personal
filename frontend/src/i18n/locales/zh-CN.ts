@@ -7742,5 +7742,102 @@ export default {
       cleared: '已清除直连模型',
       saveFailed: '保存直连模型失败'
     }
+  },
+  graphView: {
+    title: '关系图',
+    rootFolder: '根目录',
+    entry: {
+      tooltip: '关系图',
+      docTooltip: '查看关系图'
+    },
+    canvas: {
+      ariaLabel: '知识库关系图画布'
+    },
+    local: {
+      badge: '局部图',
+      backToGlobal: '返回全局图'
+    },
+    type: {
+      code_file: '代码文件',
+      doc: '文档',
+      doc_section: '章节'
+    },
+    edgeType: {
+      contains: '包含',
+      imports: '导入',
+      references: '引用'
+    },
+    search: {
+      placeholder: '搜索标题、路径或章节…',
+      noMatch: '0 命中'
+    },
+    filters: {
+      nodeTypes: '节点类型',
+      folder: '目录筛选',
+      showOrphans: '孤立节点'
+    },
+    toolbar: {
+      openLocal: '以此节点看局部图',
+      fit: '适配视口',
+      refreshLayout: '刷新布局',
+      fullscreen: '全屏'
+    },
+    settings: {
+      title: '显示设置',
+      arrows: '显示箭头',
+      labelFade: '标签渐隐',
+      edgeThickness: '连线粗细按权重',
+      hideUnmatched: '搜索未命中隐藏',
+      folderBands: '文件夹色带',
+      nodeSize: '节点大小',
+      nodeSizeDegree: '按度数',
+      nodeSizeUniform: '统一'
+    },
+    sidePanel: {
+      title: '节点详情',
+      type: '类型',
+      fileName: '文件名',
+      folder: '所在目录',
+      headingPath: '章节路径',
+      filePath: '文件路径',
+      degree: '度数',
+      degreeIn: '入 {count}',
+      degreeOut: '出 {count}',
+      size: '文件大小',
+      lines: '{count} 行',
+      cardSummary: '卡片摘要',
+      cardPending: '待回填',
+      relations: '直接关系',
+      noRelations: '暂无直接关系',
+      centerHere: '以此节点为中心',
+      openDocument: '打开文档'
+    },
+    states: {
+      loading: '正在加载关系图…',
+      errorTitle: '关系图加载失败',
+      retry: '重试',
+      disabledTitle: '关系图未开启',
+      disabledDesc: '该知识库的图谱已关闭。开启后即可查看文档与代码的结构关系。',
+      enableAction: '去开启',
+      pendingTitle: '图谱回填中，共 {count} 篇文档处理中',
+      pendingDesc: '文档解析完成后节点会自动出现，可稍后刷新查看。',
+      failedTitle: '有 {count} 篇文档解析失败，无可用图谱节点',
+      failedDesc: '请查看这些文档的解析状态后重试。',
+      emptyTitle: '暂无可展示的节点',
+      emptyDesc: '同步代码项目或导入文档并开启图谱后，这里会显示文件、文档与章节的关系。',
+      refresh: '刷新',
+      viewDocuments: '查看文档',
+      truncated: '已限制展示 {returned} / {total} 个节点，请用筛选缩小范围；搜索只覆盖已加载节点。',
+      filterEmptyTitle: '当前筛选无匹配节点',
+      filterEmptyDesc: '调整节点类型、目录或孤立节点开关后再试。',
+      clearFilters: '清空筛选',
+      webglLost: '图形上下文已丢失，关系图暂时无法绘制。',
+      reload: '重新加载图谱'
+    },
+    errors: {
+      loadFailed: '关系图加载失败',
+      noDocument: '该节点没有关联文档',
+      nodeDetailMissing: '图谱数据未就绪'
+    }
   }
 }

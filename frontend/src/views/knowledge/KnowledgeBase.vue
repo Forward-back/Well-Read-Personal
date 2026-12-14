@@ -2245,6 +2245,11 @@ const handleOpenKBSettings = () => {
   router.push({ name: 'knowledgeBaseSettings', params: { kbId: kbId.value } });
 };
 
+const openGraphView = () => {
+  if (!kbId.value) return;
+  router.push({ name: 'knowledgeGraphView', params: { kbId: kbId.value } });
+};
+
 const handleNavigateToKbList = () => {
   router.push('/platform/knowledge-bases');
 };
@@ -2954,6 +2959,12 @@ async function createNewSession(value: string): Promise<void> {
                 <button type="button" class="kb-settings-button" :disabled="engineSyncing"
                   @click="handleTriggerEngineSync">
                   <t-icon name="refresh" size="16px" />
+                </button>
+              </t-tooltip>
+              <t-tooltip v-if="kbId" :content="$t('graphView.entry.tooltip')" placement="top">
+                <button type="button" class="kb-settings-button" data-testid="kb-open-graph"
+                  :aria-label="$t('graphView.entry.tooltip')" @click="openGraphView">
+                  <t-icon name="relation" size="16px" />
                 </button>
               </t-tooltip>
               <t-tooltip v-if="canManage" :content="$t('knowledgeBase.settings')" placement="top">

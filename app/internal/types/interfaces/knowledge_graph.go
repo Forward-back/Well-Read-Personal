@@ -25,6 +25,18 @@ type KnowledgeGraphRepository interface {
 
 	UpdateCardSync(ctx context.Context, id, status, errMsg string) error
 	CountIncoming(ctx context.Context, tenantID uint64, toNodeID, edgeType string) (int64, error)
+
+	// ListGraphNodes returns graph nodes for one knowledge base joined with
+	// their live knowledge rows (deleted knowledge rows are excluded while
+	// nodes without a knowledge row stay visible).
+	ListGraphNodes(ctx context.Context, tenantID uint64, kbID string, nodeTypes []string, folderPath string) ([]*types.KnowledgeGraphNodeRow, error)
+	// GetGraphNodeDetail returns one joined node row within the KB, or nil.
+	GetGraphNodeDetail(ctx context.Context, tenantID uint64, kbID, nodeID string) (*types.KnowledgeGraphNodeRow, error)
+	// ListEdgesByKnowledgeBase returns all edges of one knowledge base.
+	ListEdgesByKnowledgeBase(ctx context.Context, tenantID uint64, kbID string) ([]*types.KnowledgeEdge, error)
+	// CountKnowledgeParseStatuses counts pending/processing/finalizing and
+	// failed non-deleted knowledge rows in one knowledge base.
+	CountKnowledgeParseStatuses(ctx context.Context, tenantID uint64, kbID string) (pending int64, failed int64, err error)
 }
 
 // KnowledgeGraphRecallService performs card coarse recall and one-hop graph
