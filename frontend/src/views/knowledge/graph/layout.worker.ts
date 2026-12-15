@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import {
   forceCenter,
+  forceCollide,
   forceLink,
   forceManyBody,
   forceSimulation,
@@ -21,6 +22,7 @@ interface SimNode extends SimulationNodeDatum {
   index?: number
   id: string
   degree: number
+  rad?: number
 }
 
 type SimEdge = SimulationLinkDatum<SimNode>
@@ -198,7 +200,12 @@ self.onmessage = (event: MessageEvent<LayoutWorkerMessage>) => {
         width = Math.max(1, msg.width)
         height = Math.max(1, msg.height)
         instantMode = msg.instant
-        simNodes = msg.nodes.map((node, index) => ({ index, id: node.id, degree: node.degree }))
+        simNodes = msg.nodes.map((node, index) => ({
+          index,
+          id: node.id,
+          degree: node.degree,
+          rad: Math.min(13, 4 + Math.log2(node.degree + 1) * 1.4) + 3,
+        }))
         nodeIndexById = new Map(simNodes.map((node, index) => [node.id, index]))
         simEdges = msg.edges.map((edge) => ({
           source: edge.source,
@@ -214,6 +221,14 @@ self.onmessage = (event: MessageEvent<LayoutWorkerMessage>) => {
           .alphaMin(ALPHA_MIN)
           .alphaDecay(ALPHA_DECAY)
           .stop()
+        if (msg.collide) {
+          simulation.force(
+            'collide',
+            forceCollide<SimNode>((d) => d.rad ?? 8)
+              .strength(0.9)
+              .iterations(1),
+          )
+        }
         post({ type: 'ready', allocationCount })
         start(msg.seed)
         break

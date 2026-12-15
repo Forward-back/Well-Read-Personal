@@ -391,9 +391,12 @@ async function main() {
     check('canvas-mounted', canvasVisible, 'pixi canvas present')
     const labelInfo = await page.evaluate(() => {
       const els = [...document.querySelectorAll('.graph-labels-layer .graph-label')]
-      return { total: els.length, visible: els.filter((el) => el.style.display !== 'none').length }
+      const visibleTexts = els.filter((el) => el.style.display !== 'none').map((el) => (el.textContent || '').trim().toLowerCase().replace(/\.md$/, ''))
+      return { total: els.length, visible: visibleTexts.length, unique: new Set(visibleTexts).size, legend: !!document.querySelector('[data-testid="graph-legend"]') }
     })
     check('labels-visible', labelInfo.total > 0 && labelInfo.visible > 0, `labels total=${labelInfo.total} visible=${labelInfo.visible}`)
+    check('labels-unique', labelInfo.unique === labelInfo.visible, `visible labels unique=${labelInfo.unique}/${labelInfo.visible}`)
+    check('legend-visible', labelInfo.legend, 'graph legend present')
     await page.screenshot({ path: path.join(OUT, 'graph_a_global.png') })
 
     // ---- search ------------------------------------------------------------

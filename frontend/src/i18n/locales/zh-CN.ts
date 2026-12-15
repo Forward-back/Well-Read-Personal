@@ -7746,6 +7746,15 @@ export default {
   graphView: {
     title: '关系图',
     rootFolder: '根目录',
+    legend: {
+      code_file: '代码文件',
+      doc: '文档',
+      doc_section: '章节',
+      contains: '包含',
+      imports: '导入',
+      references: '引用',
+      orphan: '孤立节点'
+    },
     entry: {
       tooltip: '关系图',
       docTooltip: '查看关系图'

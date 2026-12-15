@@ -132,6 +132,32 @@
         <div v-if="refreshing" class="graph-refreshing" data-testid="graph-refreshing">
           <t-loading size="small" />
         </div>
+
+        <div class="graph-legend" data-testid="graph-legend" aria-hidden="true">
+          <span class="graph-legend__item">
+            <i class="graph-legend__dot graph-legend__dot--code_file" />{{ $t('graphView.legend.code_file') }}
+          </span>
+          <span class="graph-legend__item">
+            <i class="graph-legend__dot graph-legend__dot--doc" />{{ $t('graphView.legend.doc') }}
+          </span>
+          <span class="graph-legend__item">
+            <i class="graph-legend__dot graph-legend__dot--doc_section" />{{ $t('graphView.legend.doc_section') }}
+          </span>
+          <span class="graph-legend__sep" />
+          <span class="graph-legend__item">
+            <i class="graph-legend__line graph-legend__line--contains" />{{ $t('graphView.legend.contains') }}
+          </span>
+          <span class="graph-legend__item">
+            <i class="graph-legend__line graph-legend__line--imports" />{{ $t('graphView.legend.imports') }}
+          </span>
+          <span class="graph-legend__item">
+            <i class="graph-legend__line graph-legend__line--references" />{{ $t('graphView.legend.references') }}
+          </span>
+          <span class="graph-legend__sep" />
+          <span class="graph-legend__item">
+            <i class="graph-legend__dot graph-legend__dot--orphan" />{{ $t('graphView.legend.orphan') }}
+          </span>
+        </div>
       </div>
     </div>
 
@@ -354,6 +380,7 @@ function pushDataset() {
       Math.max(1, size.height),
       layoutSeed,
       prefersReducedMotion(),
+      nodes.length <= 1500,
     )
   }
   canvas.setVisibility(visibleNodeIds.value)
@@ -827,9 +854,9 @@ onBeforeUnmount(() => {
   --graph-node-code: #0f4a85;
   --graph-node-doc: #07c05f;
   --graph-node-section: #8f9a94;
-  --graph-edge-contains: #c4c0b8;
-  --graph-edge-imports: #8fa8a0;
-  --graph-edge-references: #c8a98d;
+  --graph-edge-contains: #a9a397;
+  --graph-edge-imports: #5f8792;
+  --graph-edge-references: #b08966;
   --graph-band-0: #8fa88b;
   --graph-band-1: #b5837a;
   --graph-band-2: #c9a876;
@@ -851,9 +878,9 @@ onBeforeUnmount(() => {
   --graph-node-code: #74b9ff;
   --graph-node-doc: #5edb95;
   --graph-node-section: #9aa39c;
-  --graph-edge-contains: #5a544a;
-  --graph-edge-imports: #6f8f98;
-  --graph-edge-references: #9a8370;
+  --graph-edge-contains: #7a7266;
+  --graph-edge-imports: #8fb3bd;
+  --graph-edge-references: #c2a184;
   --graph-band-0: #9db79a;
   --graph-band-1: #c79a91;
   --graph-band-2: #d6b98c;
@@ -1001,5 +1028,83 @@ onBeforeUnmount(() => {
   top: 10px;
   right: 12px;
   z-index: 2;
+}
+
+.graph-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  max-width: calc(100% - 24px);
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--td-text-color-secondary);
+  background: color-mix(in srgb, var(--td-bg-color-container) 88%, transparent);
+  border: 1px solid var(--w-hairline, #e6e1d7);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.graph-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.graph-legend__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.graph-legend__dot--code_file {
+  background: var(--graph-node-code, #0f4a85);
+}
+
+.graph-legend__dot--doc {
+  background: var(--graph-node-doc, #07c05f);
+}
+
+.graph-legend__dot--doc_section {
+  background: var(--graph-node-section, #8f9a94);
+}
+
+.graph-legend__dot--orphan {
+  width: 5px;
+  height: 5px;
+  margin: 0 2px;
+  background: var(--graph-node-section, #8f9a94);
+}
+
+.graph-legend__line {
+  width: 16px;
+  height: 0;
+  border-top: 2px solid var(--graph-edge-references, #b08966);
+  flex: none;
+}
+
+.graph-legend__line--contains {
+  border-color: var(--graph-edge-contains, #a9a397);
+}
+
+.graph-legend__line--imports {
+  border-color: var(--graph-edge-imports, #5f8792);
+}
+
+.graph-legend__line--references {
+  border-color: var(--graph-edge-references, #b08966);
+}
+
+.graph-legend__sep {
+  width: 1px;
+  height: 12px;
+  background: var(--w-hairline, #e6e1d7);
 }
 </style>

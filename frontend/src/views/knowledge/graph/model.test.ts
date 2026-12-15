@@ -117,10 +117,21 @@ test('nodeRadius follows degree or uniform mode and shrinks isolated nodes', () 
   assert.ok(nodeRadius(0, { mode: 'degree', isolated: true }) > 0)
 })
 
+test('nodeRadius keeps document containers larger than sections', () => {
+  assert.ok(
+    nodeRadius(3, { mode: 'degree', nodeType: 'doc' }) >
+      nodeRadius(3, { mode: 'degree', nodeType: 'doc_section' }),
+  )
+  assert.ok(
+    nodeRadius(3, { mode: 'degree', nodeType: 'code_file' }) >
+      nodeRadius(3, { mode: 'degree', nodeType: 'doc_section' }),
+  )
+})
+
 test('edgeStrokeWidth grows with weight only when enabled', () => {
   assert.equal(edgeStrokeWidth(10, false), 1)
   assert.ok(edgeStrokeWidth(10, true) > edgeStrokeWidth(1, true))
-  assert.equal(edgeStrokeWidth(1, true), 1)
+  assert.ok(edgeStrokeWidth(1, true) >= 1)
 })
 
 test('folder color key uses the top-level segment and hashes deterministically', () => {

@@ -3,6 +3,7 @@ import { quadtree, type Quadtree } from 'd3-quadtree'
 import type { KnowledgeGraphEdge, KnowledgeGraphNode } from '@/api/knowledge-base/graph'
 import { mulberry32 } from './layoutMessages'
 import {
+  bandRadiusFor,
   buildAdjacency,
   edgeStrokeWidth,
   folderColorIndex,
@@ -11,7 +12,7 @@ import {
 } from './model'
 import { DEFAULT_GRAPH_DISPLAY_SETTINGS, type GraphDisplaySettings } from './settings'
 
-const BASE_RADIUS = 10
+const BASE_RADIUS = 16
 const MAX_LABEL_CANDIDATES = 500
 const ARROW_VISIBLE_EDGE_LIMIT = 2000
 const REDRAW_THROTTLE_MS = 90
@@ -89,6 +90,10 @@ function isDarkMode(): boolean {
   return typeof document !== 'undefined' && document.documentElement.getAttribute('theme-mode') === 'dark'
 }
 
+export function normalizeLabelTitle(title: string): string {
+  return title.trim().replace(/\.md$/i, '').trim().toLowerCase()
+}
+
 export function resolveGraphTheme(host: HTMLElement): GraphTheme {
   const style = getComputedStyle(host)
   const dark = isDarkMode()
@@ -104,11 +109,11 @@ export function resolveGraphTheme(host: HTMLElement): GraphTheme {
     nodeCode: parseCssColor(style.getPropertyValue('--graph-node-code'), dark ? 0x74b9ff : 0x0f4a85),
     nodeDoc: parseCssColor(style.getPropertyValue('--graph-node-doc'), dark ? 0x5edb95 : 0x07c05f),
     nodeSection: parseCssColor(style.getPropertyValue('--graph-node-section'), dark ? 0x9aa39c : 0x8f9a94),
-    edgeContains: parseCssColor(style.getPropertyValue('--graph-edge-contains'), dark ? 0x5a544a : 0xc4c0b8),
-    edgeImports: parseCssColor(style.getPropertyValue('--graph-edge-imports'), dark ? 0x6f8f98 : 0x8fa8a0),
+    edgeContains: parseCssColor(style.getPropertyValue('--graph-edge-contains'), dark ? 0x7a7266 : 0xa9a397),
+    edgeImports: parseCssColor(style.getPropertyValue('--graph-edge-imports'), dark ? 0x8fb3bd : 0x5f8792),
     edgeReferences: parseCssColor(
       style.getPropertyValue('--graph-edge-references'),
-      dark ? 0x9a8370 : 0xc8a98d,
+      dark ? 0xc2a184 : 0xb08966,
     ),
     accent: parseCssColor(accentRaw, dark ? 0x5edb95 : 0x07c05f),
     folderBand: palette,
@@ -124,7 +129,6 @@ export class GraphRenderer {
   private nodeLayer: ParticleContainer | null = null
   private overlayLayer: Graphics | null = null
   private circleTexture: Texture | null = null
-  private ringTexture: Texture | null = null
 
   private nodes: RenderNode[] = []
   private indexById = new Map<string, number>()
@@ -166,9 +170,9 @@ export class GraphRenderer {
     nodeCode: 0x0f4a85,
     nodeDoc: 0x07c05f,
     nodeSection: 0x8f9a94,
-    edgeContains: 0xc4c0b8,
-    edgeImports: 0x8fa8a0,
-    edgeReferences: 0xc8a98d,
+    edgeContains: 0xa9a397,
+    edgeImports: 0x5f8792,
+    edgeReferences: 0xb08966,
     accent: 0x07c05f,
     folderBand: [0x8fa88b, 0xb5837a, 0xc9a876, 0x8c9bae, 0xa48fa8, 0xb3a58c],
   }
@@ -234,12 +238,16 @@ export class GraphRenderer {
     this.overlayLayer = new Graphics()
     this.viewport.addChild(this.overlayLayer)
 
+    // High-resolution antialiased disc: particles scale it down to the
+    // on-screen radius, so a low-res 20px texture looked stair-stepped.
     const circle = new Graphics().circle(0, 0, BASE_RADIUS).fill(0xffffff)
-    this.circleTexture = app.renderer.generateTexture(circle)
+    this.circleTexture = app.renderer.generateTexture({
+      target: circle,
+      resolution: 4,
+      antialias: true,
+      textureSourceOptions: { scaleMode: 'linear' },
+    })
     circle.destroy()
-    const ring = new Graphics().circle(0, 0, BASE_RADIUS).stroke({ width: 3, color: 0xffffff })
-    this.ringTexture = app.renderer.generateTexture(ring)
-    ring.destroy()
 
     this.width = host.clientWidth
     this.height = host.clientHeight
@@ -255,14 +263,18 @@ export class GraphRenderer {
   }
 
   setData(nodes: KnowledgeGraphNode[], edges: KnowledgeGraphEdge[], seed: number): void {
-    if (!this.nodeLayer || !this.bandLayer || !this.circleTexture || !this.ringTexture) return
+    if (!this.nodeLayer || !this.bandLayer || !this.circleTexture) return
     const setDataStarted = performance.now()
     this.clearGraphObjects()
     this.nodes = nodes.map((node) => {
       const key = folderColorKey(node.folder_path)
       return {
         node,
-        radius: nodeRadius(node.degree, { mode: this.display.nodeSizeMode, isolated: node.degree === 0 }),
+        radius: nodeRadius(node.degree, {
+          mode: this.display.nodeSizeMode,
+          isolated: node.degree === 0,
+          nodeType: node.node_type,
+        }),
         bandColorKey: key,
         bandColorIndex: key ? folderColorIndex(key, this.theme.folderBand.length) : -1,
       }
@@ -319,13 +331,13 @@ export class GraphRenderer {
       this.nodeLayer.addParticle(nodeParticle)
       this.nodeParticles.push(nodeParticle)
       const bandParticle = new Particle({
-        texture: this.ringTexture,
+        texture: this.circleTexture,
         x: this.positions[i * 2]!,
         y: this.positions[i * 2 + 1]!,
         anchorX: 0.5,
         anchorY: 0.5,
-        scaleX: (entry.radius + 3.5) / BASE_RADIUS,
-        scaleY: (entry.radius + 3.5) / BASE_RADIUS,
+        scaleX: bandRadiusFor(entry.radius) / BASE_RADIUS,
+        scaleY: bandRadiusFor(entry.radius) / BASE_RADIUS,
         tint: this.bandColor(entry),
         alpha: 0,
       })
@@ -468,7 +480,7 @@ export class GraphRenderer {
   }
 
   private applyNodeSizes(): void {
-    if (!this.nodeLayer || !this.bandLayer || !this.circleTexture || !this.ringTexture) return
+    if (!this.nodeLayer || !this.bandLayer || !this.circleTexture) return
     // Particle scale is baked into vertex data (not a dynamic property), so a
     // size-mode change rebuilds the particles instead of mutating scale.
     const nodeCount = this.nodeParticles.length
@@ -482,6 +494,7 @@ export class GraphRenderer {
       entry.radius = nodeRadius(entry.node.degree, {
         mode: this.display.nodeSizeMode,
         isolated: entry.node.degree === 0,
+        nodeType: entry.node.node_type,
       })
       const x = this.positions[i * 2] ?? 0
       const y = this.positions[i * 2 + 1] ?? 0
@@ -499,13 +512,13 @@ export class GraphRenderer {
       this.nodeLayer.addParticle(nodeParticle)
       this.nodeParticles.push(nodeParticle)
       const bandParticle = new Particle({
-        texture: this.ringTexture,
+        texture: this.circleTexture,
         x,
         y,
         anchorX: 0.5,
         anchorY: 0.5,
-        scaleX: (entry.radius + 3.5) / BASE_RADIUS,
-        scaleY: (entry.radius + 3.5) / BASE_RADIUS,
+        scaleX: bandRadiusFor(entry.radius) / BASE_RADIUS,
+        scaleY: bandRadiusFor(entry.radius) / BASE_RADIUS,
         tint: this.bandColor(entry),
         alpha: 0,
       })
@@ -577,7 +590,7 @@ export class GraphRenderer {
       const band = this.bandParticles[i]
       if (band) {
         const showBand = folderBands && entry.bandColorIndex >= 0 && paletteSize > 0 && state !== 'hidden'
-        band.alpha = showBand ? (state === 'dim' ? 0.12 : 0.85) : 0
+        band.alpha = showBand ? (state === 'dim' ? 0.15 : 0.9) : 0
         if (showBand) band.tint = this.bandColor(entry)
       }
     }
@@ -700,8 +713,8 @@ export class GraphRenderer {
           const targetRadius = this.nodes[edge.target]?.radius ?? 4
           const tipX = tx - ux * (targetRadius + 2)
           const tipY = ty - uy * (targetRadius + 2)
-          const headLength = 6 + width * 2
-          const headHalf = 3 + width
+          const headLength = 6 + width * 1.6
+          const headHalf = 2.8 + width * 0.7
           const baseX = tipX - ux * headLength
           const baseY = tipY - uy * headLength
           arrowGraphics
@@ -725,8 +738,7 @@ export class GraphRenderer {
         const edgeType = parts[0]!
         const alphaMode = parts[1]!
         const width = Number(parts[2] ?? 1)
-        let alpha = hasHighlight ? (alphaMode === 'n' ? 0.55 : 0.08) : 0.45
-        if (alphaMode === 'n' && hasHighlight) alpha = 0.6
+        const alpha = hasHighlight ? (alphaMode === 'n' ? 0.85 : 0.12) : 0.72
         graphics.stroke({
           width: Number.isFinite(width) ? width : 1,
           color: this.edgeColor(edgeType),
@@ -736,7 +748,7 @@ export class GraphRenderer {
       } else {
         const edgeType = parts[1]!
         const alphaMode = parts[2]!
-        const alpha = hasHighlight ? (alphaMode === 'n' ? 0.6 : 0.08) : 0.45
+        const alpha = hasHighlight ? (alphaMode === 'n' ? 0.85 : 0.12) : 0.72
         graphics.fill({ color: this.edgeColor(edgeType), alpha })
       }
     }
@@ -816,18 +828,23 @@ export class GraphRenderer {
     })
     const chosen: number[] = []
     const seen = new Set<number>()
-    const add = (index: number) => {
+    const usedTitles = new Set<string>()
+    const add = (index: number, force = false) => {
       if (index < 0 || seen.has(index) || !this.effectiveVisible[index]) return
+      const node = this.nodes[index]!.node
+      const titleKey = normalizeLabelTitle(node.title || node.id)
+      if (!force && usedTitles.has(titleKey)) return
+      usedTitles.add(titleKey)
       seen.add(index)
       chosen.push(index)
     }
     for (const id of [this.hoverId, this.selectedId, this.centerId]) {
-      if (id != null) add(this.indexById.get(id) ?? -1)
+      if (id != null) add(this.indexById.get(id) ?? -1, true)
     }
     if (this.searchActive) {
       for (const id of this.searchMatchIds) {
         const index = this.indexById.get(id)
-        if (index != null) add(index)
+        if (index != null) add(index, true)
       }
     }
     for (const entry of ranked) {
@@ -876,8 +893,8 @@ export class GraphRenderer {
   private updateLabels(): void {
     if (!this.labelsHost) return
     if (!this.labelEls.length) return
-    const zoomCap = this.scale < 0.5 ? 30 : this.scale < 0.9 ? 80 : this.scale < 1.5 ? 140 : 200
-    const densityCap = Math.max(10, Math.floor((this.width * this.height) / 7000))
+    const zoomCap = this.scale < 0.5 ? 20 : this.scale < 0.9 ? 60 : this.scale < 1.5 ? 110 : 170
+    const densityCap = Math.max(10, Math.floor((this.width * this.height) / 9000))
     const cap = Math.min(zoomCap, densityCap)
     const fade = this.display.labelFade
     const minDegree = fade ? (this.scale < 0.5 ? 8 : this.scale < 0.9 ? 3 : 0) : 0
@@ -945,6 +962,52 @@ export class GraphRenderer {
       }
     }
 
+    // Screen-space node circles act as obstacles for labels. Skipped for very
+    // large graphs where the grid would cost more than it saves.
+    const nodeGrid = new Map<string, Array<{ x1: number; y1: number; x2: number; y2: number }>>()
+    if (this.nodes.length <= 1000) {
+      for (let i = 0; i < this.nodes.length; i++) {
+        if (!this.effectiveVisible[i]) continue
+        const entry = this.nodes[i]!
+        const sx = (this.positions[i * 2] ?? 0) * this.scale + this.tx
+        const sy = (this.positions[i * 2 + 1] ?? 0) * this.scale + this.ty
+        const r = entry.radius * this.scale + 1
+        if (sx + r < 0 || sx - r > this.width || sy + r < 0 || sy - r > this.height) continue
+        const rect = { x1: sx - r, y1: sy - r, x2: sx + r, y2: sy + r }
+        const cx1 = Math.floor(rect.x1 / cellW)
+        const cx2 = Math.floor(rect.x2 / cellW)
+        const cy1 = Math.floor(rect.y1 / cellH)
+        const cy2 = Math.floor(rect.y2 / cellH)
+        for (let cy = cy1; cy <= cy2; cy++) {
+          for (let cx = cx1; cx <= cx2; cx++) {
+            const key = `${cx}:${cy}`
+            const cell = nodeGrid.get(key)
+            if (cell) cell.push(rect)
+            else nodeGrid.set(key, [rect])
+          }
+        }
+      }
+    }
+    const nodeCollides = (rect: { x1: number; y1: number; x2: number; y2: number }) => {
+      if (!nodeGrid.size) return false
+      const cx1 = Math.floor(rect.x1 / cellW)
+      const cx2 = Math.floor(rect.x2 / cellW)
+      const cy1 = Math.floor(rect.y1 / cellH)
+      const cy2 = Math.floor(rect.y2 / cellH)
+      for (let cy = cy1; cy <= cy2; cy++) {
+        for (let cx = cx1; cx <= cx2; cx++) {
+          const cell = nodeGrid.get(`${cx}:${cy}`)
+          if (!cell) continue
+          for (const other of cell) {
+            if (rect.x1 < other.x2 && rect.x2 > other.x1 && rect.y1 < other.y2 && rect.y2 > other.y1) {
+              return true
+            }
+          }
+        }
+      }
+      return false
+    }
+
     let placed = 0
     for (const i of order) {
       const el = this.labelEls[i]
@@ -965,7 +1028,7 @@ export class GraphRenderer {
           el.style.display = 'none'
           continue
         }
-        if (entry.node.node_type === 'doc_section' && this.scale < 0.8) {
+        if (entry.node.node_type === 'doc_section' && this.scale < 1.0) {
           el.style.display = 'none'
           continue
         }
@@ -979,20 +1042,54 @@ export class GraphRenderer {
       const sx = wx * this.scale + this.tx
       const sy = wy * this.scale + this.ty
       const size = this.labelSizes[i] ?? { w: 120, h: LABEL_HEIGHT }
-      const radius = entry.radius * this.scale
-      const x1 = sx - size.w / 2
-      const x2 = sx + size.w / 2
-      const y2 = sy - Math.max(2, radius) - 4
-      const y1 = y2 - size.h
-      const onScreen = x1 >= 0 && x2 <= this.width && y1 >= 0 && y2 <= this.height
-      if (!onScreen || collides({ x1, y1, x2, y2 })) {
+      const radius = Math.max(2, entry.radius * this.scale)
+      const candidates = [
+        { x: sx - size.w / 2, y: sy - radius - 6 - size.h },
+        { x: sx - size.w / 2, y: sy + radius + 6 },
+        { x: sx + radius + 6, y: sy - size.h / 2 },
+        { x: sx - radius - 6 - size.w, y: sy - size.h / 2 },
+        { x: sx - size.w / 2, y: sy - radius - 20 - size.h },
+        { x: sx - size.w / 2, y: sy + radius + 20 },
+      ]
+      const isContainer = entry.node.node_type === 'doc' || entry.node.node_type === 'code_file'
+      let placedRect: { x1: number; y1: number; x2: number; y2: number } | null = null
+      for (const candidate of candidates) {
+        const rect = {
+          x1: candidate.x,
+          y1: candidate.y,
+          x2: candidate.x + size.w,
+          y2: candidate.y + size.h,
+        }
+        if (rect.x1 < 0 || rect.x2 > this.width || rect.y1 < 0 || rect.y2 > this.height) continue
+        if (collides(rect)) continue
+        if (!special && nodeCollides(rect)) continue
+        placedRect = rect
+        break
+      }
+      if (!placedRect && isContainer && !special) {
+        // Container labels (documents / code files) are the primary anchors of
+        // the graph; keep them visible even if every free slot is taken.
+        for (const candidate of candidates.slice(0, 4)) {
+          const rect = {
+            x1: candidate.x,
+            y1: candidate.y,
+            x2: candidate.x + size.w,
+            y2: candidate.y + size.h,
+          }
+          if (rect.x1 < 0 || rect.x2 > this.width || rect.y1 < 0 || rect.y2 > this.height) continue
+          if (collides(rect)) continue
+          placedRect = rect
+          break
+        }
+      }
+      if (!placedRect) {
         el.style.display = 'none'
         continue
       }
-      addRect({ x1, y1, x2, y2 })
+      addRect(placedRect)
       placed++
       el.style.display = ''
-      el.style.transform = `translate3d(${x1.toFixed(1)}px, ${y1.toFixed(1)}px, 0)`
+      el.style.transform = `translate3d(${placedRect.x1.toFixed(1)}px, ${placedRect.y1.toFixed(1)}px, 0)`
     }
   }
 
@@ -1155,9 +1252,7 @@ export class GraphRenderer {
     for (const graphics of this.edgeGroups.values()) graphics.destroy()
     this.edgeGroups.clear()
     this.circleTexture?.destroy()
-    this.ringTexture?.destroy()
     this.circleTexture = null
-    this.ringTexture = null
     this.app?.destroy(true, { children: true })
     this.app = null
     this.viewport = null

@@ -23,7 +23,7 @@ export interface GraphViewSettingsState {
 }
 
 export const DEFAULT_GRAPH_DISPLAY_SETTINGS: GraphDisplaySettings = {
-  arrows: true,
+  arrows: false,
   labelFade: true,
   nodeSizeMode: 'degree',
   edgeThicknessByWeight: true,

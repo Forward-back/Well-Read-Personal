@@ -1,5 +1,6 @@
 import {
   forceCenter,
+  forceCollide,
   forceLink,
   forceManyBody,
   forceSimulation,
@@ -31,6 +32,7 @@ export interface GraphLayoutClientOptions {
 interface FallbackNode extends SimulationNodeDatum {
   id: string
   degree: number
+  rad?: number
 }
 
 type FallbackEdge = SimulationLinkDatum<FallbackNode>
@@ -59,10 +61,15 @@ class MainThreadLayout {
     height: number,
     seed: number,
     instant: boolean,
+    collide: boolean,
   ) {
     this.width = Math.max(1, width)
     this.height = Math.max(1, height)
-    this.nodes = nodes.map((node) => ({ id: node.id, degree: node.degree }))
+    this.nodes = nodes.map((node) => ({
+      id: node.id,
+      degree: node.degree,
+      rad: Math.min(13, 4 + Math.log2(node.degree + 1) * 1.4) + 3,
+    }))
     this.indexById = new Map(this.nodes.map((node, index) => [node.id, index]))
     const simEdges = edges.map((edge) => ({
       source: edge.source,
@@ -77,6 +84,14 @@ class MainThreadLayout {
       .alphaMin(ALPHA_MIN)
       .alphaDecay(ALPHA_DECAY)
       .stop()
+    if (collide) {
+      this.simulation.force(
+        'collide',
+        forceCollide<FallbackNode>((d) => d.rad ?? 8)
+          .strength(0.9)
+          .iterations(1),
+      )
+    }
     this.start(seed, instant)
   }
 
@@ -209,6 +224,7 @@ export class GraphLayoutClient {
     height: number
     seed: number
     instant: boolean
+    collide: boolean
   } | null = null
 
   constructor(private options: GraphLayoutClientOptions) {}
@@ -270,8 +286,9 @@ export class GraphLayoutClient {
     height: number,
     seed: number,
     instant: boolean,
+    collide = false,
   ): void {
-    this.lastInit = { nodes, edges, width, height, seed, instant }
+    this.lastInit = { nodes, edges, width, height, seed, instant, collide }
     this.fallback?.destroy()
     this.fallback = null
     if (typeof Worker === 'undefined') {
@@ -288,6 +305,7 @@ export class GraphLayoutClient {
       height: Math.max(1, height),
       seed,
       instant,
+      collide,
     }
     worker.postMessage(initMessage)
   }
@@ -308,7 +326,7 @@ export class GraphLayoutClient {
     const init = this.lastInit
     if (!init) return
     this.fallback = fallback
-    fallback.init(init.nodes, init.edges, init.width, init.height, init.seed, init.instant)
+    fallback.init(init.nodes, init.edges, init.width, init.height, init.seed, init.instant, init.collide)
     this.options.onReady?.({ allocationCount: 0, fallback: true })
   }
 

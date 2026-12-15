@@ -6991,6 +6991,15 @@ export default {
   graphView: {
     title: 'Relationship Graph',
     rootFolder: 'Root folder',
+    legend: {
+      code_file: 'Code file',
+      doc: 'Document',
+      doc_section: 'Section',
+      contains: 'contains',
+      imports: 'imports',
+      references: 'references',
+      orphan: 'Orphan'
+    },
     entry: {
       tooltip: 'Relationship graph',
       docTooltip: 'View in relationship graph'

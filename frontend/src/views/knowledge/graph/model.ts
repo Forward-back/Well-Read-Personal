@@ -122,18 +122,29 @@ export function nextSearchMatch(ids: string[], currentId: string | null): string
   return ids[(index + 1) % ids.length]!
 }
 
+const NODE_RADIUS_BY_TYPE: Record<string, { base: number; max: number; growth: number }> = {
+  doc: { base: 5, max: 16, growth: 1.3 },
+  code_file: { base: 4, max: 12, growth: 1.15 },
+  doc_section: { base: 3, max: 10, growth: 1.0 },
+}
+
 export function nodeRadius(
   degree: number,
-  options: { mode: GraphNodeSizeMode; isolated?: boolean },
+  options: { mode: GraphNodeSizeMode; isolated?: boolean; nodeType?: string },
 ): number {
-  const base =
-    options.mode === 'uniform' ? 6 : Math.min(14, 3 + Math.log2(Math.max(0, degree) + 1) * 1.6)
+  if (options.mode === 'uniform') return options.isolated ? 4.2 : 6
+  const spec = NODE_RADIUS_BY_TYPE[options.nodeType ?? 'doc_section'] ?? NODE_RADIUS_BY_TYPE.doc_section!
+  const base = Math.min(spec.max, spec.base + Math.log2(Math.max(0, degree) + 1) * spec.growth)
   return options.isolated ? base * 0.7 : base
 }
 
 export function edgeStrokeWidth(weight: number, byWeight: boolean): number {
   if (!byWeight) return 1
-  return 1 + Math.min(2.5, Math.log2(Math.max(1, weight)) * 0.6)
+  return 1.25 + Math.min(2.4, Math.log2(Math.max(1, weight)) * 0.6)
+}
+
+export function bandRadiusFor(radius: number): number {
+  return radius + Math.max(1.8, radius * 0.22)
 }
 
 export function folderColorKey(folderPath: string): string {

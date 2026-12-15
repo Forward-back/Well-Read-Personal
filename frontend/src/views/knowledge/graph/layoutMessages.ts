@@ -17,6 +17,7 @@ export interface LayoutInitMessage {
   height: number
   seed: number
   instant: boolean
+  collide: boolean
 }
 
 export interface LayoutRestartMessage {
