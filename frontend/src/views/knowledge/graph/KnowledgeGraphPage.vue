@@ -1,5 +1,5 @@
 <template>
-  <div ref="pageRoot" class="kb-graph-page" :class="{ 'kb-graph-page--fullscreen': isFullscreen }" data-testid="graph-page">
+  <div ref="pageRoot" class="kb-graph-page" data-testid="graph-page">
     <PageTopbar>
       <template #lead>
         <h2 class="graph-breadcrumb">
@@ -37,7 +37,6 @@
       :show-orphans="filters.showOrphans"
       :selected-node-id="selectedId"
       :display="display"
-      :is-fullscreen="isFullscreen"
       @update:search-query="(v) => (searchQuery = v)"
       @search-next="onSearchNext"
       @update:node-types="(v) => (filters.nodeTypes = v)"
@@ -47,7 +46,6 @@
       @refresh-layout="onRefreshLayout"
       @fit="onFit"
       @open-local="openLocalForSelection"
-      @fullscreen="toggleFullscreen"
     />
 
     <div ref="bodyRef" class="graph-body">
@@ -671,15 +669,7 @@ function goEnableGraph() {
   })
 }
 
-const isFullscreen = ref(false)
-function toggleFullscreen() {
-  isFullscreen.value = !isFullscreen.value
-}
-function onWindowKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && isFullscreen.value) {
-    isFullscreen.value = false
-  }
-}
+
 
 function onLayoutTick(tick: LayoutTick) {
   const started = performance.now()
@@ -785,7 +775,6 @@ onMounted(() => {
   if (bodyRef.value) resizeObserver.observe(bodyRef.value)
   themeObserver = new MutationObserver(() => canvasRef.value?.applyTheme())
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['theme-mode'] })
-  window.addEventListener('keydown', onWindowKeydown)
   window.__knowledgeGraphView = {
     reload: () => loadGraph(),
     fit: onFit,
@@ -852,14 +841,12 @@ onBeforeUnmount(() => {
   resizeObserver = null
   themeObserver?.disconnect()
   themeObserver = null
-  window.removeEventListener('keydown', onWindowKeydown)
   delete window.__knowledgeGraphView
 })
 </script>
 
 <style scoped>
 .kb-graph-page {
-  --graph-canvas-bg: #fbf9f5;
   --graph-node-code: #0f4a85;
   --graph-node-doc: #07c05f;
   --graph-node-section: #8f9a94;
@@ -877,7 +864,6 @@ onBeforeUnmount(() => {
 }
 
 :global(html[theme-mode='dark'] .kb-graph-page) {
-  --graph-canvas-bg: #211e1a;
   --graph-node-code: #74b9ff;
   --graph-node-doc: #5edb95;
   --graph-node-section: #9aa39c;
@@ -889,27 +875,7 @@ onBeforeUnmount(() => {
   --graph-label-muted: #978e80;
 }
 
-.kb-graph-page--fullscreen {
-  position: fixed;
-  inset: 0;
-  z-index: 1400;
-  padding: 16px 24px 24px;
-}
 
-/* Beats the shell detail rule `.app-window__content > * { background: transparent !important }`. */
-:global(html .kb-graph-page.kb-graph-page--fullscreen) {
-  background-color: #f7f5f0 !important;
-  color: #1f2329;
-  --page-topbar-title: #1f2329;
-  --page-topbar-meta: #666666;
-}
-
-:global(html[theme-mode='dark'] .kb-graph-page.kb-graph-page--fullscreen) {
-  background-color: #191714 !important;
-  color: #f3efe8;
-  --page-topbar-title: #f3efe8;
-  --page-topbar-meta: #978e80;
-}
 
 .graph-breadcrumb {
   display: flex;

@@ -7034,8 +7034,6 @@ export default {
       openLocal: 'Local graph from node',
       fit: 'Fit view',
       refreshLayout: 'Refresh layout',
-      fullscreen: 'Fullscreen',
-      exitFullscreen: 'Exit fullscreen',
     },
     settings: {
       title: 'Display',

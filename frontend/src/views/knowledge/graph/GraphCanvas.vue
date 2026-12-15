@@ -381,9 +381,8 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--graph-canvas-bg, #fbf9f5);
-  border: 1px solid var(--w-hairline, #e6e1d7);
-  border-radius: var(--w-card-radius, 12px);
+  background: transparent;
+  border: 1px solid transparent;
 }
 
 .graph-canvas-host {

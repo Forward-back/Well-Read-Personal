@@ -7789,8 +7789,6 @@ export default {
       openLocal: '以此节点看局部图',
       fit: '适配视口',
       refreshLayout: '刷新布局',
-      fullscreen: '全屏',
-      exitFullscreen: '退出全屏',
     },
     settings: {
       title: '显示设置',

@@ -76,11 +76,6 @@
         {{ $t('graphView.toolbar.refreshLayout') }}
       </t-button>
       <graph-settings-popover :display="display" @update:display="(d) => emit('update:display', d)" />
-      <t-tooltip :content="$t(isFullscreen ? 'graphView.toolbar.exitFullscreen' : 'graphView.toolbar.fullscreen')" placement="bottom">
-        <t-button size="small" variant="outline" shape="square" data-testid="graph-fullscreen" @click="emit('fullscreen')">
-          <template #icon><t-icon name="fullscreen" /></template>
-        </t-button>
-      </t-tooltip>
     </div>
   </div>
 </template>
@@ -104,7 +99,6 @@ const props = defineProps<{
   showOrphans: boolean
   selectedNodeId: string | null
   display: GraphDisplaySettings
-  isFullscreen?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -117,7 +111,6 @@ const emit = defineEmits<{
   (e: 'refresh-layout'): void
   (e: 'fit'): void
   (e: 'open-local'): void
-  (e: 'fullscreen'): void
 }>()
 
 const { t } = useI18n()
@@ -167,7 +160,7 @@ function onOrphansChange(value: unknown) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  gap: 8px 10px;
   padding: 10px 0 12px;
 }
 
@@ -178,7 +171,7 @@ function onOrphansChange(value: unknown) {
 }
 
 .graph-toolbar__search :deep(.t-input__wrap) {
-  width: 220px;
+  width: 190px;
 }
 
 .graph-toolbar__match {
@@ -190,7 +183,7 @@ function onOrphansChange(value: unknown) {
 .graph-toolbar__types {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .graph-type-toggle {
@@ -227,14 +220,18 @@ function onOrphansChange(value: unknown) {
 }
 
 .graph-toolbar__folder {
-  width: 132px;
+  width: 112px;
 }
 
 .graph-toolbar__actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-left: auto;
+}
+
+.graph-toolbar__actions :deep(.t-button) {
+  padding: 0 8px;
 }
 </style>
