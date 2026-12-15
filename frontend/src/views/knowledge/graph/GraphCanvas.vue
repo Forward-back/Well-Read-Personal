@@ -420,8 +420,6 @@ onBeforeUnmount(() => {
   color: var(--graph-label-fg, #3a352d);
   white-space: nowrap;
   text-overflow: ellipsis;
-  background: var(--graph-label-bg, rgba(251, 249, 245, 0.86));
-  border-radius: 3px;
   will-change: transform;
 }
 

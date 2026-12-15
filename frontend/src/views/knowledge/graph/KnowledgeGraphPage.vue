@@ -853,7 +853,6 @@ onBeforeUnmount(() => {
   --graph-edge-contains: #a9a397;
   --graph-edge-imports: #5f8792;
   --graph-edge-references: #b08966;
-  --graph-label-bg: rgba(251, 249, 245, 0.86);
   --graph-label-fg: #3a352d;
   --graph-label-muted: #6b655b;
   display: flex;
@@ -870,7 +869,6 @@ onBeforeUnmount(() => {
   --graph-edge-contains: #7a7266;
   --graph-edge-imports: #8fb3bd;
   --graph-edge-references: #c2a184;
-  --graph-label-bg: rgba(33, 30, 26, 0.86);
   --graph-label-fg: #d7d0c4;
   --graph-label-muted: #978e80;
 }
