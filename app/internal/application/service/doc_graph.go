@@ -475,12 +475,149 @@ func contentHashOfChunks(chunks []*types.Chunk) string {
 }
 
 func cardText(title, body string, max int) string {
+	body = normalizeCardBody(title, body)
+	if max > 0 {
+		body = truncateCardLines(body, max)
+	}
 	body = strings.TrimSpace(body)
-	body = truncateUTF8(body, max)
+	if body == "" {
+		return title
+	}
 	if title == "" {
 		return body
 	}
 	return title + "\n" + body
+}
+
+// normalizeCardBody trims trailing whitespace, collapses blank lines and drops
+// leading heading lines that only repeat the card title (the title is already
+// stored separately as the card header).
+func normalizeCardBody(title, body string) string {
+	if body == "" {
+		return ""
+	}
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	body = strings.ReplaceAll(body, "\r", "\n")
+	lines := make([]string, 0, 16)
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimRight(line, " \t")
+		if strings.TrimSpace(line) == "" {
+			if len(lines) == 0 || lines[len(lines)-1] == "" {
+				continue
+			}
+			lines = append(lines, "")
+			continue
+		}
+		lines = append(lines, line)
+	}
+	keys := cardTitleKeys(title)
+	for len(lines) > 0 {
+		line := strings.TrimSpace(lines[0])
+		if !strings.HasPrefix(line, "#") {
+			break
+		}
+		heading := strings.TrimSpace(strings.TrimLeft(line, "#"))
+		if !keys[normalizeCardLineKey(heading)] {
+			break
+		}
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && lines[0] == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return strings.Join(lines, "\n")
+}
+
+func cardTitleKeys(title string) map[string]bool {
+	keys := map[string]bool{}
+	add := func(value string) {
+		if key := normalizeCardLineKey(value); key != "" {
+			keys[key] = true
+		}
+	}
+	add(title)
+	parts := strings.FieldsFunc(title, func(r rune) bool { return r == '>' || r == '›' })
+	for _, part := range parts {
+		add(part)
+	}
+	if len(parts) == 1 {
+		for _, part := range strings.Split(title, " / ") {
+			add(part)
+		}
+	}
+	return keys
+}
+
+func normalizeCardLineKey(value string) string {
+	value = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(value), "#"))
+	value = strings.Join(strings.Fields(strings.ToLower(value)), " ")
+	return strings.TrimSuffix(value, ".md")
+}
+
+// truncateCardLines cuts on line boundaries so cards never end mid-line, and
+// trims a trailing markdown table header that lost its data rows.
+func truncateCardLines(body string, max int) string {
+	if max <= 0 || len(body) <= max {
+		return dropDanglingTableTail(body)
+	}
+	lines := strings.Split(body, "\n")
+	kept := make([]string, 0, len(lines))
+	used := 0
+	for _, line := range lines {
+		need := len(line)
+		if len(kept) > 0 {
+			need++
+		}
+		if used+need > max {
+			if len(kept) == 0 {
+				kept = append(kept, truncateUTF8(line, max))
+			}
+			break
+		}
+		kept = append(kept, line)
+		used += need
+	}
+	return dropDanglingTableTail(strings.Join(kept, "\n"))
+}
+
+func dropDanglingTableTail(text string) string {
+	lines := strings.Split(text, "\n")
+	for len(lines) > 0 {
+		if !strings.HasPrefix(strings.TrimSpace(lines[len(lines)-1]), "|") {
+			return strings.Join(lines, "\n")
+		}
+		start := len(lines) - 1
+		for start > 0 && strings.HasPrefix(strings.TrimSpace(lines[start-1]), "|") {
+			start--
+		}
+		block := lines[start:]
+		if len(block) >= 3 && isCardTableSeparator(block[1]) {
+			return strings.Join(lines, "\n")
+		}
+		lines = lines[:start]
+		for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+			lines = lines[:len(lines)-1]
+		}
+	}
+	return ""
+}
+
+func isCardTableSeparator(line string) bool {
+	line = strings.TrimSpace(line)
+	if !strings.HasPrefix(line, "|") || !strings.Contains(line, "-") {
+		return false
+	}
+	for _, r := range line {
+		switch r {
+		case '|', '-', ':', ' ', '\t':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func mergeChunkGraphBinding(chunk *types.Chunk, docNodeID, sectionID string) bool {

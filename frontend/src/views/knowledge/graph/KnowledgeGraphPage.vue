@@ -171,11 +171,15 @@
       :loading="detailLoading"
       :error="detailError"
       :relations="selectedRelations"
+      :relation-total="selectedRelationTotal"
       :can-center="selectedId !== null && selectedId !== centerNodeId"
+      :node-colors="display.nodeColors"
+      :edge-colors="display.edgeColors"
       @update:visible="(v) => { if (!v) onClear() }"
       @open-document="openDocument"
       @center="onCenter"
       @select-neighbor="onSelect"
+      @retry="retryNodeDetail"
     />
   </div>
 </template>
@@ -326,10 +330,12 @@ const folderOptions = computed(() => {
 })
 
 const selectedNode = computed(() => (selectedId.value ? nodesById.value.get(selectedId.value) ?? null : null))
-const selectedRelations = computed(() => {
+const selectedRelationsAll = computed(() => {
   if (!selectedId.value) return []
-  return sidePanelRelations(selectedId.value, nodesById.value, datasetEdges.value, 20)
+  return sidePanelRelations(selectedId.value, nodesById.value, datasetEdges.value, 1000)
 })
+const selectedRelations = computed(() => selectedRelationsAll.value.slice(0, 20))
+const selectedRelationTotal = computed(() => selectedRelationsAll.value.length)
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -556,11 +562,13 @@ async function loadNodeDetail(id: string) {
   }
 }
 
-function onCanvasReady() {
-  if (data.value) pushDataset()
+function retryNodeDetail() {
+  if (selectedId.value) void loadNodeDetail(selectedId.value)
 }
 
-function onHover(id: string | null) {
+function onCanvasReady() {
+  if (data.value) pushDataset()
+}function onHover(id: string | null) {
   hoveredId.value = id
 }
 

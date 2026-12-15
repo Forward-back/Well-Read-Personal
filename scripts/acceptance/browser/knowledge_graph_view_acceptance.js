@@ -455,7 +455,25 @@ async function main() {
     const d1Panel = await panelText()
     check('panel-title', (await panelTitle()).includes('架构总览'), await panelTitle())
     check('panel-summary', d1Panel.includes('这是架构总览的卡片摘要'), 'card summary shown')
+    check('panel-summary-md', await page.evaluate(() => !!document.querySelector('[data-testid="graph-side-summary"] p')), 'summary rendered as markdown')
+    check('panel-summary-source', await page.evaluate(() => (document.querySelector('[data-testid="graph-side-summary-source"]')?.textContent || '').includes('自动摘录')), 'summary source badge shown')
     check('panel-relations', d1Panel.includes('系统分层') && d1Panel.includes('数据流') && d1Panel.includes('util.go'), 'relations listed')
+    check('panel-relations-semantic', d1Panel.includes('包含') && d1Panel.includes('被引用'), 'semantic direction labels')
+    check('panel-relations-count', (await page.evaluate(() => document.querySelector('[data-testid="graph-side-relation-count"]')?.textContent?.trim())) === '3', 'relation total shown')
+    check('panel-relations-no-inner-scroll', await page.evaluate(() => {
+      const list = document.querySelector('.graph-side-relations')
+      if (!list) return false
+      const style = getComputedStyle(list)
+      return list.scrollHeight <= list.clientHeight + 1 && style.overflowY === 'visible'
+    }), 'relations list has no inner scroll')
+    check('panel-resizable', await page.evaluate(() => {
+      const panel = document.querySelector('[data-testid="graph-side-panel"]')
+      const drawer = panel?.closest('.t-drawer')
+      const handle = document.querySelector('.setting-drawer-resize-handle')
+      if (!drawer || !handle) return false
+      const rect = handle.getBoundingClientRect()
+      return rect.width > 0 && rect.height > 0
+    }), 'drawer resize handle visible')
     check('panel-open-doc', await page.evaluate(() => !document.querySelector('[data-testid="graph-open-document"]')?.disabled), 'open document enabled')
 
     // click neighbor in panel -> panel switches node
@@ -471,9 +489,13 @@ async function main() {
     // close panel so the canvas is unobstructed, then select a code node
     await closeSidePanel()
     await clickNode(node.c4)
-    await waitFor(async () => (await panelText()).includes('language: go'), 10000, 120, 'code panel detail')
+    await waitFor(async () => (await panelText()).includes('语言: go'), 10000, 120, 'code panel detail')
     const c4Panel = await panelText()
-    check('panel-meta-trim', c4Panel.includes('language: go') && c4Panel.includes('imported_by_count: 2') && !c4Panel.includes('symbols') && (await panelTitle()).includes('main.go'), 'scalar metadata only')
+    check('panel-meta-trim', c4Panel.includes('语言: go') && c4Panel.includes('被导入次数: 2') && !c4Panel.includes('symbols') && (await panelTitle()).includes('main.go'), 'whitelisted metadata chips only')
+    check('panel-doc-link', await page.evaluate(() => {
+      const link = document.querySelector('[data-testid="graph-side-document-link"]')
+      return !!link && link.textContent.trim() === 'main.go'
+    }), 'document link shown')
 
     // ---- open document from panel ------------------------------------------
     await closeSidePanel()
