@@ -502,7 +502,7 @@ export class GraphRenderer {
       const hiddenBySearch = searchHideActive && !this.searchMatchIds.has(id)
       this.effectiveVisible[i] = this.visibleFlags[i] && !hiddenBySearch ? 1 : 0
     }
-    const focusId = this.hoverId ?? this.selectedId
+    const focusId = this.selectedId
     const focusIdx = focusId != null ? this.indexById.get(focusId) : undefined
     if (focusIdx != null && this.effectiveVisible[focusIdx]) {
       const set = new Set<number>([focusIdx])

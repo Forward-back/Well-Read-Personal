@@ -97,6 +97,7 @@ import type { GraphDisplaySettings } from './settings'
 defineOptions({ name: 'GraphSettingsPopover' })
 
 const props = defineProps<{ display: GraphDisplaySettings }>()
+
 const emit = defineEmits<{ (e: 'update:display', value: GraphDisplaySettings): void }>()
 
 function update(patch: Partial<GraphDisplaySettings>) {

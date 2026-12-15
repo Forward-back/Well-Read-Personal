@@ -1,5 +1,5 @@
 <template>
-  <div ref="pageRoot" class="kb-graph-page" data-testid="graph-page">
+  <div ref="pageRoot" class="kb-graph-page" :class="{ 'kb-graph-page--fullscreen': isFullscreen }" data-testid="graph-page">
     <PageTopbar>
       <template #lead>
         <h2 class="graph-breadcrumb">
@@ -673,16 +673,12 @@ function goEnableGraph() {
 
 const isFullscreen = ref(false)
 function toggleFullscreen() {
-  if (typeof document === 'undefined') return
-  if (document.fullscreenElement) {
-    void document.exitFullscreen?.()
-  } else {
-    void pageRoot.value?.requestFullscreen?.()
-  }
+  isFullscreen.value = !isFullscreen.value
 }
-function onFullscreenChange() {
-  isFullscreen.value = typeof document !== 'undefined' && !!document.fullscreenElement
-  canvasRef.value?.applyTheme()
+function onWindowKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && isFullscreen.value) {
+    isFullscreen.value = false
+  }
 }
 
 function onLayoutTick(tick: LayoutTick) {
@@ -789,7 +785,7 @@ onMounted(() => {
   if (bodyRef.value) resizeObserver.observe(bodyRef.value)
   themeObserver = new MutationObserver(() => canvasRef.value?.applyTheme())
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['theme-mode'] })
-  document.addEventListener('fullscreenchange', onFullscreenChange)
+  window.addEventListener('keydown', onWindowKeydown)
   window.__knowledgeGraphView = {
     reload: () => loadGraph(),
     fit: onFit,
@@ -856,7 +852,7 @@ onBeforeUnmount(() => {
   resizeObserver = null
   themeObserver?.disconnect()
   themeObserver = null
-  document.removeEventListener('fullscreenchange', onFullscreenChange)
+  window.removeEventListener('keydown', onWindowKeydown)
   delete window.__knowledgeGraphView
 })
 </script>
@@ -893,15 +889,22 @@ onBeforeUnmount(() => {
   --graph-label-muted: #978e80;
 }
 
-.kb-graph-page:fullscreen {
+.kb-graph-page--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
   padding: 16px 24px 24px;
+}
+
+/* Beats the shell detail rule `.app-window__content > * { background: transparent !important }`. */
+:global(html .kb-graph-page.kb-graph-page--fullscreen) {
   background-color: #f7f5f0 !important;
   color: #1f2329;
   --page-topbar-title: #1f2329;
   --page-topbar-meta: #666666;
 }
 
-:global(html[theme-mode='dark'] .kb-graph-page:fullscreen) {
+:global(html[theme-mode='dark'] .kb-graph-page.kb-graph-page--fullscreen) {
   background-color: #191714 !important;
   color: #f3efe8;
   --page-topbar-title: #f3efe8;

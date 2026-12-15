@@ -36,6 +36,7 @@ let nodeIndexById = new Map<string, number>()
 let running = false
 let instantMode = false
 let warmPaced = false
+let heldDragId: string | null = null
 let startedAt = 0
 let tickCount = 0
 let width = 1200
@@ -87,7 +88,19 @@ function emit(tick: number, settled: boolean): boolean {
   return false
 }
 
+function clearHeldPin() {
+  if (!heldDragId) return
+  const index = nodeIndexById.get(heldDragId)
+  const node = index != null ? simNodes[index] : null
+  if (node) {
+    node.fx = null
+    node.fy = null
+  }
+  heldDragId = null
+}
+
 function emitSettled(tick: number) {
+  clearHeldPin()
   if (emit(tick, true)) return
   setTimeout(() => emitSettled(tick), 10)
 }
@@ -151,6 +164,7 @@ function start(seed: number) {
   tickCount = 0
   startedAt = performance.now()
   warmPaced = false
+  heldDragId = null
   if (instantMode) {
     let guard = 0
     while (simulation.alpha() >= ALPHA_MIN && guard < INSTANT_MAX_TICKS) {
@@ -191,6 +205,19 @@ self.onmessage = (event: MessageEvent<LayoutWorkerMessage>) => {
         const index = nodeIndexById.get(msg.id)
         const node = index != null ? simNodes[index] : null
         if (!node || !simulation) break
+        if (heldDragId && heldDragId !== msg.id) {
+          const prevIndex = nodeIndexById.get(heldDragId)
+          const prev = prevIndex != null ? simNodes[prevIndex] : null
+          if (prev) {
+            if (typeof prev.fx === 'number' && typeof prev.fy === 'number') {
+              prev.x = prev.fx
+              prev.y = prev.fy
+            }
+            prev.fx = null
+            prev.fy = null
+          }
+        }
+        heldDragId = msg.id
         node.fx = msg.x
         node.fy = msg.y
         // Obsidian-style drag: hold the grabbed node pinned and keep the
@@ -214,8 +241,15 @@ self.onmessage = (event: MessageEvent<LayoutWorkerMessage>) => {
         const index = nodeIndexById.get(msg.id)
         const node = index != null ? simNodes[index] : null
         if (node) {
-          node.fx = null
-          node.fy = null
+          if (typeof node.fx === 'number' && typeof node.fy === 'number') {
+            node.x = node.fx
+            node.y = node.fy
+          }
+          node.vx = 0
+          node.vy = 0
+          // Keep the dropped node pinned while neighbours cool down so it
+          // stays exactly under the pointer; the pin is cleared on settle.
+          heldDragId = msg.id
         }
         if (simulation) {
           simulation.alphaTarget(0)

@@ -144,6 +144,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+
 const displayNode = computed<KnowledgeGraphNode | null>(() => {
   if (props.detail) return props.detail
   return props.node

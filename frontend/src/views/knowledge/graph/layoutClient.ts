@@ -45,6 +45,7 @@ class MainThreadLayout {
   private indexById = new Map<string, number>()
   private running = false
   private warmPaced = false
+  private heldDragId: string | null = null
   private tickCount = 0
   private startedAt = 0
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -120,6 +121,7 @@ class MainThreadLayout {
     this.tickCount = 0
     this.startedAt = performance.now()
     this.warmPaced = false
+    this.heldDragId = null
     if (instant) {
       let guard = 0
       while (this.simulation.alpha() >= ALPHA_MIN && guard < INSTANT_MAX_TICKS) {
@@ -135,7 +137,19 @@ class MainThreadLayout {
     this.timer = setTimeout(this.pump, 0)
   }
 
+  private clearHeldPin() {
+    if (!this.heldDragId) return
+    const index = this.indexById.get(this.heldDragId)
+    const node = index != null ? this.nodes[index] : null
+    if (node) {
+      node.fx = null
+      node.fy = null
+    }
+    this.heldDragId = null
+  }
+
   private emit(settled: boolean) {
+    if (settled) this.clearHeldPin()
     const positions = new Float32Array(this.nodes.length * 2)
     for (let i = 0; i < this.nodes.length; i++) {
       positions[i * 2] = this.nodes[i]!.x ?? 0
@@ -189,6 +203,19 @@ class MainThreadLayout {
     const index = this.indexById.get(id)
     const node = index != null ? this.nodes[index] : null
     if (!node || !this.simulation) return
+    if (this.heldDragId && this.heldDragId !== id) {
+      const prevIndex = this.indexById.get(this.heldDragId)
+      const prev = prevIndex != null ? this.nodes[prevIndex] : null
+      if (prev) {
+        if (typeof prev.fx === 'number' && typeof prev.fy === 'number') {
+          prev.x = prev.fx
+          prev.y = prev.fy
+        }
+        prev.fx = null
+        prev.fy = null
+      }
+    }
+    this.heldDragId = id
     node.fx = x
     node.fy = y
     if (!this.running) {
@@ -213,8 +240,13 @@ class MainThreadLayout {
     const index = this.indexById.get(id)
     const node = index != null ? this.nodes[index] : null
     if (node) {
-      node.fx = null
-      node.fy = null
+      if (typeof node.fx === 'number' && typeof node.fy === 'number') {
+        node.x = node.fx
+        node.y = node.fy
+      }
+      node.vx = 0
+      node.vy = 0
+      this.heldDragId = id
     }
     if (this.simulation) {
       this.simulation.alphaTarget(0)

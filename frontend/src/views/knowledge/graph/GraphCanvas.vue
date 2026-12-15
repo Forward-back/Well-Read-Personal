@@ -194,6 +194,12 @@ function onPointerUp(e: PointerEvent) {
   }
   if (mode === 'dragNode' && dragNodeId) {
     const id = dragNodeId
+    if (r) {
+      const point = localPoint(e)
+      const world = r.screenToWorld(point.x, point.y)
+      r.moveDraggedNode(world.x, world.y)
+      emit('dragMove', { id, x: world.x, y: world.y })
+    }
     dragNodeId = null
     r?.endNodeDrag()
     mode = 'idle'

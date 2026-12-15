@@ -122,6 +122,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+
 function typeDotStyle(type: GraphNodeType): Record<string, string> | undefined {
   const override = props.display.nodeColors?.[type]
   return override ? { backgroundColor: override } : undefined
