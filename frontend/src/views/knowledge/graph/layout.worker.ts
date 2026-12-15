@@ -224,4 +224,3 @@ self.onmessage = (event: MessageEvent<LayoutWorkerMessage>) => {
   }
 }
 
-self.postMessage({ type: 'boot' })

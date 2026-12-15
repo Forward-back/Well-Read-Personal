@@ -20,7 +20,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { KnowledgeGraphEdge, KnowledgeGraphNode } from '@/api/knowledge-base/graph'
 import { GraphRenderer, resolveGraphTheme, type GraphHit } from './renderer'
@@ -45,7 +45,7 @@ const emit = defineEmits<{
 
 const hostRef = ref<HTMLElement | null>(null)
 const labelsRef = ref<HTMLElement | null>(null)
-const renderer = ref<GraphRenderer | null>(null)
+const renderer = shallowRef<GraphRenderer | null>(null)
 
 let pointers = new Map<number, { x: number; y: number }>()
 let mode: 'idle' | 'pan' | 'pendingNode' | 'dragNode' | 'pinch' = 'idle'
@@ -312,6 +312,15 @@ function viewportCenter(): { x: number; y: number } | null {
   return r ? { x: r.width / 2, y: r.height / 2 } : null
 }
 
+function getMetrics(): Record<string, number> | null {
+  return renderer.value ? { ...renderer.value.debugMetrics } : null
+}
+
+function getCamera(): Record<string, number> | null {
+  const r = renderer.value
+  return r ? { tx: r.tx, ty: r.ty, scale: r.scale, width: r.width, height: r.height } : null
+}
+
 function resetInteraction(): void {
   hoveredId = null
   pendingNode = null
@@ -332,6 +341,8 @@ defineExpose({
   focusCanvas,
   nodePosition,
   viewportCenter,
+  getMetrics,
+  getCamera,
   resetInteraction,
 })
 

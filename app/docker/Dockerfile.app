@@ -54,8 +54,14 @@ ENV GO_VERSION=${GO_VERSION_ARG}
 ARG WITH_ANYDOC=1
 ARG RUSTUP_DIST_SERVER_ARG
 ARG RUSTUP_UPDATE_ROOT_ARG
+# Optional crates.io mirror for the anydoc Rust build (e.g. sparse+https://rsproxy.cn/index/).
+ARG CARGO_CRATES_MIRROR_ARG
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
 ENV PATH=/usr/local/cargo/bin:$PATH
+RUN if [ -n "$CARGO_CRATES_MIRROR_ARG" ]; then \
+        mkdir -p "$CARGO_HOME" && \
+        printf '%s\n' "[source.crates-io]" 'replace-with = "mirror"' "[source.mirror]" "registry = \"$CARGO_CRATES_MIRROR_ARG\"" > "$CARGO_HOME/config.toml"; \
+    fi
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     if [ "$WITH_ANYDOC" = "1" ]; then \

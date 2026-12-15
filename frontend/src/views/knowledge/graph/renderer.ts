@@ -179,6 +179,14 @@ export class GraphRenderer {
   ty = 0
   width = 0
   height = 0
+  debugMetrics = {
+    setDataMs: 0,
+    particleMs: 0,
+    drawEdgesMs: 0,
+    quadMs: 0,
+    overlayMs: 0,
+    renderMs: 0,
+  }
 
   get canvas(): HTMLCanvasElement | null {
     return this.app?.canvas ?? null
@@ -216,11 +224,11 @@ export class GraphRenderer {
     this.edgeRoot = new Container()
     this.viewport.addChild(this.edgeRoot)
     this.bandLayer = new ParticleContainer({
-      dynamicProperties: { position: true, color: true, vertex: true },
+      dynamicProperties: { position: true, color: true },
     })
     this.viewport.addChild(this.bandLayer)
     this.nodeLayer = new ParticleContainer({
-      dynamicProperties: { position: true, color: true, vertex: true },
+      dynamicProperties: { position: true, color: true },
     })
     this.viewport.addChild(this.nodeLayer)
     this.overlayLayer = new Graphics()
@@ -248,6 +256,7 @@ export class GraphRenderer {
 
   setData(nodes: KnowledgeGraphNode[], edges: KnowledgeGraphEdge[], seed: number): void {
     if (!this.nodeLayer || !this.bandLayer || !this.circleTexture || !this.ringTexture) return
+    const setDataStarted = performance.now()
     this.clearGraphObjects()
     this.nodes = nodes.map((node) => {
       const key = folderColorKey(node.folder_path)
@@ -324,6 +333,7 @@ export class GraphRenderer {
       this.bandParticles.push(bandParticle)
     }
     this.refreshVisibilityState({ rebuildLabels: true })
+    this.debugMetrics.setDataMs = performance.now() - setDataStarted
   }
 
   private nodeColor(nodeType: string): number {
@@ -458,22 +468,49 @@ export class GraphRenderer {
   }
 
   private applyNodeSizes(): void {
+    if (!this.nodeLayer || !this.bandLayer || !this.circleTexture || !this.ringTexture) return
+    // Particle scale is baked into vertex data (not a dynamic property), so a
+    // size-mode change rebuilds the particles instead of mutating scale.
+    const nodeCount = this.nodeParticles.length
+    const bandCount = this.bandParticles.length
+    if (nodeCount) this.nodeLayer.removeParticles(0, nodeCount)
+    if (bandCount) this.bandLayer.removeParticles(0, bandCount)
+    this.nodeParticles = []
+    this.bandParticles = []
     for (let i = 0; i < this.nodes.length; i++) {
       const entry = this.nodes[i]!
       entry.radius = nodeRadius(entry.node.degree, {
         mode: this.display.nodeSizeMode,
         isolated: entry.node.degree === 0,
       })
-      const particle = this.nodeParticles[i]
-      if (particle) {
-        particle.scaleX = entry.radius / BASE_RADIUS
-        particle.scaleY = entry.radius / BASE_RADIUS
-      }
-      const band = this.bandParticles[i]
-      if (band) {
-        band.scaleX = (entry.radius + 3.5) / BASE_RADIUS
-        band.scaleY = (entry.radius + 3.5) / BASE_RADIUS
-      }
+      const x = this.positions[i * 2] ?? 0
+      const y = this.positions[i * 2 + 1] ?? 0
+      const nodeParticle = new Particle({
+        texture: this.circleTexture,
+        x,
+        y,
+        anchorX: 0.5,
+        anchorY: 0.5,
+        scaleX: entry.radius / BASE_RADIUS,
+        scaleY: entry.radius / BASE_RADIUS,
+        tint: this.nodeColor(entry.node.node_type),
+        alpha: 0,
+      })
+      this.nodeLayer.addParticle(nodeParticle)
+      this.nodeParticles.push(nodeParticle)
+      const bandParticle = new Particle({
+        texture: this.ringTexture,
+        x,
+        y,
+        anchorX: 0.5,
+        anchorY: 0.5,
+        scaleX: (entry.radius + 3.5) / BASE_RADIUS,
+        scaleY: (entry.radius + 3.5) / BASE_RADIUS,
+        tint: this.bandColor(entry),
+        alpha: 0,
+      })
+      this.bandLayer.addParticle(bandParticle)
+      this.bandParticles.push(bandParticle)
     }
   }
 
@@ -570,14 +607,22 @@ export class GraphRenderer {
       this.positions[idx * 2] = this.dragPosition.x
       this.positions[idx * 2 + 1] = this.dragPosition.y
     }
+    const particleStart = performance.now()
     this.updateParticlePositions()
+    this.debugMetrics.particleMs = performance.now() - particleStart
     const now = performance.now()
     const full = settled || now - this.lastFullRedrawAt >= REDRAW_THROTTLE_MS
     if (full) {
       this.lastFullRedrawAt = now
+      const edgeStart = performance.now()
       this.drawEdges()
+      this.debugMetrics.drawEdgesMs = performance.now() - edgeStart
+      const quadStart = performance.now()
       this.rebuildQuadtree()
+      this.debugMetrics.quadMs = performance.now() - quadStart
+      const overlayStart = performance.now()
       this.drawOverlay()
+      this.debugMetrics.overlayMs = performance.now() - overlayStart
       this.scheduleLabelUpdate()
     }
     this.render()
@@ -1096,7 +1141,9 @@ export class GraphRenderer {
 
   render(): void {
     if (!this.app) return
+    const started = performance.now()
     this.app.renderer.render(this.app.stage)
+    this.debugMetrics.renderMs = performance.now() - started
   }
 
   destroy(): void {

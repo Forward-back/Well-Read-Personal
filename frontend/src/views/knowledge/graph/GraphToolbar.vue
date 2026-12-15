@@ -1,6 +1,6 @@
 <template>
   <div class="graph-toolbar" data-testid="graph-toolbar">
-    <div class="graph-toolbar__search">
+    <div class="graph-toolbar__search" @keydown="onSearchKeydown">
       <t-input
         :model-value="searchQuery"
         size="small"
@@ -10,7 +10,6 @@
         @update:model-value="onSearchInput"
         @enter="emit('search-next')"
         @clear="emit('update:searchQuery', '')"
-        @keydown="onSearchKeydown"
       >
         <template #prefix-icon>
           <t-icon name="search" />

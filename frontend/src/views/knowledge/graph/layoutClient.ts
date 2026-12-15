@@ -213,22 +213,14 @@ export class GraphLayoutClient {
 
   constructor(private options: GraphLayoutClientOptions) {}
 
-  init(
-    nodes: LayoutNodeInput[],
-    edges: LayoutEdgeInput[],
-    width: number,
-    height: number,
-    seed: number,
-    instant: boolean,
-  ): void {
-    this.lastInit = { nodes, edges, width, height, seed, instant }
-    this.destroyWorker()
-    this.fallback?.destroy()
-    this.fallback = null
-    if (typeof Worker === 'undefined') {
-      this.startFallback()
-      return
-    }
+  /** Create the worker ahead of the first dataset so module boot overlaps the API fetch. */
+  prewarm(): void {
+    if (this.worker || this.fallback || typeof Worker === 'undefined') return
+    this.ensureWorker()
+  }
+
+  private ensureWorker(): Worker | null {
+    if (this.worker) return this.worker
     try {
       const worker = new Worker(new URL('./layout.worker.ts', import.meta.url), { type: 'module' })
       worker.onmessage = (event: MessageEvent<LayoutWorkerEvent>) => {
@@ -241,6 +233,7 @@ export class GraphLayoutClient {
           this.switchToFallback(msg.message)
           return
         }
+        if (msg.type !== 'tick') return
         try {
           this.options.onTick({
             positions: msg.positions,
@@ -263,19 +256,40 @@ export class GraphLayoutClient {
         this.switchToFallback(event.message || 'layout worker failed')
       }
       this.worker = worker
-      const initMessage: LayoutWorkerMessage = {
-        type: 'init',
-        nodes,
-        edges,
-        width: Math.max(1, width),
-        height: Math.max(1, height),
-        seed,
-        instant,
-      }
-      worker.postMessage(initMessage)
     } catch (err) {
       this.switchToFallback(err instanceof Error ? err.message : String(err))
+      return null
     }
+    return this.worker
+  }
+
+  init(
+    nodes: LayoutNodeInput[],
+    edges: LayoutEdgeInput[],
+    width: number,
+    height: number,
+    seed: number,
+    instant: boolean,
+  ): void {
+    this.lastInit = { nodes, edges, width, height, seed, instant }
+    this.fallback?.destroy()
+    this.fallback = null
+    if (typeof Worker === 'undefined') {
+      this.startFallback()
+      return
+    }
+    const worker = this.ensureWorker()
+    if (!worker) return
+    const initMessage: LayoutWorkerMessage = {
+      type: 'init',
+      nodes,
+      edges,
+      width: Math.max(1, width),
+      height: Math.max(1, height),
+      seed,
+      instant,
+    }
+    worker.postMessage(initMessage)
   }
 
   private destroyWorker() {

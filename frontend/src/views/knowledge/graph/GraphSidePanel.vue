@@ -9,6 +9,8 @@
     :resizable="false"
     storage-key=""
     :destroy-on-close="false"
+    :show-overlay="false"
+    :close-on-overlay-click="false"
     :z-index="2100"
     @update:visible="(v) => emit('update:visible', v)"
     @cancel="emit('update:visible', false)"

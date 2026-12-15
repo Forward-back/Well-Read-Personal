@@ -11,13 +11,18 @@
           <span v-if="isLocal" class="graph-local-badge" data-testid="graph-local-badge">
             {{ $t('graphView.local.badge') }}
           </span>
+          <t-button
+            v-if="isLocal"
+            size="small"
+            variant="text"
+            data-testid="graph-back-global"
+            class="graph-back-global"
+            @click="backToGlobal"
+          >
+            <template #icon><t-icon name="arrow-left" /></template>
+            {{ $t('graphView.local.backToGlobal') }}
+          </t-button>
         </h2>
-      </template>
-      <template #actions>
-        <t-button v-if="isLocal" size="small" variant="text" data-testid="graph-back-global" @click="backToGlobal">
-          <template #icon><t-icon name="arrow-left" /></template>
-          {{ $t('graphView.local.backToGlobal') }}
-        </t-button>
       </template>
     </PageTopbar>
 
@@ -247,6 +252,12 @@ let layout: GraphLayoutClient | null = null
 let resizeObserver: ResizeObserver | null = null
 let themeObserver: MutationObserver | null = null
 let lastCanvasSize = { width: 0, height: 0 }
+let layoutTickCount = 0
+let lastTickSettleMs = 0
+let applyTotalMs = 0
+let applyMaxMs = 0
+let dbgFetchDoneAt = 0
+let dbgSettledAt = 0
 
 const filtered = computed(() => filterGraph(datasetNodes.value, datasetEdges.value, filters))
 const visibleNodeIds = computed(() => new Set(filtered.value.nodes.map((node) => node.id)))
@@ -316,11 +327,14 @@ function pushDataset() {
   const nodes = datasetNodes.value
   const edges = datasetEdges.value
   layoutSettled.value = false
+  layoutTickCount = 0
+  lastTickSettleMs = 0
+  applyTotalMs = 0
+  applyMaxMs = 0
   layout?.stop()
-  canvas.setVisibility(visibleNodeIds.value)
-  canvas.setData(nodes, edges, layoutSeed)
-  syncCanvasState()
-  canvas.setDisplay({ ...display })
+  // Kick the worker simulation before the synchronous renderer rebuild so the
+  // force layout runs on the worker thread while the main thread builds
+  // particles/labels; ticks only arrive after this task yields.
   if (layout && nodes.length) {
     const indexById = new Map(nodes.map((node, index) => [node.id, index]))
     const nodeInputs = nodes.map((node) => ({ id: node.id, degree: node.degree }))
@@ -342,6 +356,10 @@ function pushDataset() {
       prefersReducedMotion(),
     )
   }
+  canvas.setVisibility(visibleNodeIds.value)
+  canvas.setData(nodes, edges, layoutSeed)
+  syncCanvasState()
+  canvas.setDisplay({ ...display })
 }
 
 function resetSelection() {
@@ -389,23 +407,31 @@ async function loadGraph() {
   loading.value = true
   loadError.value = ''
   contextLost.value = false
+  layoutSettled.value = false
   resetSelection()
   try {
+    dbgSettledAt = 0
     if (isLocal.value) {
       const res: any = await getKnowledgeGraphLocal(kbId.value, centerNodeId.value)
+      dbgFetchDoneAt = performance.now()
       if (seq !== loadSeq) return
       data.value = res?.data ?? null
       serverMode.value = false
     } else {
       const res: any = await getKnowledgeGraph(kbId.value)
+      dbgFetchDoneAt = performance.now()
       if (seq !== loadSeq) return
       data.value = res?.data ?? null
       const view = data.value as KnowledgeGraphView | null
-      if (view?.truncated && !isDefaultServerFilters(filters)) {
+      if (view?.truncated) {
+        // Truncated dataset: filters must go to the server for full coverage.
         serverMode.value = true
-        const filteredRes: any = await getKnowledgeGraph(kbId.value, graphQueryParams(filters))
-        if (seq !== loadSeq) return
-        data.value = filteredRes?.data ?? null
+        if (!isDefaultServerFilters(filters)) {
+          const filteredRes: any = await getKnowledgeGraph(kbId.value, graphQueryParams(filters))
+          dbgFetchDoneAt = performance.now()
+          if (seq !== loadSeq) return
+          data.value = filteredRes?.data ?? null
+        }
       } else {
         serverMode.value = false
       }
@@ -435,8 +461,11 @@ async function refetchServerFiltered() {
   const seq = ++loadSeq
   refreshing.value = true
   loadError.value = ''
+  layoutSettled.value = false
   try {
+    dbgSettledAt = 0
     const res: any = await getKnowledgeGraph(kbId.value, graphQueryParams(filters))
+    dbgFetchDoneAt = performance.now()
     if (seq !== loadSeq) return
     data.value = res?.data ?? null
     applyLoadedData()
@@ -621,8 +650,15 @@ function onFullscreenChange() {
 }
 
 function onLayoutTick(tick: LayoutTick) {
+  const started = performance.now()
   canvasRef.value?.applyPositions(tick.positions, tick.settled)
+  const elapsed = performance.now() - started
+  layoutTickCount++
+  applyTotalMs += elapsed
+  if (elapsed > applyMaxMs) applyMaxMs = elapsed
   if (tick.settled) {
+    lastTickSettleMs = tick.settleMs
+    dbgSettledAt = performance.now()
     layoutSettled.value = true
     canvasRef.value?.fitView()
   }
@@ -669,8 +705,14 @@ watch(
   },
 )
 
-watch(searchQuery, () => {
-  searchCurrentId.value = null
+watch(searchIds, (ids) => {
+  if (!searchActive.value || !ids.length) {
+    searchCurrentId.value = null
+    return
+  }
+  if (!searchCurrentId.value || !ids.includes(searchCurrentId.value)) {
+    searchCurrentId.value = ids[0] ?? null
+  }
 })
 
 watch(centerNodeId, () => {
@@ -728,17 +770,38 @@ onMounted(() => {
       pending: pendingCount.value,
       failed: failedCount.value,
       layoutSettled: layoutSettled.value,
+      layoutTickCount,
+      lastTickSettleMs,
+      applyTotalMs,
+      applyMaxMs,
+      settledAfterFetchMs: dbgSettledAt && dbgFetchDoneAt ? dbgSettledAt - dbgFetchDoneAt : 0,
+      renderMetrics: canvasRef.value?.getMetrics?.() ?? null,
+      camera: canvasRef.value?.getCamera?.() ?? null,
       seed: layoutSeed,
       searchMatches: searchIds.value.length,
       selectedNodeId: selectedId.value,
       serverMode: serverMode.value,
       contextLost: contextLost.value,
+      filters: {
+        nodeTypes: [...filters.nodeTypes],
+        folderPath: filters.folderPath,
+        showOrphans: filters.showOrphans,
+      },
+      settings: {
+        arrows: display.arrows,
+        labelFade: display.labelFade,
+        nodeSizeMode: display.nodeSizeMode,
+        edgeThicknessByWeight: display.edgeThicknessByWeight,
+        hideUnmatched: display.hideUnmatched,
+        folderBands: display.folderBands,
+      },
     }),
     nodePosition: (id: string) => canvasRef.value?.nodePosition(id) ?? null,
     centerOnNode: (id: string) => canvasRef.value?.centerOnNode(id, 1),
     focusCanvas: () => canvasRef.value?.focusCanvas(),
     viewportCenter: () => canvasRef.value?.viewportCenter() ?? null,
   }
+  layout.prewarm()
   void loadKbInfo()
   void loadGraph()
 })
@@ -783,7 +846,7 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-:global(html[theme-mode='dark']) .kb-graph-page {
+:global(html[theme-mode='dark'] .kb-graph-page) {
   --graph-canvas-bg: #211e1a;
   --graph-node-code: #74b9ff;
   --graph-node-doc: #5edb95;
@@ -815,6 +878,11 @@ onBeforeUnmount(() => {
   font-size: 16px;
   font-weight: 600;
   min-width: 0;
+}
+
+.graph-back-global {
+  flex: none;
+  margin-left: 2px;
 }
 
 .graph-breadcrumb-link {
