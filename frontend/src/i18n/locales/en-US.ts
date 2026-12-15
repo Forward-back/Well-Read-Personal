@@ -6998,7 +6998,8 @@ export default {
       contains: 'contains',
       imports: 'imports',
       references: 'references',
-      orphan: 'Orphan'
+      orphan: 'Orphan',
+      noEdges: 'No relations of this type in the current view',
     },
     entry: {
       tooltip: 'Relationship graph',
@@ -7044,6 +7045,7 @@ export default {
       nodeSize: 'Node size',
       nodeSizeDegree: 'By degree',
       nodeSizeUniform: 'Uniform',
+      edgeColors: 'Edge colors',
       nodeColors: 'Node colors',
       resetColors: 'Reset defaults',
     },

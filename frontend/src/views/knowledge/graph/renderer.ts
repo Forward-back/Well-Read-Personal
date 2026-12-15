@@ -148,6 +148,8 @@ export class GraphRenderer {
   private searchActive = false
   private searchMatchIds = new Set<string>()
   private hideUnmatched = false
+  private highlightEdgeTypes = new Set<string>()
+  private edgeHighlightSet: Set<number> | null = null
 
   private draggingIndex: number | null = null
   private lastFullRedrawAt = 0
@@ -245,6 +247,11 @@ export class GraphRenderer {
       const sizeChanged = nextW !== this.width || nextH !== this.height
       this.width = nextW
       this.height = nextH
+      if (sizeChanged) {
+        // Pixi's resizeTo only listens to window resize; host-driven layout
+        // changes (route width, shell rails) must resize the WebGL canvas too.
+        this.app.renderer.resize(nextW, nextH)
+      }
       if (sizeChanged && this.nodes.length) {
         if (this.userAdjustedCamera) {
           const wcx = (prevW / 2 - this.tx) / this.scale
@@ -408,6 +415,7 @@ export class GraphRenderer {
     searchActive?: boolean
     searchMatchIds?: Set<string>
     hideUnmatched?: boolean
+    edgeTypes?: string[]
   }): void {
     let labelsDirty = false
     if (patch.hoverId !== undefined) this.hoverId = patch.hoverId
@@ -424,6 +432,13 @@ export class GraphRenderer {
     if (patch.hideUnmatched !== undefined && this.hideUnmatched !== patch.hideUnmatched) {
       this.hideUnmatched = patch.hideUnmatched
       labelsDirty = true
+    }
+    if (patch.edgeTypes !== undefined) {
+      const next = new Set(patch.edgeTypes)
+      if (next.size !== this.highlightEdgeTypes.size || [...next].some((type) => !this.highlightEdgeTypes.has(type))) {
+        this.highlightEdgeTypes = next
+        labelsDirty = true
+      }
     }
     if (!this.nodes.length) return
     for (const id of [this.hoverId, this.selectedId, this.centerId]) {
@@ -518,7 +533,19 @@ export class GraphRenderer {
       this.focusIndex = null
       this.focusSet = null
     }
-    if (this.searchActive && !this.focusSet && this.searchMatchIds.size) {
+    if (!this.focusSet && this.highlightEdgeTypes.size) {
+      const set = new Set<number>()
+      for (const edge of this.edges) {
+        if (!this.highlightEdgeTypes.has(edge.edgeType)) continue
+        if (!this.effectiveVisible[edge.source] || !this.effectiveVisible[edge.target]) continue
+        set.add(edge.source)
+        set.add(edge.target)
+      }
+      this.edgeHighlightSet = set.size ? set : null
+    } else {
+      this.edgeHighlightSet = null
+    }
+    if (this.searchActive && !this.focusSet && !this.edgeHighlightSet && this.searchMatchIds.size) {
       const set = new Set<number>()
       for (let i = 0; i < total; i++) {
         if (this.effectiveVisible[i] && this.searchMatchIds.has(this.nodes[i]!.node.id)) set.add(i)
@@ -539,6 +566,7 @@ export class GraphRenderer {
   private nodeDimState(index: number): 'hidden' | 'dim' | 'normal' {
     if (!this.effectiveVisible[index]) return 'hidden'
     if (this.focusSet) return this.focusSet.has(index) ? 'normal' : 'dim'
+    if (this.edgeHighlightSet) return this.edgeHighlightSet.has(index) ? 'normal' : 'dim'
     if (this.searchSet) return this.searchSet.has(index) ? 'normal' : 'dim'
     return 'normal'
   }
@@ -611,6 +639,17 @@ export class GraphRenderer {
   }
 
   private edgeColor(edgeType: string): number {
+    const colors = this.display.edgeColors
+    const override =
+      edgeType === 'contains'
+        ? colors?.contains
+        : edgeType === 'imports'
+          ? colors?.imports
+          : colors?.references
+    if (override) {
+      const parsed = parseCssColor(override, -1)
+      if (parsed >= 0) return parsed
+    }
     if (edgeType === 'contains') return this.theme.edgeContains
     if (edgeType === 'imports') return this.theme.edgeImports
     return this.theme.edgeReferences
@@ -624,7 +663,11 @@ export class GraphRenderer {
     const arrows = this.display.arrows && visibleEdges <= ARROW_VISIBLE_EDGE_LIMIT
     const focusIdx = this.focusSet ? this.focusIndex : null
     const searchSet = this.searchSet
-    const hasHighlight = !!focusIdx || !!searchSet
+    const edgeTypeActive = this.edgeHighlightSet != null
+    const hasHighlight = !!focusIdx || !!searchSet || edgeTypeActive
+    const rawAlpha = edgeTypeActive && focusIdx == null
+    const normalAlpha = rawAlpha ? 0.95 : 0.85
+    const dimAlpha = rawAlpha ? 0.08 : 0.12
     const screenConstant = this.nodes.length <= 1500
     const pxToWorld = screenConstant ? 1 / this.scale : 1
 
@@ -633,6 +676,8 @@ export class GraphRenderer {
       let normal = true
       if (focusIdx != null) {
         normal = edge.source === focusIdx || edge.target === focusIdx
+      } else if (edgeTypeActive) {
+        normal = this.highlightEdgeTypes.has(edge.edgeType)
       } else if (searchSet) {
         normal = searchSet.has(edge.source) && searchSet.has(edge.target)
       }
@@ -698,7 +743,7 @@ export class GraphRenderer {
         const alphaMode = parts[1]!
         const rawWidth = Number(parts[2] ?? 1)
         const width = screenConstant ? rawWidth / this.scale : rawWidth
-        const alpha = hasHighlight ? (alphaMode === 'n' ? 0.85 : 0.12) : 0.72
+        const alpha = hasHighlight ? (alphaMode === 'n' ? normalAlpha : dimAlpha) : 0.72
         graphics.stroke({
           width: Number.isFinite(width) && width > 0 ? width : 1,
           color: this.edgeColor(edgeType),
@@ -708,7 +753,7 @@ export class GraphRenderer {
       } else {
         const edgeType = parts[1]!
         const alphaMode = parts[2]!
-        const alpha = hasHighlight ? (alphaMode === 'n' ? 0.85 : 0.12) : 0.72
+        const alpha = hasHighlight ? (alphaMode === 'n' ? normalAlpha : dimAlpha) : 0.72
         graphics.fill({ color: this.edgeColor(edgeType), alpha })
       }
     }
@@ -987,6 +1032,10 @@ export class GraphRenderer {
           continue
         }
         if (this.focusSet && !this.focusSet.has(index!)) {
+          el.style.display = 'none'
+          continue
+        }
+        if (this.edgeHighlightSet && !this.edgeHighlightSet.has(index!)) {
           el.style.display = 'none'
           continue
         }

@@ -38,7 +38,12 @@ test('settings round-trip through storage keyed by user and knowledge base', () 
   state.filters.showOrphans = false
   saveGraphSettings(storage, 'u1', 'kb-1', state)
   assert.equal(graphSettingsStorageKey('u1', 'kb-1'), 'wellread:graph:u1:kb-1')
+  state.display.nodeColors = { code_file: '#112233', doc: '', doc_section: '' }
+  state.display.edgeColors = { contains: '#abcdef', imports: '', references: '#123456' }
+  saveGraphSettings(storage, 'u1', 'kb-1', state)
   const loaded = loadGraphSettings(storage, 'u1', 'kb-1')
+  assert.deepEqual(loaded.display.nodeColors, { code_file: '#112233', doc: '', doc_section: '' })
+  assert.deepEqual(loaded.display.edgeColors, { contains: '#abcdef', imports: '', references: '#123456' })
   assert.equal(loaded.display.arrows, false)
   assert.equal(loaded.display.nodeSizeMode, 'uniform')
   assert.deepEqual(loaded.filters.nodeTypes, ['doc'])
@@ -56,13 +61,18 @@ test('invalid stored payload falls back safely', () => {
   storage.setItem(
     graphSettingsStorageKey('u1', 'kb-1'),
     JSON.stringify({
-      display: { arrows: 'yes', nodeSizeMode: 'bogus' },
+      display: {
+        arrows: 'yes',
+        nodeSizeMode: 'bogus',
+        edgeColors: { contains: 'red', imports: '#zzzzzz', references: '#00AA00' },
+      },
       filters: { nodeTypes: ['nope'], folderPath: 42, showOrphans: 'no' },
     }),
   )
   const loaded = loadGraphSettings(storage, 'u1', 'kb-1')
   assert.equal(loaded.display.arrows, DEFAULT_GRAPH_DISPLAY_SETTINGS.arrows)
   assert.equal(loaded.display.nodeSizeMode, DEFAULT_GRAPH_DISPLAY_SETTINGS.nodeSizeMode)
+  assert.deepEqual(loaded.display.edgeColors, { contains: '', imports: '', references: '#00aa00' })
   assert.deepEqual(loaded.filters.nodeTypes, GRAPH_NODE_TYPES)
   assert.equal(loaded.filters.folderPath, '')
   assert.equal(loaded.filters.showOrphans, true)

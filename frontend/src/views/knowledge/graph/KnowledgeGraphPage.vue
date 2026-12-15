@@ -143,15 +143,19 @@
             <i class="graph-legend__dot graph-legend__dot--doc_section" :style="legendDotStyle('doc_section')" />{{ $t('graphView.legend.doc_section') }}
           </span>
           <span class="graph-legend__sep" />
-          <span class="graph-legend__item">
-            <i class="graph-legend__line graph-legend__line--contains" />{{ $t('graphView.legend.contains') }}
-          </span>
-          <span class="graph-legend__item">
-            <i class="graph-legend__line graph-legend__line--imports" />{{ $t('graphView.legend.imports') }}
-          </span>
-          <span class="graph-legend__item">
-            <i class="graph-legend__line graph-legend__line--references" />{{ $t('graphView.legend.references') }}
-          </span>
+          <button
+            v-for="type in EDGE_LEGEND_TYPES"
+            :key="type"
+            type="button"
+            class="graph-legend__item graph-legend__item--edge"
+            :class="{ 'is-active': highlightEdgeTypes.includes(type) }"
+            :aria-pressed="highlightEdgeTypes.includes(type)"
+            :data-testid="`graph-legend-edge-${type}`"
+            @click="onLegendEdgeClick(type)"
+          >
+            <i class="graph-legend__line" :class="`graph-legend__line--${type}`" :style="legendLineStyle(type)" />
+            {{ $t(`graphView.edgeType.${type}`) }}
+          </button>
           <span class="graph-legend__sep" />
           <span class="graph-legend__item">
             <i class="graph-legend__dot graph-legend__dot--orphan" />{{ $t('graphView.legend.orphan') }}
@@ -186,6 +190,7 @@ import { getKnowledgeBaseById } from '@/api/knowledge-base/index'
 import {
   getKnowledgeGraph,
   getKnowledgeGraphLocal,
+  type GraphEdgeType,
   type KnowledgeGraphEdge,
   type KnowledgeGraphLocalView,
   type KnowledgeGraphNode,
@@ -262,6 +267,8 @@ const contextLost = ref(false)
 
 const hoveredId = ref<string | null>(null)
 const selectedId = ref<string | null>(null)
+const highlightEdgeTypes = ref<GraphEdgeType[]>([])
+const EDGE_LEGEND_TYPES: GraphEdgeType[] = ['contains', 'imports', 'references']
 const searchQuery = ref('')
 const searchCurrentId = ref<string | null>(null)
 
@@ -296,6 +303,10 @@ const currentMatchIndex = computed(() => {
   if (!searchCurrentId.value) return 0
   return Math.max(0, searchIds.value.indexOf(searchCurrentId.value))
 })
+
+const effectiveHighlightEdgeTypes = computed(() =>
+  highlightEdgeTypes.value.filter((type) => filtered.value.edges.some((edge) => edge.edge_type === type)),
+)
 
 const pendingCount = computed(() => data.value?.pending_knowledge_count ?? 0)
 const failedCount = computed(() => data.value?.failed_knowledge_count ?? 0)
@@ -344,6 +355,7 @@ function syncCanvasState() {
     searchActive: searchActive.value,
     searchMatchIds: searchMatchIdSet.value,
     hideUnmatched: display.hideUnmatched,
+    edgeTypes: effectiveHighlightEdgeTypes.value,
   })
 }
 
@@ -396,6 +408,7 @@ function resetSelection() {
   detailLoading.value = false
   hoveredId.value = null
   searchCurrentId.value = null
+  highlightEdgeTypes.value = []
 }
 
 function applyLoadedData() {
@@ -552,6 +565,7 @@ function onHover(id: string | null) {
 }
 
 function onSelect(id: string) {
+  highlightEdgeTypes.value = []
   selectedId.value = id
   hoveredId.value = null
   void loadNodeDetail(id)
@@ -564,7 +578,25 @@ function onClear() {
   detailLoading.value = false
   searchCurrentId.value = null
   hoveredId.value = null
+  highlightEdgeTypes.value = []
   detailSeq++
+}
+
+function onLegendEdgeClick(type: GraphEdgeType) {
+  if (highlightEdgeTypes.value.includes(type)) {
+    highlightEdgeTypes.value = highlightEdgeTypes.value.filter((item) => item !== type)
+    return
+  }
+  if (!filtered.value.edges.some((edge) => edge.edge_type === type)) {
+    void MessagePlugin.info(t('graphView.legend.noEdges'))
+    return
+  }
+  highlightEdgeTypes.value = [...highlightEdgeTypes.value, type]
+}
+
+function legendLineStyle(type: GraphEdgeType): Record<string, string> | undefined {
+  const override = display.edgeColors?.[type]
+  return override ? { borderTopColor: override } : undefined
 }
 
 function openDocument(knowledgeId: string) {
@@ -695,7 +727,17 @@ watch(visibleNodeIds, (ids) => {
 })
 
 watch(
-  [hoveredId, selectedId, searchCurrentId, isLocal, centerNodeId, searchActive, searchMatchIdSet, () => display.hideUnmatched],
+  [
+    hoveredId,
+    selectedId,
+    searchCurrentId,
+    isLocal,
+    centerNodeId,
+    searchActive,
+    searchMatchIdSet,
+    effectiveHighlightEdgeTypes,
+    () => display.hideUnmatched,
+  ],
   () => syncCanvasState(),
 )
 
@@ -819,7 +861,9 @@ onMounted(() => {
         edgeThicknessByWeight: display.edgeThicknessByWeight,
         hideUnmatched: display.hideUnmatched,
         nodeColors: { ...display.nodeColors },
+        edgeColors: { ...display.edgeColors },
       },
+      highlightEdgeTypes: [...effectiveHighlightEdgeTypes.value],
     }),
     nodePosition: (id: string) => canvasRef.value?.nodePosition(id) ?? null,
     centerOnNode: (id: string) => canvasRef.value?.centerOnNode(id, 1),
@@ -1033,6 +1077,33 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 5px;
   white-space: nowrap;
+}
+
+.graph-legend__item--edge {
+  pointer-events: auto;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.graph-legend__item--edge:hover {
+  background: var(--td-bg-color-container-hover);
+}
+
+.graph-legend__item--edge.is-active {
+  background: var(--w-page-accent-soft, #e9f8ec);
+  border-color: var(--w-page-accent-line, #9adfb9);
+  color: var(--td-text-color-primary);
+}
+
+.graph-legend__item--edge:focus-visible {
+  outline: 2px solid var(--w-page-accent, #07c05f);
+  outline-offset: 1px;
 }
 
 .graph-legend__dot {

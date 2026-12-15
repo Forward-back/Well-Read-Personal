@@ -73,6 +73,56 @@
           </div>
         </div>
         <div class="graph-settings-row graph-settings-row--stack">
+          <div class="graph-settings-colors-head">
+            <span>{{ $t('graphView.settings.edgeColors') }}</span>
+            <button v-if="hasEdgeColorOverrides" type="button" class="graph-settings-reset" @click="resetEdgeColors">
+              {{ $t('graphView.settings.resetColors') }}
+            </button>
+          </div>
+          <div class="graph-settings-color-row">
+            <span class="graph-settings-color-label">
+              <i class="graph-settings-line" :style="edgeLineStyle(display.edgeColors.contains, 'contains')" />
+              {{ $t('graphView.edgeType.contains') }}
+            </span>
+            <t-color-picker
+              size="small"
+              format="HEX"
+              :enable-alpha="false"
+              :swatch-colors="swatchColors"
+              :model-value="display.edgeColors.contains"
+              @change="onContainsColor"
+            />
+          </div>
+          <div class="graph-settings-color-row">
+            <span class="graph-settings-color-label">
+              <i class="graph-settings-line" :style="edgeLineStyle(display.edgeColors.imports, 'imports')" />
+              {{ $t('graphView.edgeType.imports') }}
+            </span>
+            <t-color-picker
+              size="small"
+              format="HEX"
+              :enable-alpha="false"
+              :swatch-colors="swatchColors"
+              :model-value="display.edgeColors.imports"
+              @change="onImportsColor"
+            />
+          </div>
+          <div class="graph-settings-color-row">
+            <span class="graph-settings-color-label">
+              <i class="graph-settings-line" :style="edgeLineStyle(display.edgeColors.references, 'references')" />
+              {{ $t('graphView.edgeType.references') }}
+            </span>
+            <t-color-picker
+              size="small"
+              format="HEX"
+              :enable-alpha="false"
+              :swatch-colors="swatchColors"
+              :model-value="display.edgeColors.references"
+              @change="onReferencesColor"
+            />
+          </div>
+        </div>
+        <div class="graph-settings-row graph-settings-row--stack">
           <span>{{ $t('graphView.settings.nodeSize') }}</span>
           <t-radio-group
             size="small"
@@ -155,6 +205,31 @@ function dotStyle(override: string): Record<string, string> | undefined {
 function resetColors() {
   update({ nodeColors: { code_file: '', doc: '', doc_section: '' } })
 }
+
+function onContainsColor(v: unknown) {
+  update({ edgeColors: { ...props.display.edgeColors, contains: normalizeHex(v) } })
+}
+function onImportsColor(v: unknown) {
+  update({ edgeColors: { ...props.display.edgeColors, imports: normalizeHex(v) } })
+}
+function onReferencesColor(v: unknown) {
+  update({ edgeColors: { ...props.display.edgeColors, references: normalizeHex(v) } })
+}
+
+const hasEdgeColorOverrides = computed(() => {
+  const colors = props.display.edgeColors
+  return !!(colors.contains || colors.imports || colors.references)
+})
+
+function resetEdgeColors() {
+  update({ edgeColors: { contains: '', imports: '', references: '' } })
+}
+
+function edgeLineStyle(override: string, type: 'contains' | 'imports' | 'references'): Record<string, string> | undefined {
+  if (override) return { borderTopColor: override }
+  void type
+  return undefined
+}
 </script>
 
 <style scoped>
@@ -231,5 +306,20 @@ function resetColors() {
 
 .graph-settings-color-dot--section {
   background: var(--graph-node-section, #8f9a94);
+}
+
+.graph-settings-line {
+  width: 16px;
+  height: 0;
+  flex: none;
+  border-top: 2px solid var(--graph-edge-contains, #a9a397);
+}
+
+.graph-settings-color-row:nth-of-type(3) .graph-settings-line {
+  border-top-color: var(--graph-edge-imports, #5f8792);
+}
+
+.graph-settings-color-row:nth-of-type(4) .graph-settings-line {
+  border-top-color: var(--graph-edge-references, #b08966);
 }
 </style>

@@ -389,6 +389,15 @@ async function main() {
     check('global-graph-enabled', baseStats.graphEnabled === true, `graphEnabled=${baseStats.graphEnabled}`)
     const canvasVisible = await page.evaluate(() => !!document.querySelector('[data-testid="graph-canvas"] canvas'))
     check('canvas-mounted', canvasVisible, 'pixi canvas present')
+    const canvasSize = await page.evaluate(() => {
+      const host = document.querySelector('[data-testid="graph-canvas"]')
+      const canvas = host?.querySelector('canvas')
+      if (!host || !canvas) return null
+      const h = host.getBoundingClientRect()
+      const c = canvas.getBoundingClientRect()
+      return { hw: Math.round(h.width), cw: Math.round(c.width), hh: Math.round(h.height), ch: Math.round(c.height) }
+    })
+    check('canvas-fills-host', !!canvasSize && Math.abs(canvasSize.cw - canvasSize.hw) <= 1 && Math.abs(canvasSize.ch - canvasSize.hh) <= 1, JSON.stringify(canvasSize))
     const labelInfo = await page.evaluate(() => {
       const els = [...document.querySelectorAll('.graph-labels-layer .graph-label')]
       const visibleTexts = els.filter((el) => el.style.display !== 'none').map((el) => (el.textContent || '').trim().toLowerCase().replace(/\.md$/, ''))
@@ -397,6 +406,28 @@ async function main() {
     check('labels-visible', labelInfo.total > 0 && labelInfo.visible > 0, `labels total=${labelInfo.total} visible=${labelInfo.visible}`)
     check('labels-unique', labelInfo.unique === labelInfo.visible, `visible labels unique=${labelInfo.unique}/${labelInfo.visible}`)
     check('legend-visible', labelInfo.legend, 'graph legend present')
+
+    // ---- legend edge-type highlight (multi-select) -------------------------
+    await page.click('[data-testid="graph-legend-edge-contains"]')
+    await sleep(250)
+    let hlStats = await graphStats()
+    check('legend-edge-highlight', hlStats.highlightEdgeTypes.length === 1 && hlStats.highlightEdgeTypes[0] === 'contains', JSON.stringify(hlStats.highlightEdgeTypes))
+    await page.click('[data-testid="graph-legend-edge-imports"]')
+    await sleep(250)
+    hlStats = await graphStats()
+    check('legend-edge-multiselect', hlStats.highlightEdgeTypes.length === 2 && hlStats.highlightEdgeTypes.includes('contains') && hlStats.highlightEdgeTypes.includes('imports'), JSON.stringify(hlStats.highlightEdgeTypes))
+    await page.click('[data-testid="graph-legend-edge-contains"]')
+    await sleep(200)
+    hlStats = await graphStats()
+    check('legend-edge-toggle', hlStats.highlightEdgeTypes.length === 1 && hlStats.highlightEdgeTypes[0] === 'imports', JSON.stringify(hlStats.highlightEdgeTypes))
+    const canvasRectForClear = await page.evaluate(() => {
+      const r = document.querySelector('[data-testid="graph-canvas"]').getBoundingClientRect()
+      return { x: r.x, y: r.y, w: r.width, h: r.height }
+    })
+    await page.mouse.click(canvasRectForClear.x + canvasRectForClear.w - 20, canvasRectForClear.y + 20)
+    await sleep(250)
+    hlStats = await graphStats()
+    check('legend-edge-clear-blank', hlStats.highlightEdgeTypes.length === 0, JSON.stringify(hlStats.highlightEdgeTypes))
     await page.screenshot({ path: path.join(OUT, 'graph_a_global.png') })
 
     // ---- search ------------------------------------------------------------
@@ -415,8 +446,11 @@ async function main() {
     check('search-escape-clear', true, 'Esc clears search')
 
     // ---- side panel + relations + metadata ---------------------------------
+    await page.click('[data-testid="graph-legend-edge-references"]')
+    await sleep(200)
     await clickNode(node.d1)
     await waitFor(async () => (await panelText()).includes('这是架构总览的卡片摘要'), 10000, 120, 'side panel detail')
+    check('legend-edge-cleared-by-node', (await graphStats()).highlightEdgeTypes.length === 0, 'node click exits edge highlight')
     await sleep(150)
     const d1Panel = await panelText()
     check('panel-title', (await panelTitle()).includes('架构总览'), await panelTitle())

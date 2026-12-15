@@ -7753,7 +7753,8 @@ export default {
       contains: '包含',
       imports: '导入',
       references: '引用',
-      orphan: '孤立节点'
+      orphan: '孤立节点',
+      noEdges: '当前视图没有该类型的关系',
     },
     entry: {
       tooltip: '关系图',
@@ -7799,6 +7800,7 @@ export default {
       nodeSize: '节点大小',
       nodeSizeDegree: '按度数',
       nodeSizeUniform: '统一',
+      edgeColors: '连线颜色',
       nodeColors: '节点颜色',
       resetColors: '恢复默认',
     },

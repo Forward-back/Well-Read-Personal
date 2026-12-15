@@ -50,6 +50,8 @@ const renderer = shallowRef<GraphRenderer | null>(null)
 let pointers = new Map<number, { x: number; y: number }>()
 let mode: 'idle' | 'pan' | 'pendingNode' | 'dragNode' | 'pinch' = 'idle'
 let panLast = { x: 0, y: 0 }
+let panStart = { x: 0, y: 0 }
+let panMoved = false
 let pendingNode: { id: string; index: number; x: number; y: number } | null = null
 let dragNodeId: string | null = null
 let hoveredId: string | null = null
@@ -111,6 +113,8 @@ function onPointerDown(e: PointerEvent) {
   } else {
     mode = 'pan'
     panLast = point
+    panStart = point
+    panMoved = false
   }
 }
 
@@ -155,6 +159,9 @@ function onPointerMove(e: PointerEvent) {
   if (mode === 'pan') {
     const dx = point.x - panLast.x
     const dy = point.y - panLast.y
+    if (!panMoved && Math.hypot(point.x - panStart.x, point.y - panStart.y) > 4) {
+      panMoved = true
+    }
     panLast = point
     r.panBy(dx, dy)
     return
@@ -206,7 +213,10 @@ function onPointerUp(e: PointerEvent) {
     emit('dragEnd', { id })
     return
   }
-  if (mode === 'pan') mode = 'idle'
+  if (mode === 'pan') {
+    mode = 'idle'
+    if (!panMoved) emit('clear')
+  }
 }
 
 function onPointerLeave() {
