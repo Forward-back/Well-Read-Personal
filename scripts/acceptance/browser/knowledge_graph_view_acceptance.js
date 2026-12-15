@@ -558,6 +558,24 @@ async function main() {
     await page.evaluate(() => document.documentElement.setAttribute('theme-mode', 'light'))
     await sleep(250)
     check('toolbar-fullscreen', await page.evaluate(() => !!document.querySelector('[data-testid="graph-fullscreen"]')), 'fullscreen button present')
+    await page.click('[data-testid="graph-fullscreen"]')
+    await sleep(500)
+    const fsState = await page.evaluate(() => {
+      const els = [...document.querySelectorAll('.graph-labels-layer .graph-label')].filter((el) => el.style.display !== 'none')
+      const root = document.querySelector('[data-testid="graph-page"]')
+      return {
+        fs: !!document.fullscreenElement,
+        labels: els.length,
+        bad: els.filter((el) => !el.style.transform || el.style.transform.includes('NaN')).length,
+        bg: root ? getComputedStyle(root).backgroundColor : '',
+      }
+    })
+    check('fullscreen-labels', fsState.labels > 0 && fsState.bad === 0, `fullscreen=${fsState.fs} labels=${fsState.labels} bad=${fsState.bad}`)
+    check('fullscreen-bg', !fsState.fs || fsState.bg !== 'rgba(0, 0, 0, 0)', fsState.bg)
+    if (fsState.fs) {
+      await page.evaluate(() => document.exitFullscreen())
+      await sleep(500)
+    }
 
     // ---- keyboard + camera + layout refresh --------------------------------
     await page.focus('[data-testid="graph-canvas"]')

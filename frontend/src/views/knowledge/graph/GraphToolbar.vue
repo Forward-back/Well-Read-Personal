@@ -33,7 +33,7 @@
           size="small"
           @change="() => toggleType(type)"
         />
-        <span class="graph-type-dot" :class="`graph-type-dot--${type}`" />
+        <span class="graph-type-dot" :class="`graph-type-dot--${type}`" :style="typeDotStyle(type)" />
         <span class="graph-type-label">{{ $t(`graphView.type.${type}`) }}</span>
       </label>
     </div>
@@ -76,7 +76,7 @@
         {{ $t('graphView.toolbar.refreshLayout') }}
       </t-button>
       <graph-settings-popover :display="display" @update:display="(d) => emit('update:display', d)" />
-      <t-tooltip :content="$t('graphView.toolbar.fullscreen')" placement="bottom">
+      <t-tooltip :content="$t(isFullscreen ? 'graphView.toolbar.exitFullscreen' : 'graphView.toolbar.fullscreen')" placement="bottom">
         <t-button size="small" variant="outline" shape="square" data-testid="graph-fullscreen" @click="emit('fullscreen')">
           <template #icon><t-icon name="fullscreen" /></template>
         </t-button>
@@ -104,6 +104,7 @@ const props = defineProps<{
   showOrphans: boolean
   selectedNodeId: string | null
   display: GraphDisplaySettings
+  isFullscreen?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -120,6 +121,11 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+function typeDotStyle(type: GraphNodeType): Record<string, string> | undefined {
+  const override = props.display.nodeColors?.[type]
+  return override ? { backgroundColor: override } : undefined
+}
 
 function toggleType(type: GraphNodeType) {
   const next = new Set(props.nodeTypes)
@@ -220,7 +226,7 @@ function onOrphansChange(value: unknown) {
 }
 
 .graph-toolbar__folder {
-  width: 168px;
+  width: 132px;
 }
 
 .graph-toolbar__actions {

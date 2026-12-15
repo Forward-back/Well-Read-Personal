@@ -3,11 +3,8 @@ import { quadtree, type Quadtree } from 'd3-quadtree'
 import type { KnowledgeGraphEdge, KnowledgeGraphNode } from '@/api/knowledge-base/graph'
 import { mulberry32 } from './layoutMessages'
 import {
-  bandRadiusFor,
   buildAdjacency,
   edgeStrokeWidth,
-  folderColorIndex,
-  folderColorKey,
   nodeRadius,
 } from './model'
 import { DEFAULT_GRAPH_DISPLAY_SETTINGS, type GraphDisplaySettings } from './settings'
@@ -27,7 +24,6 @@ export interface GraphTheme {
   edgeImports: number
   edgeReferences: number
   accent: number
-  folderBand: number[]
 }
 
 export interface GraphHit {
@@ -40,8 +36,6 @@ export interface GraphHit {
 interface RenderNode {
   node: KnowledgeGraphNode
   radius: number
-  bandColorIndex: number
-  bandColorKey: string
 }
 
 interface RenderEdge {
@@ -101,10 +95,6 @@ export function resolveGraphTheme(host: HTMLElement): GraphTheme {
     typeof document !== 'undefined'
       ? getComputedStyle(document.documentElement).getPropertyValue('--w-accent-knowledge')
       : ''
-  const palette: number[] = []
-  for (let i = 0; i < 6; i++) {
-    palette.push(parseCssColor(style.getPropertyValue(`--graph-band-${i}`), 0x9a9a9a))
-  }
   return {
     nodeCode: parseCssColor(style.getPropertyValue('--graph-node-code'), dark ? 0x74b9ff : 0x0f4a85),
     nodeDoc: parseCssColor(style.getPropertyValue('--graph-node-doc'), dark ? 0x5edb95 : 0x07c05f),
@@ -116,7 +106,6 @@ export function resolveGraphTheme(host: HTMLElement): GraphTheme {
       dark ? 0xc2a184 : 0xb08966,
     ),
     accent: parseCssColor(accentRaw, dark ? 0x5edb95 : 0x07c05f),
-    folderBand: palette,
   }
 }
 
@@ -125,7 +114,6 @@ export class GraphRenderer {
   private viewport: Container | null = null
   private edgeRoot: Container | null = null
   private edgeGroups = new Map<string, Graphics>()
-  private bandLayer: ParticleContainer | null = null
   private nodeLayer: ParticleContainer | null = null
   private overlayLayer: Graphics | null = null
   private circleTexture: Texture | null = null
@@ -136,7 +124,6 @@ export class GraphRenderer {
   private adjacency: Map<number, Set<number>> = new Map()
   private positions = new Float32Array(0)
   private nodeParticles: Particle[] = []
-  private bandParticles: Particle[] = []
   private quad: Quadtree<QuadPoint> | null = null
   private quadPoints: QuadPoint[] = []
   private quadPool: QuadPoint[] = []
@@ -165,6 +152,8 @@ export class GraphRenderer {
   private draggingIndex: number | null = null
   private lastFullRedrawAt = 0
   private resizeObserver: ResizeObserver | null = null
+  private userAdjustedCamera = false
+  private edgeRedrawTimer: ReturnType<typeof setTimeout> | null = null
 
   theme: GraphTheme = {
     nodeCode: 0x0f4a85,
@@ -174,7 +163,6 @@ export class GraphRenderer {
     edgeImports: 0x5f8792,
     edgeReferences: 0xb08966,
     accent: 0x07c05f,
-    folderBand: [0x8fa88b, 0xb5837a, 0xc9a876, 0x8c9bae, 0xa48fa8, 0xb3a58c],
   }
   display: GraphDisplaySettings = { ...DEFAULT_GRAPH_DISPLAY_SETTINGS }
 
@@ -227,10 +215,6 @@ export class GraphRenderer {
     app.stage.addChild(this.viewport)
     this.edgeRoot = new Container()
     this.viewport.addChild(this.edgeRoot)
-    this.bandLayer = new ParticleContainer({
-      dynamicProperties: { position: true, color: true },
-    })
-    this.viewport.addChild(this.bandLayer)
     this.nodeLayer = new ParticleContainer({
       dynamicProperties: { position: true, color: true },
     })
@@ -253,32 +237,43 @@ export class GraphRenderer {
     this.height = host.clientHeight
     this.resizeObserver = new ResizeObserver(() => {
       if (!this.app) return
-      this.width = host.clientWidth
-      this.height = host.clientHeight
-      this.scheduleLabelUpdate()
-      this.render()
+      const nextW = host.clientWidth
+      const nextH = host.clientHeight
+      if (!nextW || !nextH) return
+      const prevW = this.width || nextW
+      const prevH = this.height || nextH
+      const sizeChanged = nextW !== this.width || nextH !== this.height
+      this.width = nextW
+      this.height = nextH
+      if (sizeChanged && this.nodes.length) {
+        if (this.userAdjustedCamera) {
+          const wcx = (prevW / 2 - this.tx) / this.scale
+          const wcy = (prevH / 2 - this.ty) / this.scale
+          this.setCamera(nextW / 2 - wcx * this.scale, nextH / 2 - wcy * this.scale, this.scale)
+        } else {
+          this.fitView()
+        }
+      } else {
+        this.scheduleLabelUpdate()
+        this.render()
+      }
     })
     this.resizeObserver.observe(host)
     this.setCamera(this.tx, this.ty, this.scale)
   }
 
   setData(nodes: KnowledgeGraphNode[], edges: KnowledgeGraphEdge[], seed: number): void {
-    if (!this.nodeLayer || !this.bandLayer || !this.circleTexture) return
+    if (!this.nodeLayer || !this.circleTexture) return
     const setDataStarted = performance.now()
     this.clearGraphObjects()
-    this.nodes = nodes.map((node) => {
-      const key = folderColorKey(node.folder_path)
-      return {
-        node,
-        radius: nodeRadius(node.degree, {
-          mode: this.display.nodeSizeMode,
-          isolated: node.degree === 0,
-          nodeType: node.node_type,
-        }),
-        bandColorKey: key,
-        bandColorIndex: key ? folderColorIndex(key, this.theme.folderBand.length) : -1,
-      }
-    })
+    this.nodes = nodes.map((node) => ({
+      node,
+      radius: nodeRadius(node.degree, {
+        mode: this.display.nodeSizeMode,
+        isolated: node.degree === 0,
+        nodeType: node.node_type,
+      }),
+    }))
     this.indexById = new Map(this.nodes.map((entry, index) => [entry.node.id, index]))
     const indexById = this.indexById
     this.edges = edges
@@ -330,34 +325,29 @@ export class GraphRenderer {
       })
       this.nodeLayer.addParticle(nodeParticle)
       this.nodeParticles.push(nodeParticle)
-      const bandParticle = new Particle({
-        texture: this.circleTexture,
-        x: this.positions[i * 2]!,
-        y: this.positions[i * 2 + 1]!,
-        anchorX: 0.5,
-        anchorY: 0.5,
-        scaleX: bandRadiusFor(entry.radius) / BASE_RADIUS,
-        scaleY: bandRadiusFor(entry.radius) / BASE_RADIUS,
-        tint: this.bandColor(entry),
-        alpha: 0,
-      })
-      this.bandLayer.addParticle(bandParticle)
-      this.bandParticles.push(bandParticle)
     }
     this.refreshVisibilityState({ rebuildLabels: true })
     this.debugMetrics.setDataMs = performance.now() - setDataStarted
   }
 
   private nodeColor(nodeType: string): number {
+    const colors = this.display.nodeColors
+    const override =
+      nodeType === 'code_file'
+        ? colors?.code_file
+        : nodeType === 'doc'
+          ? colors?.doc
+          : nodeType === 'doc_section'
+            ? colors?.doc_section
+            : ''
+    if (override) {
+      const parsed = parseCssColor(override, -1)
+      if (parsed >= 0) return parsed
+    }
     if (nodeType === 'code_file') return this.theme.nodeCode
     if (nodeType === 'doc') return this.theme.nodeDoc
     if (nodeType === 'doc_section') return this.theme.nodeSection
     return 0x8a8a8a
-  }
-
-  private bandColor(entry: RenderNode): number {
-    if (entry.bandColorIndex < 0 || !this.theme.folderBand.length) return 0x9a9a9a
-    return this.theme.folderBand[entry.bandColorIndex % this.theme.folderBand.length] ?? 0x9a9a9a
   }
 
   private seedInitialPositions(seed: number): void {
@@ -375,9 +365,7 @@ export class GraphRenderer {
 
   private clearGraphObjects(): void {
     if (this.nodeLayer && this.nodeParticles.length) this.nodeLayer.removeParticles(0, this.nodeParticles.length)
-    if (this.bandLayer && this.bandParticles.length) this.bandLayer.removeParticles(0, this.bandParticles.length)
     this.nodeParticles = []
-    this.bandParticles = []
     for (const graphics of this.edgeGroups.values()) graphics.destroy()
     this.edgeGroups.clear()
     this.clearLabels()
@@ -467,11 +455,6 @@ export class GraphRenderer {
 
   setTheme(theme: GraphTheme): void {
     this.theme = theme
-    for (const entry of this.nodes) {
-      entry.bandColorIndex = entry.bandColorKey
-        ? folderColorIndex(entry.bandColorKey, theme.folderBand.length)
-        : -1
-    }
     if (!this.nodes.length) return
     this.applyNodeAppearance()
     this.drawEdges()
@@ -480,15 +463,12 @@ export class GraphRenderer {
   }
 
   private applyNodeSizes(): void {
-    if (!this.nodeLayer || !this.bandLayer || !this.circleTexture) return
+    if (!this.nodeLayer || !this.circleTexture) return
     // Particle scale is baked into vertex data (not a dynamic property), so a
     // size-mode change rebuilds the particles instead of mutating scale.
     const nodeCount = this.nodeParticles.length
-    const bandCount = this.bandParticles.length
     if (nodeCount) this.nodeLayer.removeParticles(0, nodeCount)
-    if (bandCount) this.bandLayer.removeParticles(0, bandCount)
     this.nodeParticles = []
-    this.bandParticles = []
     for (let i = 0; i < this.nodes.length; i++) {
       const entry = this.nodes[i]!
       entry.radius = nodeRadius(entry.node.degree, {
@@ -511,19 +491,6 @@ export class GraphRenderer {
       })
       this.nodeLayer.addParticle(nodeParticle)
       this.nodeParticles.push(nodeParticle)
-      const bandParticle = new Particle({
-        texture: this.circleTexture,
-        x,
-        y,
-        anchorX: 0.5,
-        anchorY: 0.5,
-        scaleX: bandRadiusFor(entry.radius) / BASE_RADIUS,
-        scaleY: bandRadiusFor(entry.radius) / BASE_RADIUS,
-        tint: this.bandColor(entry),
-        alpha: 0,
-      })
-      this.bandLayer.addParticle(bandParticle)
-      this.bandParticles.push(bandParticle)
     }
   }
 
@@ -565,7 +532,7 @@ export class GraphRenderer {
     this.rebuildQuadtree()
     this.drawOverlay()
     if (options.rebuildLabels) this.rebuildLabels()
-    else this.scheduleLabelUpdate()
+    this.scheduleLabelUpdate()
     this.render()
   }
 
@@ -577,8 +544,6 @@ export class GraphRenderer {
   }
 
   private applyNodeAppearance(): void {
-    const folderBands = this.display.folderBands
-    const paletteSize = this.theme.folderBand.length
     for (let i = 0; i < this.nodes.length; i++) {
       const entry = this.nodes[i]!
       const state = this.nodeDimState(i)
@@ -586,12 +551,6 @@ export class GraphRenderer {
       if (particle) {
         particle.alpha = state === 'hidden' ? 0 : state === 'dim' ? 0.2 : 1
         particle.tint = this.nodeColor(entry.node.node_type)
-      }
-      const band = this.bandParticles[i]
-      if (band) {
-        const showBand = folderBands && entry.bandColorIndex >= 0 && paletteSize > 0 && state !== 'hidden'
-        band.alpha = showBand ? (state === 'dim' ? 0.15 : 0.9) : 0
-        if (showBand) band.tint = this.bandColor(entry)
       }
     }
   }
@@ -603,11 +562,6 @@ export class GraphRenderer {
       const particle = this.nodeParticles[i]!
       particle.x = x
       particle.y = y
-      const band = this.bandParticles[i]
-      if (band) {
-        band.x = x
-        band.y = y
-      }
     }
   }
 
@@ -671,6 +625,8 @@ export class GraphRenderer {
     const focusIdx = this.focusSet ? this.focusIndex : null
     const searchSet = this.searchSet
     const hasHighlight = !!focusIdx || !!searchSet
+    const screenConstant = this.nodes.length <= 1500
+    const pxToWorld = screenConstant ? 1 / this.scale : 1
 
     for (const edge of this.edges) {
       if (!this.effectiveVisible[edge.source] || !this.effectiveVisible[edge.target]) continue
@@ -680,9 +636,12 @@ export class GraphRenderer {
       } else if (searchSet) {
         normal = searchSet.has(edge.source) && searchSet.has(edge.target)
       }
-      const width = this.widthBucket(edgeStrokeWidth(edge.weight, this.display.edgeThicknessByWeight))
+      const desiredWidth = edgeStrokeWidth(edge.weight, this.display.edgeThicknessByWeight)
+      const widthKey = screenConstant
+        ? desiredWidth.toFixed(2)
+        : String(this.widthBucket(desiredWidth))
       const alphaMode = normal ? 'n' : 'd'
-      const key = `${edge.edgeType}|${alphaMode}|${width}`
+      const key = `${edge.edgeType}|${alphaMode}|${widthKey}`
       let graphics = this.edgeGroups.get(key)
       if (!graphics) {
         graphics = new Graphics()
@@ -711,10 +670,10 @@ export class GraphRenderer {
           const ux = dx / length
           const uy = dy / length
           const targetRadius = this.nodes[edge.target]?.radius ?? 4
-          const tipX = tx - ux * (targetRadius + 2)
-          const tipY = ty - uy * (targetRadius + 2)
-          const headLength = 6 + width * 1.6
-          const headHalf = 2.8 + width * 0.7
+          const tipX = tx - ux * (targetRadius + 2 * pxToWorld)
+          const tipY = ty - uy * (targetRadius + 2 * pxToWorld)
+          const headLength = (6 + desiredWidth * 1.6) * pxToWorld
+          const headHalf = (2.8 + desiredWidth * 0.7) * pxToWorld
           const baseX = tipX - ux * headLength
           const baseY = tipY - uy * headLength
           arrowGraphics
@@ -737,10 +696,11 @@ export class GraphRenderer {
       if (!isArrow) {
         const edgeType = parts[0]!
         const alphaMode = parts[1]!
-        const width = Number(parts[2] ?? 1)
+        const rawWidth = Number(parts[2] ?? 1)
+        const width = screenConstant ? rawWidth / this.scale : rawWidth
         const alpha = hasHighlight ? (alphaMode === 'n' ? 0.85 : 0.12) : 0.72
         graphics.stroke({
-          width: Number.isFinite(width) ? width : 1,
+          width: Number.isFinite(width) && width > 0 ? width : 1,
           color: this.edgeColor(edgeType),
           alpha,
           cap: 'round',
@@ -865,6 +825,7 @@ export class GraphRenderer {
     const el = document.createElement('div')
     el.className = `graph-label graph-label--${node.node_type}`
     el.textContent = node.title || node.file_name || node.id
+    el.style.display = 'none'
     this.labelsHost.appendChild(el)
     this.labelEls.push(el)
     this.labelIndices.push(index)
@@ -1008,6 +969,11 @@ export class GraphRenderer {
       return false
     }
 
+    // Reserve the legend area (bottom-left) so labels don't sit under it.
+    if (this.nodes.length <= 1000) {
+      addRect({ x1: 0, y1: this.height - 54, x2: Math.min(this.width, 560), y2: this.height })
+    }
+
     let placed = 0
     for (const i of order) {
       const el = this.labelEls[i]
@@ -1060,6 +1026,7 @@ export class GraphRenderer {
           x2: candidate.x + size.w,
           y2: candidate.y + size.h,
         }
+        if (!Number.isFinite(rect.x1) || !Number.isFinite(rect.y1) || !Number.isFinite(rect.x2) || !Number.isFinite(rect.y2)) continue
         if (rect.x1 < 0 || rect.x2 > this.width || rect.y1 < 0 || rect.y2 > this.height) continue
         if (collides(rect)) continue
         if (!special && nodeCollides(rect)) continue
@@ -1103,14 +1070,27 @@ export class GraphRenderer {
     }
     this.drawOverlay()
     this.scheduleLabelUpdate()
+    this.scheduleEdgeRedraw()
     this.render()
   }
 
+  private scheduleEdgeRedraw(): void {
+    if (this.nodes.length > 1500 || this.edgeRedrawTimer) return
+    this.edgeRedrawTimer = setTimeout(() => {
+      this.edgeRedrawTimer = null
+      if (!this.app) return
+      this.drawEdges()
+      this.render()
+    }, 60)
+  }
+
   panBy(dx: number, dy: number): void {
+    this.userAdjustedCamera = true
     this.setCamera(this.tx + dx, this.ty + dy, this.scale)
   }
 
   zoomAt(screenX: number, screenY: number, factor: number): void {
+    this.userAdjustedCamera = true
     const next = Math.max(0.08, Math.min(4, this.scale * factor))
     const wx = (screenX - this.tx) / this.scale
     const wy = (screenY - this.ty) / this.scale
@@ -1136,6 +1116,7 @@ export class GraphRenderer {
     const w = Math.max(1, maxX - minX)
     const h = Math.max(1, maxY - minY)
     const scale = Math.min(this.width / w, this.height / h) * 0.9
+    this.userAdjustedCamera = false
     this.setCamera(
       this.width / 2 - ((minX + maxX) / 2) * scale,
       this.height / 2 - ((minY + maxY) / 2) * scale,
@@ -1149,6 +1130,7 @@ export class GraphRenderer {
     const x = this.positions[index * 2] ?? 0
     const y = this.positions[index * 2 + 1] ?? 0
     const scale = Math.max(this.scale, minScale)
+    this.userAdjustedCamera = true
     this.setCamera(this.width / 2 - x * scale, this.height / 2 - y * scale, scale)
   }
 
@@ -1217,11 +1199,6 @@ export class GraphRenderer {
       particle.x = worldX
       particle.y = worldY
     }
-    const band = this.bandParticles[index]
-    if (band) {
-      band.x = worldX
-      band.y = worldY
-    }
     this.drawEdges()
     this.rebuildQuadtree()
     this.drawOverlay()
@@ -1245,6 +1222,10 @@ export class GraphRenderer {
 
   destroy(): void {
     cancelAnimationFrame(this.labelRaf)
+    if (this.edgeRedrawTimer) {
+      clearTimeout(this.edgeRedrawTimer)
+      this.edgeRedrawTimer = null
+    }
     this.resizeObserver?.disconnect()
     this.resizeObserver = null
     this.clearLabels()
@@ -1257,7 +1238,6 @@ export class GraphRenderer {
     this.app = null
     this.viewport = null
     this.edgeRoot = null
-    this.bandLayer = null
     this.nodeLayer = null
     this.overlayLayer = null
   }

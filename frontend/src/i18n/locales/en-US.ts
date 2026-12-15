@@ -7034,7 +7034,8 @@ export default {
       openLocal: 'Local graph from node',
       fit: 'Fit view',
       refreshLayout: 'Refresh layout',
-      fullscreen: 'Fullscreen'
+      fullscreen: 'Fullscreen',
+      exitFullscreen: 'Exit fullscreen',
     },
     settings: {
       title: 'Display',
@@ -7042,10 +7043,11 @@ export default {
       labelFade: 'Label fade',
       edgeThickness: 'Edge width by weight',
       hideUnmatched: 'Hide non-matches while searching',
-      folderBands: 'Folder bands',
       nodeSize: 'Node size',
       nodeSizeDegree: 'By degree',
-      nodeSizeUniform: 'Uniform'
+      nodeSizeUniform: 'Uniform',
+      nodeColors: 'Node colors',
+      resetColors: 'Reset defaults',
     },
     sidePanel: {
       title: 'Node details',

@@ -22,6 +22,7 @@ const ALPHA_MIN = 0.03
 const ALPHA_DECAY = 0.08
 const EMIT_EVERY_TICKS = 2
 const INSTANT_MAX_TICKS = 400
+const DRAG_ALPHA_TARGET = 0.3
 
 export interface GraphLayoutClientOptions {
   onTick: (tick: LayoutTick) => void
@@ -43,6 +44,7 @@ class MainThreadLayout {
   private nodes: FallbackNode[] = []
   private indexById = new Map<string, number>()
   private running = false
+  private warmPaced = false
   private tickCount = 0
   private startedAt = 0
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -113,10 +115,11 @@ class MainThreadLayout {
       node.vx = 0
       node.vy = 0
     })
-    this.simulation.alpha(1).restart()
+    this.simulation.alphaTarget(0).alpha(1).restart()
     this.simulation.stop()
     this.tickCount = 0
     this.startedAt = performance.now()
+    this.warmPaced = false
     if (instant) {
       let guard = 0
       while (this.simulation.alpha() >= ALPHA_MIN && guard < INSTANT_MAX_TICKS) {
@@ -151,6 +154,19 @@ class MainThreadLayout {
     this.timer = null
     if (!this.simulation || !this.running) return
     try {
+      if (this.warmPaced) {
+        this.simulation.tick()
+        this.tickCount++
+        if (this.simulation.alpha() < ALPHA_MIN) {
+          this.running = false
+          this.warmPaced = false
+          this.emit(true)
+          return
+        }
+        this.emit(false)
+        this.timer = setTimeout(this.pump, 10)
+        return
+      }
       const deadline = performance.now() + 6
       do {
         this.simulation.tick()
@@ -172,9 +188,24 @@ class MainThreadLayout {
   pin(id: string, x: number, y: number) {
     const index = this.indexById.get(id)
     const node = index != null ? this.nodes[index] : null
-    if (node) {
-      node.fx = x
-      node.fy = y
+    if (!node || !this.simulation) return
+    node.fx = x
+    node.fy = y
+    if (!this.running) {
+      if (this.timer) {
+        clearTimeout(this.timer)
+        this.timer = null
+      }
+      this.simulation
+        .alphaTarget(DRAG_ALPHA_TARGET)
+        .alpha(Math.max(this.simulation.alpha(), DRAG_ALPHA_TARGET))
+        .restart()
+      this.simulation.stop()
+      this.tickCount = 0
+      this.startedAt = performance.now()
+      this.running = true
+      this.warmPaced = true
+      this.timer = setTimeout(this.pump, 0)
     }
   }
 
@@ -184,6 +215,16 @@ class MainThreadLayout {
     if (node) {
       node.fx = null
       node.fy = null
+    }
+    if (this.simulation) {
+      this.simulation.alphaTarget(0)
+      this.startedAt = performance.now()
+      if (!this.running && this.simulation.alpha() >= ALPHA_MIN) {
+        this.tickCount = 0
+        this.running = true
+        this.warmPaced = true
+        this.timer = setTimeout(this.pump, 0)
+      }
     }
   }
 

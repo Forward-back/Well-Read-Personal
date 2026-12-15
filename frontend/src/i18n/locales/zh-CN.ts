@@ -7789,7 +7789,8 @@ export default {
       openLocal: '以此节点看局部图',
       fit: '适配视口',
       refreshLayout: '刷新布局',
-      fullscreen: '全屏'
+      fullscreen: '全屏',
+      exitFullscreen: '退出全屏',
     },
     settings: {
       title: '显示设置',
@@ -7797,10 +7798,11 @@ export default {
       labelFade: '标签渐隐',
       edgeThickness: '连线粗细按权重',
       hideUnmatched: '搜索未命中隐藏',
-      folderBands: '文件夹色带',
       nodeSize: '节点大小',
       nodeSizeDegree: '按度数',
-      nodeSizeUniform: '统一'
+      nodeSizeUniform: '统一',
+      nodeColors: '节点颜色',
+      resetColors: '恢复默认',
     },
     sidePanel: {
       title: '节点详情',

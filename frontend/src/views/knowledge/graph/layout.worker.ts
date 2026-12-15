@@ -17,6 +17,7 @@ const ALPHA_MIN = 0.03
 const ALPHA_DECAY = 0.08
 const EMIT_EVERY_TICKS = 2
 const INSTANT_MAX_TICKS = 400
+const DRAG_ALPHA_TARGET = 0.3
 
 interface SimNode extends SimulationNodeDatum {
   index?: number
@@ -34,6 +35,7 @@ let simEdges: SimEdge[] = []
 let nodeIndexById = new Map<string, number>()
 let running = false
 let instantMode = false
+let warmPaced = false
 let startedAt = 0
 let tickCount = 0
 let width = 1200
@@ -93,6 +95,19 @@ function emitSettled(tick: number) {
 function pump() {
   pumpTimer = null
   if (!simulation || !running) return
+  if (warmPaced) {
+    simulation.tick()
+    tickCount++
+    if (simulation.alpha() < ALPHA_MIN) {
+      running = false
+      warmPaced = false
+      emitSettled(tickCount)
+      return
+    }
+    emit(tickCount, false)
+    pumpTimer = setTimeout(pump, 10)
+    return
+  }
   const deadline = performance.now() + 6
   do {
     simulation.tick()
@@ -131,10 +146,11 @@ function start(seed: number) {
     node.fy = null
   })
   seedPositions(seed)
-  simulation.alpha(1).restart()
+  simulation.alphaTarget(0).alpha(1).restart()
   simulation.stop()
   tickCount = 0
   startedAt = performance.now()
+  warmPaced = false
   if (instantMode) {
     let guard = 0
     while (simulation.alpha() >= ALPHA_MIN && guard < INSTANT_MAX_TICKS) {
@@ -174,9 +190,23 @@ self.onmessage = (event: MessageEvent<LayoutWorkerMessage>) => {
       case 'pin': {
         const index = nodeIndexById.get(msg.id)
         const node = index != null ? simNodes[index] : null
-        if (node) {
-          node.fx = msg.x
-          node.fy = msg.y
+        if (!node || !simulation) break
+        node.fx = msg.x
+        node.fy = msg.y
+        // Obsidian-style drag: hold the grabbed node pinned and keep the
+        // simulation warm (alphaTarget) so linked neighbours trail after it.
+        if (!running) {
+          if (pumpTimer) {
+            clearTimeout(pumpTimer)
+            pumpTimer = null
+          }
+          simulation.alphaTarget(DRAG_ALPHA_TARGET).alpha(Math.max(simulation.alpha(), DRAG_ALPHA_TARGET)).restart()
+          simulation.stop()
+          tickCount = 0
+          startedAt = performance.now()
+          running = true
+          warmPaced = true
+          pumpTimer = setTimeout(pump, 0)
         }
         break
       }
@@ -186,6 +216,16 @@ self.onmessage = (event: MessageEvent<LayoutWorkerMessage>) => {
         if (node) {
           node.fx = null
           node.fy = null
+        }
+        if (simulation) {
+          simulation.alphaTarget(0)
+          startedAt = performance.now()
+          if (!running && simulation.alpha() >= ALPHA_MIN) {
+            tickCount = 0
+            running = true
+            warmPaced = true
+            pumpTimer = setTimeout(pump, 0)
+          }
         }
         break
       }

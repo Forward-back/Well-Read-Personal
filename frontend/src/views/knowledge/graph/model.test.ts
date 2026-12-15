@@ -8,8 +8,6 @@ import {
   edgeKey,
   edgeStrokeWidth,
   filterGraph,
-  folderColorIndex,
-  folderColorKey,
   folderMatches,
   graphQueryParams,
   isDefaultServerFilters,
@@ -132,15 +130,6 @@ test('edgeStrokeWidth grows with weight only when enabled', () => {
   assert.equal(edgeStrokeWidth(10, false), 1)
   assert.ok(edgeStrokeWidth(10, true) > edgeStrokeWidth(1, true))
   assert.ok(edgeStrokeWidth(1, true) >= 1)
-})
-
-test('folder color key uses the top-level segment and hashes deterministically', () => {
-  assert.equal(folderColorKey('docs/spec'), 'docs')
-  assert.equal(folderColorKey(''), '')
-  assert.equal(folderColorIndex('', 6), -1)
-  const first = folderColorIndex('docs', 6)
-  assert.equal(folderColorIndex('docs', 6), first)
-  assert.ok(first >= 0 && first < 6)
 })
 
 test('deriveGraphSeed is stable, non-zero and differs by kb id', () => {

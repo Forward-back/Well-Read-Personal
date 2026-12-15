@@ -37,6 +37,7 @@
       :show-orphans="filters.showOrphans"
       :selected-node-id="selectedId"
       :display="display"
+      :is-fullscreen="isFullscreen"
       @update:search-query="(v) => (searchQuery = v)"
       @search-next="onSearchNext"
       @update:node-types="(v) => (filters.nodeTypes = v)"
@@ -135,13 +136,13 @@
 
         <div class="graph-legend" data-testid="graph-legend" aria-hidden="true">
           <span class="graph-legend__item">
-            <i class="graph-legend__dot graph-legend__dot--code_file" />{{ $t('graphView.legend.code_file') }}
+            <i class="graph-legend__dot graph-legend__dot--code_file" :style="legendDotStyle('code_file')" />{{ $t('graphView.legend.code_file') }}
           </span>
           <span class="graph-legend__item">
-            <i class="graph-legend__dot graph-legend__dot--doc" />{{ $t('graphView.legend.doc') }}
+            <i class="graph-legend__dot graph-legend__dot--doc" :style="legendDotStyle('doc')" />{{ $t('graphView.legend.doc') }}
           </span>
           <span class="graph-legend__item">
-            <i class="graph-legend__dot graph-legend__dot--doc_section" />{{ $t('graphView.legend.doc_section') }}
+            <i class="graph-legend__dot graph-legend__dot--doc_section" :style="legendDotStyle('doc_section')" />{{ $t('graphView.legend.doc_section') }}
           </span>
           <span class="graph-legend__sep" />
           <span class="graph-legend__item">
@@ -284,6 +285,7 @@ let applyTotalMs = 0
 let applyMaxMs = 0
 let dbgFetchDoneAt = 0
 let dbgSettledAt = 0
+let suppressAutoFitOnSettle = false
 
 const filtered = computed(() => filterGraph(datasetNodes.value, datasetEdges.value, filters))
 const visibleNodeIds = computed(() => new Set(filtered.value.nodes.map((node) => node.id)))
@@ -609,12 +611,14 @@ function onFit() {
 
 function onRefreshLayout() {
   if (!datasetNodes.value.length) return
+  suppressAutoFitOnSettle = false
   layoutSeed = Math.floor(Math.random() * 1_000_000_000) || 1
   layoutSettled.value = false
   layout?.restart(layoutSeed, prefersReducedMotion())
 }
 
 function onDragStart(payload: { id: string; x: number; y: number }) {
+  suppressAutoFitOnSettle = true
   layout?.pin(payload.id, payload.x, payload.y)
 }
 
@@ -648,6 +652,11 @@ function clearFilters() {
 
 function applyDisplay(next: GraphDisplaySettings) {
   Object.assign(display, next)
+}
+
+function legendDotStyle(type: 'code_file' | 'doc' | 'doc_section'): Record<string, string> | undefined {
+  const override = display.nodeColors?.[type]
+  return override ? { backgroundColor: override } : undefined
 }
 
 function goKbDetail() {
@@ -687,7 +696,11 @@ function onLayoutTick(tick: LayoutTick) {
     lastTickSettleMs = tick.settleMs
     dbgSettledAt = performance.now()
     layoutSettled.value = true
-    canvasRef.value?.fitView()
+    if (suppressAutoFitOnSettle) {
+      suppressAutoFitOnSettle = false
+    } else {
+      canvasRef.value?.fitView()
+    }
   }
 }
 
@@ -820,7 +833,7 @@ onMounted(() => {
         nodeSizeMode: display.nodeSizeMode,
         edgeThicknessByWeight: display.edgeThicknessByWeight,
         hideUnmatched: display.hideUnmatched,
-        folderBands: display.folderBands,
+        nodeColors: { ...display.nodeColors },
       },
     }),
     nodePosition: (id: string) => canvasRef.value?.nodePosition(id) ?? null,
@@ -857,12 +870,6 @@ onBeforeUnmount(() => {
   --graph-edge-contains: #a9a397;
   --graph-edge-imports: #5f8792;
   --graph-edge-references: #b08966;
-  --graph-band-0: #8fa88b;
-  --graph-band-1: #b5837a;
-  --graph-band-2: #c9a876;
-  --graph-band-3: #8c9bae;
-  --graph-band-4: #a48fa8;
-  --graph-band-5: #b3a58c;
   --graph-label-bg: rgba(251, 249, 245, 0.86);
   --graph-label-fg: #3a352d;
   --graph-label-muted: #6b655b;
@@ -881,12 +888,6 @@ onBeforeUnmount(() => {
   --graph-edge-contains: #7a7266;
   --graph-edge-imports: #8fb3bd;
   --graph-edge-references: #c2a184;
-  --graph-band-0: #9db79a;
-  --graph-band-1: #c79a91;
-  --graph-band-2: #d6b98c;
-  --graph-band-3: #9fb0c4;
-  --graph-band-4: #b6a2ba;
-  --graph-band-5: #c4b79f;
   --graph-label-bg: rgba(33, 30, 26, 0.86);
   --graph-label-fg: #d7d0c4;
   --graph-label-muted: #978e80;
@@ -894,7 +895,17 @@ onBeforeUnmount(() => {
 
 .kb-graph-page:fullscreen {
   padding: 16px 24px 24px;
-  background: var(--w-window, #191714);
+  background-color: #f7f5f0 !important;
+  color: #1f2329;
+  --page-topbar-title: #1f2329;
+  --page-topbar-meta: #666666;
+}
+
+:global(html[theme-mode='dark'] .kb-graph-page:fullscreen) {
+  background-color: #191714 !important;
+  color: #f3efe8;
+  --page-topbar-title: #f3efe8;
+  --page-topbar-meta: #978e80;
 }
 
 .graph-breadcrumb {

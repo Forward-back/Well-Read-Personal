@@ -143,25 +143,6 @@ export function edgeStrokeWidth(weight: number, byWeight: boolean): number {
   return 1.25 + Math.min(2.4, Math.log2(Math.max(1, weight)) * 0.6)
 }
 
-export function bandRadiusFor(radius: number): number {
-  return radius + Math.max(1.8, radius * 0.22)
-}
-
-export function folderColorKey(folderPath: string): string {
-  const normalized = normalizeFolderFilter(folderPath)
-  if (!normalized) return ''
-  return normalized.split('/')[0] || ''
-}
-
-export function folderColorIndex(key: string, paletteSize: number): number {
-  if (paletteSize <= 0 || !key) return -1
-  let hash = 5381
-  for (let i = 0; i < key.length; i++) {
-    hash = ((hash << 5) + hash + key.charCodeAt(i)) >>> 0
-  }
-  return hash % paletteSize
-}
-
 export function deriveGraphSeed(kbId: string): number {
   let hash = 2166136261
   for (let i = 0; i < kbId.length; i++) {

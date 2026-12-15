@@ -8,13 +8,25 @@ import {
   type GraphNodeSizeMode,
 } from './model'
 
+export interface GraphNodeColors {
+  code_file: string
+  doc: string
+  doc_section: string
+}
+
 export interface GraphDisplaySettings {
   arrows: boolean
   labelFade: boolean
   nodeSizeMode: GraphNodeSizeMode
   edgeThicknessByWeight: boolean
   hideUnmatched: boolean
-  folderBands: boolean
+  nodeColors: GraphNodeColors
+}
+
+export const DEFAULT_GRAPH_NODE_COLORS: GraphNodeColors = {
+  code_file: '',
+  doc: '',
+  doc_section: '',
 }
 
 export interface GraphViewSettingsState {
@@ -28,12 +40,12 @@ export const DEFAULT_GRAPH_DISPLAY_SETTINGS: GraphDisplaySettings = {
   nodeSizeMode: 'degree',
   edgeThicknessByWeight: true,
   hideUnmatched: false,
-  folderBands: true,
+  nodeColors: { ...DEFAULT_GRAPH_NODE_COLORS },
 }
 
 export function defaultGraphViewSettings(): GraphViewSettingsState {
   return {
-    display: { ...DEFAULT_GRAPH_DISPLAY_SETTINGS },
+    display: { ...DEFAULT_GRAPH_DISPLAY_SETTINGS, nodeColors: { ...DEFAULT_GRAPH_NODE_COLORS } },
     filters: { nodeTypes: [...GRAPH_NODE_TYPES], folderPath: '', showOrphans: true },
   }
 }
@@ -48,6 +60,17 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
 }
 
+function normalizeNodeColors(raw: unknown): GraphNodeColors {
+  const source = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const pick = (key: keyof GraphNodeColors): string => {
+    const value = source[key]
+    if (typeof value !== 'string') return ''
+    const trimmed = value.trim()
+    return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed : ''
+  }
+  return { code_file: pick('code_file'), doc: pick('doc'), doc_section: pick('doc_section') }
+}
+
 function normalizeDisplay(raw: unknown): GraphDisplaySettings {
   const source = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const defaults = DEFAULT_GRAPH_DISPLAY_SETTINGS
@@ -60,7 +83,7 @@ function normalizeDisplay(raw: unknown): GraphDisplaySettings {
     nodeSizeMode: mode,
     edgeThicknessByWeight: asBoolean(source.edgeThicknessByWeight, defaults.edgeThicknessByWeight),
     hideUnmatched: asBoolean(source.hideUnmatched, defaults.hideUnmatched),
-    folderBands: asBoolean(source.folderBands, defaults.folderBands),
+    nodeColors: normalizeNodeColors(source.nodeColors),
   }
 }
 
