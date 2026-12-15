@@ -7,6 +7,7 @@
       'app-shell--landing': isLandingRoute,
       'app-shell--reading': isReadingRoute,
       'app-shell--agent': isAgentRoute,
+      'app-shell--graph': isGraphRoute,
       'app-shell--fullscreen': fullscreenEligible && fullscreen,
       'app-shell--window-hidden': windowHidden,
     }"
@@ -186,6 +187,7 @@ const isDetailRoute = computed(() => route.path.startsWith('/platform'))
 const isLandingRoute = computed(() => route.path === '/')
 const isReadingRoute = computed(() => route.path.startsWith('/platform/reading'))
 const isAgentRoute = computed(() => route.path.startsWith('/platform/agent'))
+const isGraphRoute = computed(() => /^\/platform\/knowledge-bases\/[^/]+\/graph\/?$/.test(route.path))
 const featureKey = computed(() => {
   const path = route.path
   if (path.startsWith('/platform/chat/') || path === '/platform/creatChat' || path.endsWith('/creatChat')) return 'chat'
@@ -1062,6 +1064,13 @@ html[theme-mode="dark"] .app-window {
   padding-left: 24px;
   padding-right: 24px;
   box-sizing: border-box;
+}
+
+/* The relationship graph canvas spans the full width of the detail page. */
+.app-shell.app-shell--detail.app-shell--graph .app-window__content > * {
+  max-width: none;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* 复习页原有 10% 版心由壳层统一接管，避免叠加。 */

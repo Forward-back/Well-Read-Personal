@@ -1010,14 +1010,14 @@ onBeforeUnmount(() => {
 
 .graph-legend {
   position: absolute;
-  left: 12px;
+  left: 16px;
   bottom: 12px;
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 32px);
   padding: 6px 10px;
   font-size: 12px;
   line-height: 16px;

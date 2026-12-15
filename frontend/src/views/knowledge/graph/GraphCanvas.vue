@@ -382,7 +382,7 @@ onBeforeUnmount(() => {
   height: 100%;
   overflow: hidden;
   background: transparent;
-  border: 1px solid transparent;
+  border: none;
 }
 
 .graph-canvas-host {

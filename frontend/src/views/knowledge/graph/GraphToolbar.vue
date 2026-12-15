@@ -161,7 +161,7 @@ function onOrphansChange(value: unknown) {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
-  padding: 10px 0 12px;
+  padding: 10px 16px 12px;
 }
 
 .graph-toolbar__search {
