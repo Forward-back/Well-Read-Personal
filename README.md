@@ -39,7 +39,7 @@ flowchart LR
 | 目录 | 生态位 | 职责 |
 |---|---|---|
 | `app/` | Go 后端 | API、认证、知识库/文档、会话、精读、技能、设置、docreader、CLI、Go SDK、Swagger |
-| `frontend/` | Vue 3 + Vite + TDesign | 问答、知识库、精读、复习、技能、设置；全前端统一 TDesign，复习 V3（今日/卡片/统计/生成/对等能力）已完成，V2 与 shadcn 已删除；`design/` 为设计源 |
+| `frontend/` | Vue 3 + Vite + TDesign | 问答、知识库、精读、复习、技能、智能体、设置；全前端统一 TDesign，复习 V3（今日/卡片/统计/生成/对等能力）已完成，V2 与 shadcn 已删除；`design/` 为设计源 |
 | `rag/` | Flask 侧车 | App 分块的嵌入/索引、混合检索、重排、生成 |
 | `mcp/` | MCP 接入层 | 单 Key（知识面只读）暴露 17 个 MCP 工具 |
 | `deployments/` | 部署 | 六服务 compose、hotreload overlay、systemd、env example |
