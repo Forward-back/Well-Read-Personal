@@ -387,6 +387,7 @@ async function main() {
     check('global-edge-count', baseStats.edgeCount === 8 && baseStats.totalEdgeCount === 8, `edges=${baseStats.edgeCount} totalEdges=${baseStats.totalEdgeCount}`)
     check('global-totals', baseStats.totalNodeCount === 10 && baseStats.returnedNodeCount === 10 && baseStats.truncated === false, `total=${baseStats.totalNodeCount} returned=${baseStats.returnedNodeCount} truncated=${baseStats.truncated}`)
     check('global-graph-enabled', baseStats.graphEnabled === true, `graphEnabled=${baseStats.graphEnabled}`)
+    check('global-depth-hidden', await page.evaluate(() => !document.querySelector('[data-testid="graph-local-depth"]')), 'depth control hidden in global mode')
     const canvasVisible = await page.evaluate(() => !!document.querySelector('[data-testid="graph-canvas"] canvas'))
     check('canvas-mounted', canvasVisible, 'pixi canvas present')
     const canvasSize = await page.evaluate(() => {
@@ -671,6 +672,31 @@ async function main() {
     await page.goto(`${BASE}/platform/knowledge-bases/${kbId}/graph?node_id=${encodeURIComponent(node.d1)}`, { waitUntil: 'domcontentloaded' })
     const localD1 = await waitStats((s) => s.mode === 'local' && s.layoutSettled, 30000, 'local graph d1')
     check('local-d1-size', localD1.nodeCount === 4 && localD1.edgeCount === 3, `nodes=${localD1.nodeCount} edges=${localD1.edgeCount}`)
+    check('local-depth-default', localD1.localDepth === 1, `localDepth=${localD1.localDepth}`)
+    check('local-depth-control', await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="graph-local-depth"]')
+      return !!el && el.textContent.includes('1 跳') && el.textContent.includes('2 跳')
+    }), 'depth control visible in local mode')
+    const clickDepth = async (hop) => {
+      await page.evaluate((h) => {
+        const wrap = document.querySelector('[data-testid="graph-local-depth"]')
+        const label = [...(wrap?.querySelectorAll('.t-radio-button') || [])].find((el) => el.textContent.trim() === `${h} 跳`)
+        label?.click()
+      }, hop)
+    }
+    await clickDepth(2)
+    const localD1Depth2 = await waitStats((s) => s.mode === 'local' && s.localDepth === 2 && s.nodeCount === 6 && s.layoutSettled, 30000, 'local d1 depth 2')
+    check('local-depth-two', localD1Depth2.nodeCount === 6 && localD1Depth2.edgeCount === 5, `nodes=${localD1Depth2.nodeCount} edges=${localD1Depth2.edgeCount}`)
+    await clickDepth(1)
+    const localD1Depth1 = await waitStats((s) => s.mode === 'local' && s.localDepth === 1 && s.nodeCount === 4 && s.layoutSettled, 30000, 'local d1 depth 1')
+    check('local-depth-back-one', localD1Depth1.nodeCount === 4 && localD1Depth1.edgeCount === 3, `nodes=${localD1Depth1.nodeCount} edges=${localD1Depth1.edgeCount}`)
+    const errorsBeforeBadDepth = consoleErrors.length
+    const badDepth = await api('GET', `/api/v1/knowledge-bases/${kbId}/graph/local?node_id=${encodeURIComponent(node.d1)}&depth=3`)
+    await sleep(250)
+    for (let i = consoleErrors.length - 1; i >= errorsBeforeBadDepth; i--) {
+      if (/status of 400/.test(consoleErrors[i])) consoleErrors.splice(i, 1)
+    }
+    check('local-depth-validation', badDepth.status === 400, `depth=3 status=${badDepth.status}`)
     await waitFor(async () => (await panelText()).includes('这是架构总览的卡片摘要'), 10000, 120, 'local d1 panel')
     check('local-center-detail', (await panelTitle()).includes('架构总览'), 'local center panel detail')
     // neighbor click inside local graph swaps side panel details
@@ -694,7 +720,7 @@ async function main() {
     await page.waitForSelector('[data-testid="doc-open-graph"]', { timeout: 30000 })
     await page.click('[data-testid="doc-open-graph"]')
     const drawerLocal = await waitStats((s) => s.mode === 'local' && s.nodeCount === 2 && s.layoutSettled, 30000, 'doc drawer local')
-    check('entry-doc-drawer', drawerLocal.mode === 'local' && page.url().includes(`node_id=d:${kid[2]}`), page.url())
+    check('entry-doc-drawer', drawerLocal.mode === 'local' && drawerLocal.localDepth === 1 && page.url().includes(`node_id=d:${kid[2]}`), page.url())
 
     // ---- context lost -------------------------------------------------------
     await page.goto(`${BASE}/platform/knowledge-bases/${kbId}/graph`, { waitUntil: 'domcontentloaded' })

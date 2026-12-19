@@ -73,7 +73,7 @@ func TestKnowledgeGraphViewDisabledReturnsEmpty(t *testing.T) {
 	require.Zero(t, view.PendingKnowledgeCount)
 	require.Zero(t, view.FailedKnowledgeCount)
 
-	local, err := svc.GetLocalGraph(ctx, kb, "d:k1")
+	local, err := svc.GetLocalGraph(ctx, kb, "d:k1", 1)
 	require.NoError(t, err)
 	require.False(t, local.GraphEnabled)
 	require.Nil(t, local.Center)
@@ -264,7 +264,7 @@ func TestKnowledgeGraphViewLocalIncludesParentsNeighborsAndDetail(t *testing.T) 
 	svc := newGraphViewSvcForTest(db)
 	kb := &types.KnowledgeBase{ID: "kb-1", TenantID: 1, GraphEnabled: true}
 
-	view, err := svc.GetLocalGraph(ctx, kb, "s2")
+	view, err := svc.GetLocalGraph(ctx, kb, "s2", 1)
 	require.NoError(t, err)
 	require.True(t, view.GraphEnabled)
 	require.Equal(t, "s2", view.CenterNodeID)
@@ -286,7 +286,7 @@ func TestKnowledgeGraphViewLocalIncludesParentsNeighborsAndDetail(t *testing.T) 
 	require.Len(t, view.Edges, 6)
 
 	// Code-file center: trimmed metadata keeps scalars, drops arrays.
-	codeView, err := svc.GetLocalGraph(ctx, kb, "n1")
+	codeView, err := svc.GetLocalGraph(ctx, kb, "n1", 1)
 	require.NoError(t, err)
 	require.NotNil(t, codeView.Center)
 	require.Equal(t, "go", codeView.Center.Metadata["language"])
@@ -305,9 +305,9 @@ func TestKnowledgeGraphViewLocalIncludesParentsNeighborsAndDetail(t *testing.T) 
 	require.Len(t, codeView.Edges, 3)
 
 	// Unknown node / other KB node both report not found.
-	_, err = svc.GetLocalGraph(ctx, kb, "missing")
+	_, err = svc.GetLocalGraph(ctx, kb, "missing", 1)
 	require.True(t, errors.Is(err, ErrKnowledgeGraphNodeNotFound))
-	_, err = svc.GetLocalGraph(ctx, kb, "x-other-kb")
+	_, err = svc.GetLocalGraph(ctx, kb, "x-other-kb", 1)
 	require.True(t, errors.Is(err, ErrKnowledgeGraphNodeNotFound))
 }
 
@@ -333,7 +333,7 @@ func TestKnowledgeGraphViewLocalTruncatesNeighbors(t *testing.T) {
 
 	svc := newGraphViewSvcForTest(db)
 	kb := &types.KnowledgeBase{ID: "kb-1", TenantID: 1, GraphEnabled: true}
-	view, err := svc.GetLocalGraph(ctx, kb, "center")
+	view, err := svc.GetLocalGraph(ctx, kb, "center", 1)
 	require.NoError(t, err)
 	require.True(t, view.Truncated)
 	require.EqualValues(t, 306, view.TotalNodeCount)
@@ -348,4 +348,125 @@ func TestKnowledgeGraphViewLocalTruncatesNeighbors(t *testing.T) {
 	require.True(t, kept["n-006"])
 	require.False(t, kept["n-005"])
 	require.False(t, kept["n-000"])
+}
+
+func TestKnowledgeGraphViewLocalDepthTwo(t *testing.T) {
+	db := setupGraphViewServiceDB(t)
+	ctx := context.Background()
+	seedGraphViewSvcNode(t, db, &types.KnowledgeNode{ID: "d1", TenantID: 1, KnowledgeBaseID: "kb-1", KnowledgeID: "", NodeType: types.NodeTypeDoc, Title: "Doc1", Path: ""})
+	seedGraphViewSvcNode(t, db, &types.KnowledgeNode{ID: "s1", TenantID: 1, KnowledgeBaseID: "kb-1", KnowledgeID: "", NodeType: types.NodeTypeDocSection, ParentID: "d1", Title: "S1", Path: "Doc1 / S1"})
+	seedGraphViewSvcNode(t, db, &types.KnowledgeNode{ID: "s2", TenantID: 1, KnowledgeBaseID: "kb-1", KnowledgeID: "", NodeType: types.NodeTypeDocSection, ParentID: "s1", Title: "S2", Path: "Doc1 / S1 / S2"})
+	seedGraphViewSvcNode(t, db, &types.KnowledgeNode{ID: "n1", TenantID: 1, KnowledgeBaseID: "kb-1", KnowledgeID: "", NodeType: types.NodeTypeCodeFile, Title: "n1.go", Path: "n1.go"})
+	seedGraphViewSvcNode(t, db, &types.KnowledgeNode{ID: "n2", TenantID: 1, KnowledgeBaseID: "kb-1", KnowledgeID: "", NodeType: types.NodeTypeCodeFile, Title: "n2.go", Path: "n2.go"})
+	seedGraphViewSvcNode(t, db, &types.KnowledgeNode{ID: "n3", TenantID: 1, KnowledgeBaseID: "kb-1", KnowledgeID: "", NodeType: types.NodeTypeCodeFile, Title: "n3.go", Path: "n3.go"})
+	seedGraphViewSvcNode(t, db, &types.KnowledgeNode{ID: "n4", TenantID: 1, KnowledgeBaseID: "kb-1", KnowledgeID: "", NodeType: types.NodeTypeCodeFile, Title: "n4.go", Path: "n4.go"})
+	seedGraphViewSvcEdge(t, db, "n1", "s2", types.EdgeTypeImports, 3)
+	seedGraphViewSvcEdge(t, db, "s2", "n2", types.EdgeTypeReferences, 1)
+	seedGraphViewSvcEdge(t, db, "n2", "n3", types.EdgeTypeImports, 1)
+	seedGraphViewSvcEdge(t, db, "n3", "n4", types.EdgeTypeReferences, 1)
+
+	svc := newGraphViewSvcForTest(db)
+	kb := &types.KnowledgeBase{ID: "kb-1", TenantID: 1, GraphEnabled: true}
+
+	idsOf := func(view *types.KnowledgeGraphLocalView) []string {
+		ids := make([]string, 0, len(view.Nodes))
+		for _, node := range view.Nodes {
+			ids = append(ids, node.ID)
+		}
+		return ids
+	}
+
+	// Code-file center without a parent chain: each hop adds one ring.
+	one, err := svc.GetLocalGraph(ctx, kb, "n1", 1)
+	require.NoError(t, err)
+	require.False(t, one.Truncated)
+	require.ElementsMatch(t, []string{"n1", "s2"}, idsOf(one))
+	require.EqualValues(t, 2, one.TotalNodeCount)
+	require.EqualValues(t, 1, one.TotalEdgeCount)
+	require.Len(t, one.Edges, 1)
+
+	// depth 0 / missing falls back to one hop.
+	fallback, err := svc.GetLocalGraph(ctx, kb, "n1", 0)
+	require.NoError(t, err)
+	require.ElementsMatch(t, idsOf(one), idsOf(fallback))
+
+	two, err := svc.GetLocalGraph(ctx, kb, "n1", 2)
+	require.NoError(t, err)
+	require.NotNil(t, two.Center)
+	require.Equal(t, "n1", two.Center.ID)
+	require.False(t, two.Truncated)
+	require.ElementsMatch(t, []string{"n1", "s2", "n2"}, idsOf(two))
+	require.EqualValues(t, 3, two.TotalNodeCount)
+	require.EqualValues(t, 2, two.TotalEdgeCount)
+	require.Len(t, two.Edges, 2)
+	require.EqualValues(t, 3, two.ReturnedNodeCount)
+
+	// depth above the max clamps to two hops.
+	clamped, err := svc.GetLocalGraph(ctx, kb, "n1", 5)
+	require.NoError(t, err)
+	require.ElementsMatch(t, idsOf(two), idsOf(clamped))
+
+	// Section center keeps its parent chain at every depth and grows the ring.
+	sectionOne, err := svc.GetLocalGraph(ctx, kb, "s2", 1)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"s2", "n1", "n2", "s1", "d1"}, idsOf(sectionOne))
+	require.EqualValues(t, 2, sectionOne.TotalEdgeCount)
+
+	sectionTwo, err := svc.GetLocalGraph(ctx, kb, "s2", 2)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"s2", "n1", "n2", "n3", "s1", "d1"}, idsOf(sectionTwo))
+	require.EqualValues(t, 3, sectionTwo.TotalEdgeCount)
+}
+
+func TestKnowledgeGraphViewLocalDepthTwoTruncatesByHopThenWeight(t *testing.T) {
+	db := setupGraphViewServiceDB(t)
+	ctx := context.Background()
+	seedGraphViewSvcNode(t, db, &types.KnowledgeNode{ID: "center", TenantID: 1, KnowledgeBaseID: "kb-1", KnowledgeID: "", NodeType: types.NodeTypeCodeFile, Title: "Center", Path: "center.go"})
+	nodes := make([]*types.KnowledgeNode, 0, 351)
+	edges := make([]*types.KnowledgeEdge, 0, 350)
+	for i := 0; i < 250; i++ {
+		id := fmt.Sprintf("h-%03d", i)
+		nodes = append(nodes, &types.KnowledgeNode{
+			ID: id, TenantID: 1, KnowledgeBaseID: "kb-1", KnowledgeID: "",
+			NodeType: types.NodeTypeCodeFile, Title: id, Path: id + ".go", Metadata: types.JSON(`{}`),
+		})
+		edges = append(edges, &types.KnowledgeEdge{
+			ID: uuid.NewString(), TenantID: 1, KnowledgeBaseID: "kb-1",
+			FromNodeID: "center", ToNodeID: id, EdgeType: types.EdgeTypeImports, Weight: float64(i + 1),
+		})
+	}
+	for i := 0; i < 100; i++ {
+		id := fmt.Sprintf("t-%03d", i)
+		nodes = append(nodes, &types.KnowledgeNode{
+			ID: id, TenantID: 1, KnowledgeBaseID: "kb-1", KnowledgeID: "",
+			NodeType: types.NodeTypeCodeFile, Title: id, Path: id + ".go", Metadata: types.JSON(`{}`),
+		})
+		edges = append(edges, &types.KnowledgeEdge{
+			ID: uuid.NewString(), TenantID: 1, KnowledgeBaseID: "kb-1",
+			FromNodeID: "h-000", ToNodeID: id, EdgeType: types.EdgeTypeReferences, Weight: float64(i + 1),
+		})
+	}
+	require.NoError(t, db.CreateInBatches(nodes, 100).Error)
+	require.NoError(t, db.CreateInBatches(edges, 100).Error)
+
+	svc := newGraphViewSvcForTest(db)
+	kb := &types.KnowledgeBase{ID: "kb-1", TenantID: 1, GraphEnabled: true}
+	view, err := svc.GetLocalGraph(ctx, kb, "center", 2)
+	require.NoError(t, err)
+	require.True(t, view.Truncated)
+	require.EqualValues(t, 351, view.TotalNodeCount)
+	require.EqualValues(t, 350, view.TotalEdgeCount)
+	require.EqualValues(t, 300, view.ReturnedNodeCount)
+	require.Len(t, view.Nodes, 300)
+	require.Len(t, view.Edges, 299)
+	kept := map[string]bool{}
+	for _, node := range view.Nodes {
+		kept[node.ID] = true
+	}
+	require.True(t, kept["h-249"])
+	require.True(t, kept["h-000"])
+	require.True(t, kept["t-099"])
+	require.True(t, kept["t-051"])
+	require.False(t, kept["t-050"])
+	require.False(t, kept["t-000"])
 }

@@ -241,20 +241,16 @@ func (s *documentVersionService) rebuildDocumentGraph(
 			}
 		}
 	}
-	if err := s.graphRepo.ReplaceNodes(ctx, tenantID, kbID, allKnowledgeIDs, nodes); err != nil {
-		return fmt.Errorf("replace document nodes: %w", err)
-	}
-	nodeIDs := make([]string, 0, len(nodes))
-	for _, node := range nodes {
-		nodeIDs = append(nodeIDs, node.ID)
-	}
 
 	// Resolve wiki references against the current KB node set (including the
-	// nodes just inserted). A document title wins over a section with the same
-	// title (the first heading often repeats the document title); remaining
-	// same-title ambiguity is skipped, never guessed.
+	// nodes about to be inserted). A document title wins over a section with
+	// the same title (the first heading often repeats the document title);
+	// remaining same-title ambiguity is skipped, never guessed.
 	refEdges := make([]*types.KnowledgeEdge, 0)
 	if kbNodes, err := s.graphRepo.ListNodesByKnowledgeBase(ctx, tenantID, kbID, ""); err == nil {
+		candidates := make([]*types.KnowledgeNode, 0, len(kbNodes)+len(nodes))
+		candidates = append(candidates, kbNodes...)
+		candidates = append(candidates, nodes...)
 		docTargets := make(map[string]string)
 		otherTargets := make(map[string]string)
 		putUnique := func(targets map[string]string, key, id string) {
@@ -264,7 +260,7 @@ func (s *documentVersionService) rebuildDocumentGraph(
 			}
 			targets[key] = id
 		}
-		for _, node := range kbNodes {
+		for _, node := range candidates {
 			if node == nil {
 				continue
 			}
@@ -315,8 +311,8 @@ func (s *documentVersionService) rebuildDocumentGraph(
 			}
 		}
 	}
-	if err := s.graphRepo.ReplaceEdgesFrom(ctx, tenantID, nodeIDs, append(edges, refEdges...)); err != nil {
-		return fmt.Errorf("replace document edges: %w", err)
+	if err := s.graphRepo.ReplaceGraph(ctx, tenantID, kbID, allKnowledgeIDs, nodes, append(edges, refEdges...)); err != nil {
+		return fmt.Errorf("replace document graph: %w", err)
 	}
 
 	// Bind chunks to the section that contains them so RAG node filters work.

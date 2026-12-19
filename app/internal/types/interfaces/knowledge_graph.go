@@ -14,13 +14,16 @@ type KnowledgeGraphRepository interface {
 	ListNodesByIDs(ctx context.Context, tenantID uint64, ids []string) ([]*types.KnowledgeNode, error)
 	ListNodesByKnowledgeBase(ctx context.Context, tenantID uint64, kbID string, nodeType string) ([]*types.KnowledgeNode, error)
 	ListNodesByKnowledgeIDs(ctx context.Context, tenantID uint64, knowledgeIDs []string) ([]*types.KnowledgeNode, error)
-	ReplaceNodes(ctx context.Context, tenantID uint64, kbID string, knowledgeIDs []string, nodes []*types.KnowledgeNode) error
+	// ReplaceGraph atomically replaces the graph rows for the supplied knowledge
+	// rows: outgoing edges of the old and new node sets plus the old nodes are
+	// dropped, then the new nodes and edges are inserted in one transaction so
+	// a crash can never leave nodes without their edges.
+	ReplaceGraph(ctx context.Context, tenantID uint64, kbID string, knowledgeIDs []string, nodes []*types.KnowledgeNode, edges []*types.KnowledgeEdge) error
 	DeleteByKnowledge(ctx context.Context, tenantID uint64, knowledgeID string) ([]string, error)
 	DeleteByKnowledgeBase(ctx context.Context, tenantID uint64, kbID string) error
 
 	ListEdgesFrom(ctx context.Context, tenantID uint64, nodeIDs []string, edgeTypes []string) ([]*types.KnowledgeEdge, error)
 	ListEdgesTo(ctx context.Context, tenantID uint64, nodeIDs []string, edgeTypes []string) ([]*types.KnowledgeEdge, error)
-	ReplaceEdgesFrom(ctx context.Context, tenantID uint64, fromNodeIDs []string, edges []*types.KnowledgeEdge) error
 	UpsertEdges(ctx context.Context, edges []*types.KnowledgeEdge) error
 
 	UpdateCardSync(ctx context.Context, id, status, errMsg string) error

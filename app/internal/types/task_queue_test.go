@@ -14,6 +14,7 @@ func TestQueueDefinitionsAreUniqueAndConsumable(t *testing.T) {
 		WorkerPoolEnrichment:  true,
 		WorkerPoolMaintenance: true,
 		WorkerPoolGaze:        true,
+		WorkerPoolCodeSync:    true,
 	}
 	seen := make(map[string]bool, len(definitions))
 	seenTaskTypes := make(map[string]string)
@@ -52,8 +53,27 @@ func TestQueueDefinitionsAreUniqueAndConsumable(t *testing.T) {
 	if len(shared) == 0 || shared[QueueDefault] <= 0 || shared[QueueSummary] <= 0 {
 		t.Fatalf("shared pool must cover core and enrichment queues: %+v", shared)
 	}
-	if shared[QueuePostProcess] != 0 || shared[QueueMaintenance] != 0 {
-		t.Fatalf("shared pool must not consume post-process or maintenance: %+v", shared)
+	if shared[QueuePostProcess] != 0 || shared[QueueMaintenance] != 0 || shared[QueueCodeSync] != 0 || shared[QueueGaze] != 0 {
+		t.Fatalf("shared pool must not consume post-process, maintenance, gaze or code sync: %+v", shared)
+	}
+}
+
+func TestCodeSyncQueueIsDedicatedAndCapped(t *testing.T) {
+	queue, ok := QueueForTaskType(TypeCodeSourceSync)
+	if !ok || queue != QueueCodeSync {
+		t.Fatalf("code source sync must use %q, got %q", QueueCodeSync, queue)
+	}
+	if QueueWeightsForPool(WorkerPoolMaintenance)[QueueCodeSync] != 0 {
+		t.Fatal("code source sync must not share the maintenance pool")
+	}
+	if QueueWeightsForPool(WorkerPoolEnrichment)[QueueCodeSync] != 0 {
+		t.Fatal("code source sync must not share the enrichment pool")
+	}
+	if got := QueueWeightsForPool(WorkerPoolCodeSync)[QueueCodeSync]; got != 1 {
+		t.Fatalf("code sync pool queue weight = %d, want 1", got)
+	}
+	if DefaultCodeSyncWorkerConcurrency != 2 {
+		t.Fatalf("default code sync concurrency = %d, want global cap 2", DefaultCodeSyncWorkerConcurrency)
 	}
 }
 
@@ -84,7 +104,7 @@ func TestEveryAsynqTaskTypeHasADeclaredQueue(t *testing.T) {
 		TypeIndexDelete, TypeKBDelete, TypeKnowledgeListDelete,
 		TypeKnowledgeListReparse, TypeKnowledgeMove, TypeDataTableSummary,
 		TypeImageMultimodal, TypeKnowledgePostProcess, TypeKnowledgeAutoTag, TypeManualProcess,
-		TypeDataSourceSync, TypeGazeIngest, TypeTemporaryDocumentProcess,
+		TypeDataSourceSync, TypeGazeIngest, TypeTemporaryDocumentProcess, TypeCodeSourceSync,
 	}
 	for _, taskType := range taskTypes {
 		if _, ok := QueueForTaskType(taskType); !ok {

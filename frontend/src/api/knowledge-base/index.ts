@@ -659,12 +659,53 @@ export interface CodeSourceSyncResult {
   chunks: number
   skipped: number
   deleted: number
+  failed_files?: string[]
+  warnings?: string[]
+  graph_error?: string
+  card_failed?: number
+  duration_ms?: number
+}
+
+export type CodeSourceSyncStatus = 'pending' | 'running' | 'succeeded' | 'failed'
+export type CodeSourceSyncStage = 'scanning' | 'saving' | 'pushing' | 'graphing' | 'cards' | ''
+
+export interface CodeSourceSyncTask {
+  id: string
+  task_id: string
+  knowledge_base_id: string
+  source_key: string
+  status: CodeSourceSyncStatus
+  stage: CodeSourceSyncStage
+  files_done: number
+  files_total: number
+  result?: CodeSourceSyncResult
+  error?: string
+  attempt: number
+  created_at: string
+  started_at?: string
+  finished_at?: string
+  heartbeat_at?: string
+  updated_at: string
 }
 
 export function syncCodeSource(kbId: string, body: CodeSourceRequest) {
   return post(`/api/v1/knowledge-bases/${kbId}/code-source`, body) as unknown as Promise<{
     success: boolean
-    data?: CodeSourceSyncResult
+    data?: CodeSourceSyncTask
+  }>
+}
+
+export function getCodeSourceSyncTask(kbId: string, taskId: string) {
+  return get(`/api/v1/knowledge-bases/${kbId}/code-source/tasks/${encodeURIComponent(taskId)}`) as unknown as Promise<{
+    success: boolean
+    data?: CodeSourceSyncTask
+  }>
+}
+
+export function getLatestCodeSourceSyncTask(kbId: string) {
+  return get(`/api/v1/knowledge-bases/${kbId}/code-source/latest`) as unknown as Promise<{
+    success: boolean
+    data?: CodeSourceSyncTask | null
   }>
 }
 

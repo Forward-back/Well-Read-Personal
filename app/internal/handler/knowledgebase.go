@@ -500,20 +500,87 @@ func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @Router       /knowledge-bases [get]
-// SyncCodeSource scans a local directory or clones a Git repository and
-// indexes its text/code files into the knowledge base.
+// SyncCodeSource godoc
+// @Summary      提交代码项目同步任务
+// @Description  校验请求并计算 sourceKey 后创建异步同步任务并立即返回 202；同一知识库同一来源已有 pending/running 任务时返回 409 与已有任务。克隆/扫描/入库/推 RAG/建图在后台 worker 执行。
+// @Tags         知识库
+// @Accept       json
+// @Produce      json
+// @Param        id   path      string                   true  "知识库ID"
+// @Param        request body   types.CodeSourceRequest  true  "代码来源"
+// @Success      202  {object}  map[string]interface{}   "任务已创建"
+// @Failure      409  {object}  map[string]interface{}   "已有运行中的任务（data 为已有任务）"
+// @Security     Bearer
+// @Security     ApiKeyAuth
+// @Router       /knowledge-bases/{id}/code-source [post]
 func (h *KnowledgeBaseHandler) SyncCodeSource(c *gin.Context) {
 	var req types.CodeSourceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.Error(apperrors.NewValidationError("Invalid request data").WithDetails(err.Error()))
 		return
 	}
-	result, err := h.knowledgeService.SyncCodeSource(c.Request.Context(), c.Param("id"), &req)
+	task, existing, err := h.knowledgeService.StartCodeSourceSync(c.Request.Context(), c.Param("id"), &req)
 	if err != nil {
 		c.Error(err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+	if existing != nil {
+		c.JSON(http.StatusConflict, gin.H{
+			"success": false,
+			"message": "code source sync already running",
+			"data":    existing,
+		})
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"success": true, "data": task})
+}
+
+// GetCodeSourceSyncTask godoc
+// @Summary      获取代码项目同步任务进度
+// @Description  按任务 ID 返回代码项目异步同步任务的状态、阶段、文件进度与结果
+// @Tags         知识库
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string  true  "知识库ID"
+// @Param        task_id  path      string  true  "任务ID"
+// @Success      200      {object}  map[string]interface{}  "任务状态"
+// @Failure      404      {object}  errors.AppError         "任务不存在"
+// @Security     Bearer
+// @Security     ApiKeyAuth
+// @Router       /knowledge-bases/{id}/code-source/tasks/{task_id} [get]
+func (h *KnowledgeBaseHandler) GetCodeSourceSyncTask(c *gin.Context) {
+	taskID := c.Param("task_id")
+	if taskID == "" {
+		c.Error(apperrors.NewBadRequestError("Task ID cannot be empty"))
+		return
+	}
+	view, err := h.knowledgeService.GetCodeSourceSyncTask(c.Request.Context(), c.Param("id"), taskID)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
+}
+
+// GetLatestCodeSourceSyncTask godoc
+// @Summary      获取知识库最新代码项目同步任务
+// @Description  返回知识库最近一次代码项目同步任务，供对话框关闭重开后接管进行中的同步；无任务时 data 为 null
+// @Tags         知识库
+// @Accept       json
+// @Produce      json
+// @Param        id   path      string  true  "知识库ID"
+// @Success      200  {object}  map[string]interface{}  "最新任务或 null"
+// @Failure      404  {object}  errors.AppError         "知识库不存在"
+// @Security     Bearer
+// @Security     ApiKeyAuth
+// @Router       /knowledge-bases/{id}/code-source/latest [get]
+func (h *KnowledgeBaseHandler) GetLatestCodeSourceSyncTask(c *gin.Context) {
+	view, err := h.knowledgeService.GetLatestCodeSourceSyncTask(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
 }
 
 func (h *KnowledgeBaseHandler) ListKnowledgeBases(c *gin.Context) {

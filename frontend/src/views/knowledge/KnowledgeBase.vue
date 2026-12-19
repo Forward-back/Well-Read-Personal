@@ -2208,7 +2208,11 @@ const handleManualCreate = () => {
 };
 
 function handleCodeSourceSynced() {
-  if (kbId.value) void loadKnowledgeFiles(kbId.value)
+  if (!kbId.value) return
+  void loadKnowledgeFiles(kbId.value)
+  // A successful sync auto-enables the KB graph; refresh info so graph-gated
+  // UI (relation graph entry) reflects the new state immediately.
+  void loadKnowledgeBaseInfo(kbId.value, true)
 }
 
 const handleTriggerEngineSync = () => {

@@ -112,6 +112,10 @@ func RegisterKnowledgeBaseRoutes(r *gin.RouterGroup, handler *handler.KnowledgeB
 		kb.GET("/:id/hybrid-search", handler.HybridSearch)
 		kbManagement.POST("/:id/code-source", handler.SyncCodeSource)
 		kbManagement.POST("/:id/engine-sync", handler.TriggerEngineSync)
+		kb.With(apiKeyRetrieve(apiKeyManageKnowledgeBases(apiKeyFullAccess()))).
+			GET("/:id/code-source/tasks/:task_id", handler.GetCodeSourceSyncTask)
+		kb.With(apiKeyRetrieve(apiKeyManageKnowledgeBases(apiKeyFullAccess()))).
+			GET("/:id/code-source/latest", handler.GetLatestCodeSourceSyncTask)
 		kbManagement.POST("/copy", handler.CopyKnowledgeBase)
 		kbManagement.POST("/:id/duplicate", handler.DuplicateKnowledgeBase)
 		kb.With(apiKeyRetrieve(apiKeyManageKnowledgeBases(apiKeyFullAccess()))).

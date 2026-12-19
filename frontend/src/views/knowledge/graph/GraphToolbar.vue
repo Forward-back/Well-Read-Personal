@@ -57,6 +57,24 @@
       {{ $t('graphView.filters.showOrphans') }}
     </t-checkbox>
 
+    <div
+      v-if="isLocal"
+      class="graph-toolbar__depth"
+      data-testid="graph-local-depth"
+      role="group"
+      :aria-label="$t('graphView.local.depthLabel')"
+    >
+      <t-radio-group
+        size="small"
+        variant="default-filled"
+        :value="localDepth"
+        @change="onDepthChange"
+      >
+        <t-radio-button :value="1">{{ $t('graphView.local.depth1') }}</t-radio-button>
+        <t-radio-button :value="2">{{ $t('graphView.local.depth2') }}</t-radio-button>
+      </t-radio-group>
+    </div>
+
     <div class="graph-toolbar__actions">
       <t-button
         size="small"
@@ -82,7 +100,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import type { GraphNodeType } from '@/api/knowledge-base/graph'
+import type { GraphLocalDepth, GraphNodeType } from '@/api/knowledge-base/graph'
 import { GRAPH_NODE_TYPES } from './model'
 import type { GraphDisplaySettings } from './settings'
 import GraphSettingsPopover from './GraphSettingsPopover.vue'
@@ -99,6 +117,8 @@ const props = defineProps<{
   showOrphans: boolean
   selectedNodeId: string | null
   display: GraphDisplaySettings
+  isLocal: boolean
+  localDepth: GraphLocalDepth
 }>()
 
 const emit = defineEmits<{
@@ -108,6 +128,7 @@ const emit = defineEmits<{
   (e: 'update:folderPath', value: string): void
   (e: 'update:showOrphans', value: boolean): void
   (e: 'update:display', value: GraphDisplaySettings): void
+  (e: 'update:localDepth', value: GraphLocalDepth): void
   (e: 'refresh-layout'): void
   (e: 'fit'): void
   (e: 'open-local'): void
@@ -152,6 +173,10 @@ function onFolderChange(value: unknown) {
 
 function onOrphansChange(value: unknown) {
   emit('update:showOrphans', Boolean(value))
+}
+
+function onDepthChange(value: unknown) {
+  emit('update:localDepth', Number(value) === 2 ? 2 : 1)
 }
 </script>
 
@@ -221,6 +246,11 @@ function onOrphansChange(value: unknown) {
 
 .graph-toolbar__folder {
   width: 112px;
+}
+
+.graph-toolbar__depth {
+  display: flex;
+  align-items: center;
 }
 
 .graph-toolbar__actions {

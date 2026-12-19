@@ -33,6 +33,7 @@ type stubKnowledgeGraphViewService struct {
 	interfaces.KnowledgeGraphViewService
 	lastQuery  types.KnowledgeGraphQuery
 	lastNodeID string
+	lastDepth  int
 	global     *types.KnowledgeGraphView
 	local      *types.KnowledgeGraphLocalView
 	err        error
@@ -49,9 +50,10 @@ func (s *stubKnowledgeGraphViewService) GetGlobalGraph(
 }
 
 func (s *stubKnowledgeGraphViewService) GetLocalGraph(
-	_ context.Context, _ *types.KnowledgeBase, nodeID string,
+	_ context.Context, _ *types.KnowledgeBase, nodeID string, depth int,
 ) (*types.KnowledgeGraphLocalView, error) {
 	s.lastNodeID = nodeID
+	s.lastDepth = depth
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -199,6 +201,26 @@ func TestKnowledgeGraphHandlerLocal(t *testing.T) {
 	}
 	if viewSvc.lastNodeID != "d1" {
 		t.Fatalf("node_id passed = %q, want d1", viewSvc.lastNodeID)
+	}
+	if viewSvc.lastDepth != 1 {
+		t.Fatalf("default depth passed = %d, want 1", viewSvc.lastDepth)
+	}
+
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/knowledge-bases/kb-1/graph/local?node_id=d1&depth=2", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("depth 2 status = %d, want 200 body=%s", w.Code, w.Body.String())
+	}
+	if viewSvc.lastDepth != 2 {
+		t.Fatalf("depth passed = %d, want 2", viewSvc.lastDepth)
+	}
+
+	for _, bad := range []string{"depth=0", "depth=3", "depth=abc"} {
+		w = httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/knowledge-bases/kb-1/graph/local?node_id=d1&"+bad, nil))
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("%s status = %d, want 400 body=%s", bad, w.Code, w.Body.String())
+		}
 	}
 
 	notFound := newKnowledgeGraphTestRouter(kbSvc, &stubKnowledgeGraphViewService{err: appservice.ErrKnowledgeGraphNodeNotFound})

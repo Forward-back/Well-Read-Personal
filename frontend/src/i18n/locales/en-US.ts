@@ -7010,7 +7010,10 @@ export default {
     },
     local: {
       badge: 'Local graph',
-      backToGlobal: 'Back to global graph'
+      backToGlobal: 'Back to global graph',
+      depthLabel: 'Hops',
+      depth1: '1 hop',
+      depth2: '2 hops'
     },
     type: {
       code_file: 'Code file',

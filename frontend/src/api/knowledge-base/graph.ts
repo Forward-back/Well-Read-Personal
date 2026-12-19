@@ -3,6 +3,7 @@ import { get } from '@/utils/request'
 export type GraphNodeType = 'code_file' | 'doc' | 'doc_section'
 export type GraphEdgeType = 'contains' | 'imports' | 'references'
 export type GraphPathKind = 'file' | 'folder' | 'heading' | ''
+export type GraphLocalDepth = 1 | 2
 
 export interface KnowledgeGraphNode {
   id: string
@@ -66,9 +67,10 @@ export function getKnowledgeGraph(kbId: string, params?: KnowledgeGraphQueryPara
   return get(`/api/v1/knowledge-bases/${encodeURIComponent(kbId)}/graph${qs ? `?${qs}` : ''}`)
 }
 
-export function getKnowledgeGraphLocal(kbId: string, nodeId: string) {
+export function getKnowledgeGraphLocal(kbId: string, nodeId: string, depth: GraphLocalDepth = 1) {
   const query = new URLSearchParams()
   query.set('node_id', nodeId)
+  query.set('depth', String(depth))
   return get(
     `/api/v1/knowledge-bases/${encodeURIComponent(kbId)}/graph/local?${query.toString()}`,
   )

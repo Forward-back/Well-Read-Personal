@@ -2,10 +2,12 @@ package types
 
 // Read-only graph view limits. The global graph caps returned nodes and keeps
 // each node's ancestor chain; the local graph reserves the center and its
-// parent chain, then caps one-hop neighbors.
+// parent chain, then caps neighbors within the requested hop depth.
 const (
 	KnowledgeGraphGlobalNodeLimit = 5000
 	KnowledgeGraphLocalNodeLimit  = 300
+	KnowledgeGraphLocalMinDepth   = 1
+	KnowledgeGraphLocalMaxDepth   = 2
 )
 
 // Path kinds describe the semantics of KnowledgeGraphNodeView.Path per node type.

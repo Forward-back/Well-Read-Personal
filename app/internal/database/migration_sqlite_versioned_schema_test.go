@@ -93,6 +93,7 @@ var baselineSQLiteTables = []string{
 	"user_backgrounds",
 	"knowledge_nodes",
 	"knowledge_edges",
+	"code_source_sync_tasks",
 }
 
 // baselineSQLiteColumns maps tables to columns the baseline must define
@@ -131,7 +132,7 @@ func TestSQLiteMigrationsCreateBaselineSchema(t *testing.T) {
 
 	db := openSQLiteDB(t, dbPath)
 	version, dirty := sqliteMigrationState(t, db)
-	require.Equal(t, 20, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes, plans, Agent skill usage, knowledge graph and image assets")
+	require.Equal(t, 21, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes, plans, Agent skill usage, knowledge graph, image assets and code source sync tasks")
 	require.False(t, dirty)
 
 	for _, table := range baselineSQLiteTables {

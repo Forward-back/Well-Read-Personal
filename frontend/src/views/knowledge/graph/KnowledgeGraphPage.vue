@@ -37,12 +37,15 @@
       :show-orphans="filters.showOrphans"
       :selected-node-id="selectedId"
       :display="display"
+      :is-local="isLocal"
+      :local-depth="localDepth"
       @update:search-query="(v) => (searchQuery = v)"
       @search-next="onSearchNext"
       @update:node-types="(v) => (filters.nodeTypes = v)"
       @update:folder-path="(v) => (filters.folderPath = v)"
       @update:show-orphans="(v) => (filters.showOrphans = v)"
       @update:display="applyDisplay"
+      @update:local-depth="onLocalDepthChange"
       @refresh-layout="onRefreshLayout"
       @fit="onFit"
       @open-local="openLocalForSelection"
@@ -195,6 +198,7 @@ import {
   getKnowledgeGraph,
   getKnowledgeGraphLocal,
   type GraphEdgeType,
+  type GraphLocalDepth,
   type KnowledgeGraphEdge,
   type KnowledgeGraphLocalView,
   type KnowledgeGraphNode,
@@ -236,6 +240,7 @@ const centerNodeId = computed(() =>
   typeof route.query.node_id === 'string' ? route.query.node_id : '',
 )
 const isLocal = computed(() => !!centerNodeId.value)
+const localDepth = ref<GraphLocalDepth>(1)
 
 const pageRoot = ref<HTMLElement | null>(null)
 const bodyRef = ref<HTMLElement | null>(null)
@@ -458,7 +463,7 @@ async function loadGraph() {
   try {
     dbgSettledAt = 0
     if (isLocal.value) {
-      const res: any = await getKnowledgeGraphLocal(kbId.value, centerNodeId.value)
+      const res: any = await getKnowledgeGraphLocal(kbId.value, centerNodeId.value, localDepth.value)
       dbgFetchDoneAt = performance.now()
       if (seq !== loadSeq) return
       data.value = res?.data ?? null
@@ -549,7 +554,7 @@ async function loadNodeDetail(id: string) {
   detailLoading.value = true
   detail.value = null
   try {
-    const res: any = await getKnowledgeGraphLocal(kbId.value, id)
+    const res: any = await getKnowledgeGraphLocal(kbId.value, id, 1)
     if (seq !== detailSeq) return
     const center = (res?.data as KnowledgeGraphLocalView | undefined)?.center ?? null
     detail.value = center
@@ -628,6 +633,12 @@ function onCenter(id: string) {
 
 function openLocalForSelection() {
   if (selectedId.value) onCenter(selectedId.value)
+}
+
+function onLocalDepthChange(depth: GraphLocalDepth) {
+  if (localDepth.value === depth) return
+  localDepth.value = depth
+  if (isLocal.value) void loadGraph()
 }
 
 function backToGlobal() {
@@ -795,7 +806,12 @@ watch(centerNodeId, () => {
   void loadGraph()
 })
 
+watch(isLocal, (local) => {
+  if (!local) localDepth.value = 1
+})
+
 watch(kbId, () => {
+  localDepth.value = 1
   applyStoredSettings()
   void loadKbInfo()
   void loadGraph()
@@ -832,6 +848,7 @@ onMounted(() => {
     reloadCanvas: reloadGraph,
     stats: () => ({
       mode: isLocal.value ? 'local' : 'global',
+      localDepth: localDepth.value,
       loading: loading.value,
       refreshing: refreshing.value,
       graphEnabled: data.value?.graph_enabled ?? false,

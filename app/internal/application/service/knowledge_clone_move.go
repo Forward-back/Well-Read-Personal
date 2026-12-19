@@ -1114,6 +1114,7 @@ func (s *knowledgeService) ProcessKnowledgeMove(ctx context.Context, t *asynq.Ta
 		UpdatedAt:  time.Now().Unix(),
 	}
 	var failures error
+	movedIDs := make([]string, 0, len(items))
 	for _, item := range items {
 		if err := s.moveOneKnowledge(ctx, item.ID, sourceKB, targetKB, payload.Mode); err != nil {
 			failures = errors.Join(failures, fmt.Errorf("knowledge %s: %w", item.ID, err))
@@ -1121,6 +1122,8 @@ func (s *knowledgeService) ProcessKnowledgeMove(ctx context.Context, t *asynq.Ta
 				s.markMoveItemFailed(ctx, item.ID, sourceKB, targetKB, payload.Mode, err)
 			}
 			progress.Failed++
+		} else {
+			movedIDs = append(movedIDs, item.ID)
 		}
 		progress.Processed++
 		progress.Progress = progress.Processed * 100 / progress.Total
@@ -1131,6 +1134,17 @@ func (s *knowledgeService) ProcessKnowledgeMove(ctx context.Context, t *asynq.Ta
 		)
 		progress.UpdatedAt = time.Now().Unix()
 		_ = s.saveKnowledgeMoveProgress(ctx, progress)
+	}
+	// Rebuilding the target KB's sibling documents resolves references that
+	// point at the freshly moved documents. This runs once per task because
+	// siblings only need the full node set in place; the helper skips code,
+	// FAQ and disabled-graph knowledge bases.
+	if len(movedIDs) > 0 && s.docVersions != nil {
+		moved := make(map[string]struct{}, len(movedIDs))
+		for _, id := range movedIDs {
+			moved[id] = struct{}{}
+		}
+		s.rebuildSiblingDocumentGraphs(ctx, targetKB.TenantID, targetKB.ID, moved)
 	}
 	if failures != nil {
 		progress.Error = failures.Error()
@@ -1186,6 +1200,15 @@ func (s *knowledgeService) moveOneKnowledge(
 	}
 	if matchesTransfer(ctx, state, sourceKB, targetKB, access.KBTransferMove, knowledgeID, mode) {
 		if state.Phase == "done" || state.Phase == "reparse_pending" {
+			// reuse_vectors keeps chunks on the moved row, so the graph sync is
+			// repeatable here and must run before the gaze cleanup and return
+			// paths. Reparse already removed the source graph before enqueueing
+			// the reparse task; its worker rebuilds the target graph.
+			if mode == "reuse_vectors" && state.Phase == "done" {
+				if err := s.syncMovedKnowledgeGraph(ctx, knowledge, targetKB); err != nil {
+					return err
+				}
+			}
 			if err := s.cleanupMovedSourceGaze(ctx, knowledge, sourceKB, targetKB); err != nil {
 				return err
 			}
@@ -1231,6 +1254,9 @@ func (s *knowledgeService) moveOneKnowledge(
 	switch mode {
 	case "reuse_vectors":
 		if err := s.moveKnowledgeReuseVectors(ctx, knowledge, sourceKB, targetKB); err != nil {
+			return err
+		}
+		if err := s.syncMovedKnowledgeGraph(ctx, knowledge, targetKB); err != nil {
 			return err
 		}
 		if err := s.cleanupMovedSourceGaze(ctx, knowledge, sourceKB, targetKB); err != nil {
@@ -1361,6 +1387,10 @@ func (s *knowledgeService) moveKnowledgeReparse(
 	if err := s.cleanupKnowledgeResources(ctx, &cleanup, true); err != nil {
 		return fmt.Errorf("failed to clean up source: %w", err)
 	}
+	// Remove the source KB's graph rows and card documents before ownership
+	// flips: the reparse worker rebuilds the graph in the target KB once the
+	// document is processed, and must never race with a stale source delete.
+	s.deleteKnowledgeGraph(ctx, knowledge.TenantID, knowledge.ID)
 	if err := s.repo.DeleteKnowledgeTagRelations(ctx, knowledge.ID); err != nil {
 		return err
 	}

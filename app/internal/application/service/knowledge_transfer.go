@@ -368,6 +368,13 @@ func (s *knowledgeService) executeKnowledgeClone(
 			progress(done, total)
 		}
 	}
+	// Each cloned document rebuilds its own graph while siblings may not exist
+	// yet; one sweep after the loop resolves references between cloned
+	// documents regardless of clone order. The helper skips code, FAQ and
+	// disabled-graph knowledge bases.
+	if len(plan.add) > 0 && s.docVersions != nil {
+		s.rebuildSiblingDocumentGraphs(ctx, target.TenantID, target.ID, map[string]struct{}{})
+	}
 	return nil
 }
 

@@ -105,13 +105,32 @@ type codeFile struct {
 }
 
 // SyncCodeSource scans a local directory or Git repository and indexes every
-// supported text/code file as app-owned knowledge plus app-owned chunks.
+// supported text/code file as app-owned knowledge plus app-owned chunks. It is
+// the synchronous core reused by the async worker; HTTP callers use
+// StartCodeSourceSync.
 func (s *knowledgeService) SyncCodeSource(
 	ctx context.Context, kbID string, req *types.CodeSourceRequest,
 ) (*types.CodeSourceSyncResult, error) {
+	return s.executeCodeSourceSync(ctx, kbID, req, nil)
+}
+
+// codeSourceProgressFunc reports stage transitions and file counts during a
+// code-source sync. done/total apply to the current stage; unchanged-skipped
+// files still advance saving progress.
+type codeSourceProgressFunc func(stage string, done, total int)
+
+func (s *knowledgeService) executeCodeSourceSync(
+	ctx context.Context, kbID string, req *types.CodeSourceRequest, progress codeSourceProgressFunc,
+) (*types.CodeSourceSyncResult, error) {
+	report := func(stage string, done, total int) {
+		if progress != nil {
+			progress(stage, done, total)
+		}
+	}
 	if req == nil {
 		return nil, werrors.NewValidationError("请求内容不能为空")
 	}
+	report(types.CodeSourceStageScanning, 0, 0)
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
 	if err != nil {
 		return nil, err
@@ -135,6 +154,7 @@ func (s *knowledgeService) SyncCodeSource(
 	if err != nil {
 		return nil, err
 	}
+	report(types.CodeSourceStageSaving, 0, len(files))
 
 	result := &types.CodeSourceSyncResult{
 		SourceRoot: root,
@@ -149,16 +169,20 @@ func (s *knowledgeService) SyncCodeSource(
 	knowledgeByPath := make(map[string]string, len(files))
 	type codePushJob struct {
 		knowledge *types.Knowledge
+		relPath   string
 		nodeID    string
 		markdown  string
 		chunks    []*types.Chunk
 	}
 	pushJobs := make([]codePushJob, 0, len(files))
+	failedFiles := make([]string, 0)
+	warnings := make([]string, 0)
 
-	for _, file := range files {
+	for fileIndex, file := range files {
 		chunks := chunkCodeFile(file)
 		if len(chunks) == 0 {
 			result.Skipped++
+			report(types.CodeSourceStageSaving, fileIndex+1, len(files))
 			continue
 		}
 		knowledgeID := codeKnowledgeID(kbID, sourceKey, file.RelPath)
@@ -188,6 +212,9 @@ func (s *knowledgeService) SyncCodeSource(
 			CreatedAt:        now,
 			UpdatedAt:        now,
 		}
+		if s.ragEngine != nil {
+			knowledge.EngineSyncStatus = types.EngineSyncStatusPending
+		}
 		if knowledge.FolderPath == "." {
 			knowledge.FolderPath = ""
 		}
@@ -196,14 +223,42 @@ func (s *knowledgeService) SyncCodeSource(
 		if prevErr == nil && prev != nil {
 			// Unchanged files keep their existing chunks. A prior sync may
 			// have created the knowledge row and then failed while writing
-			// chunks, so an empty chunk set still forces a rebuild.
+			// chunks, so an empty chunk set still forces a rebuild. When the
+			// hash matches and chunks exist but the previous RAG push did not
+			// land (pending/failed), keep the rows and re-queue only the push.
 			existingChunks, _ := s.chunkRepo.ListChunksByKnowledgeID(ctx, tenantID, knowledgeID)
 			if prev.FileHash == file.Hash && len(existingChunks) > 0 {
+				if prev.EngineSyncStatus == types.EngineSyncStatusSynced || s.ragEngine == nil {
+					report(types.CodeSourceStageSaving, fileIndex+1, len(files))
+					continue
+				}
+				if err := s.repo.UpdateEngineSyncStatus(ctx, tenantID, knowledgeID,
+					types.EngineSyncStatusPending, "", nil); err != nil {
+					return nil, fmt.Errorf("mark code knowledge pending %s: %w", file.RelPath, err)
+				}
+				existingPrev := *prev
+				existingPrev.EngineSyncStatus = types.EngineSyncStatusPending
+				pushJobs = append(pushJobs, codePushJob{
+					knowledge: &existingPrev,
+					relPath:   file.RelPath,
+					nodeID:    nodeID,
+					markdown:  codeFileMarkdown(file, chunks),
+					chunks:    existingChunks,
+				})
+				report(types.CodeSourceStageSaving, fileIndex+1, len(files))
 				continue
 			}
 			knowledge.CreatedAt = prev.CreatedAt
 			if err := s.repo.UpdateKnowledge(ctx, knowledge); err != nil {
 				return nil, fmt.Errorf("update code knowledge %s: %w", file.RelPath, err)
+			}
+			// UpdateKnowledge omits the engine_sync columns; flag the row
+			// pending so a crash before the RAG push retries this file.
+			if s.ragEngine != nil {
+				if err := s.repo.UpdateEngineSyncStatus(ctx, tenantID, knowledgeID,
+					types.EngineSyncStatusPending, "", nil); err != nil {
+					return nil, fmt.Errorf("mark code knowledge pending %s: %w", file.RelPath, err)
+				}
 			}
 			_ = s.chunkRepo.DeleteChunksByKnowledgeID(ctx, tenantID, knowledgeID)
 		} else {
@@ -246,23 +301,28 @@ func (s *knowledgeService) SyncCodeSource(
 		if s.ragEngine != nil {
 			pushJobs = append(pushJobs, codePushJob{
 				knowledge: knowledge,
+				relPath:   file.RelPath,
 				nodeID:    nodeID,
 				markdown:  codeFileMarkdown(file, chunks),
 				chunks:    appChunks,
 			})
 		}
+		report(types.CodeSourceStageSaving, fileIndex+1, len(files))
 	}
 
-	// RAG ingest is the slow part of a code sync (embedding per file). Pushing
-	// sequentially made a 26-file directory exceed the client/proxy timeout, so
-	// run a bounded pool after the DB rows are committed. The handler still
-	// waits for completion; the graph rebuild that follows pushes node cards
-	// only after every file document is visible to retrieval.
+	// RAG ingest is the slow part of a code sync (embedding per file). Run a
+	// bounded pool after the DB rows are committed; each file's sync status is
+	// recorded sequentially after the pool finishes (SQLite/Lite cannot take
+	// concurrent writes) so a failed push is retried on the next attempt.
 	if len(pushJobs) > 0 {
+		report(types.CodeSourceStagePushing, 0, len(pushJobs))
+		outcomes := make([]error, len(pushJobs))
 		var wg sync.WaitGroup
+		var mu sync.Mutex
+		doneCount := 0
 		sem := make(chan struct{}, 4)
-		for _, job := range pushJobs {
-			job := job
+		for jobIndex, job := range pushJobs {
+			jobIndex, job := jobIndex, job
 			wg.Add(1)
 			sem <- struct{}{}
 			go func() {
@@ -270,7 +330,7 @@ func (s *knowledgeService) SyncCodeSource(
 				defer func() { <-sem }()
 				pushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 				defer cancel()
-				pushErr := s.ragEngine.IngestDocument(
+				outcomes[jobIndex] = s.ragEngine.IngestDocument(
 					pushCtx, kbID, job.knowledge.ID, job.knowledge.FileName, job.knowledge.FileType,
 					job.markdown, toEngineIngestChunks(job.chunks), &engine.DocumentMetadata{
 						DocTitle:        job.knowledge.Title,
@@ -281,13 +341,31 @@ func (s *knowledgeService) SyncCodeSource(
 						KnowledgeStatus: "normal",
 					},
 				)
-				if pushErr != nil {
-					logger.Warnf(ctx, "Push code knowledge %s to RAG failed: %v", job.knowledge.ID, pushErr)
-					_ = s.repo.UpdateEngineSyncStatus(pushCtx, tenantID, job.knowledge.ID, "failed", pushErr.Error(), &now)
-				}
+				mu.Lock()
+				doneCount++
+				done := doneCount
+				mu.Unlock()
+				report(types.CodeSourceStagePushing, done, len(pushJobs))
 			}()
 		}
 		wg.Wait()
+		for jobIndex, job := range pushJobs {
+			finishedAt := time.Now()
+			if pushErr := outcomes[jobIndex]; pushErr != nil {
+				logger.Warnf(ctx, "Push code knowledge %s to RAG failed: %v", job.knowledge.ID, pushErr)
+				if err := s.repo.UpdateEngineSyncStatus(ctx, tenantID, job.knowledge.ID,
+					types.EngineSyncStatusFailed, pushErr.Error(), &finishedAt); err != nil {
+					logger.Warnf(ctx, "Mark code knowledge %s failed status failed: %v", job.knowledge.ID, err)
+				}
+				failedFiles = append(failedFiles, job.relPath)
+				continue
+			}
+			if err := s.repo.UpdateEngineSyncStatus(ctx, tenantID, job.knowledge.ID,
+				types.EngineSyncStatusSynced, "", &finishedAt); err != nil {
+				logger.Warnf(ctx, "Mark code knowledge %s synced failed: %v", job.knowledge.ID, err)
+				warnings = append(warnings, job.relPath+": engine sync status update failed")
+			}
+		}
 	}
 
 	for _, item := range existing {
@@ -304,9 +382,16 @@ func (s *knowledgeService) SyncCodeSource(
 		}
 	}
 
+	sort.Strings(failedFiles)
+	result.FailedFiles = failedFiles
+	result.Warnings = warnings
 	graphCtx := context.WithoutCancel(ctx)
-	if err := s.rebuildCodeSourceGraph(graphCtx, kb, sourceKey, commit, files, knowledgeByPath); err != nil {
-		logger.Warnf(ctx, "[code-source] graph rebuild %s failed: %v", sourceKey, err)
+	report(types.CodeSourceStageGraphing, 0, 0)
+	cardFailed, graphErr := s.rebuildCodeSourceGraph(graphCtx, kb, sourceKey, commit, files, knowledgeByPath,
+		func(total int) { report(types.CodeSourceStageCards, 0, total) })
+	if graphErr != nil {
+		result.GraphError = graphErr.Error()
+		logger.Warnf(ctx, "[code-source] graph rebuild %s failed: %v", sourceKey, graphErr)
 	} else if s.graphRepo != nil {
 		enabled := true
 		kb.GraphEnabled = true
@@ -322,10 +407,23 @@ func (s *knowledgeService) SyncCodeSource(
 			logger.Warnf(ctx, "[code-source] enable graph for kb %s failed: %v", kb.ID, err)
 		}
 	}
+	result.CardFailed = cardFailed
+	if cardFailed > 0 {
+		result.Warnings = append(result.Warnings, fmt.Sprintf("%d node cards failed to push", cardFailed))
+	}
 
-	logger.Infof(ctx, "[code-source] %s files=%d chunks=%d skipped=%d deleted=%d commit=%s",
-		sourceKey, result.Files, result.Chunks, result.Skipped, result.Deleted, result.Commit)
-	return result, nil
+	logger.Infof(ctx, "[code-source] %s files=%d chunks=%d skipped=%d deleted=%d failed=%d card_failed=%d commit=%s",
+		sourceKey, result.Files, result.Chunks, result.Skipped, result.Deleted, len(failedFiles), cardFailed, result.Commit)
+	var taskErr error
+	switch {
+	case graphErr != nil && len(failedFiles) > 0:
+		taskErr = fmt.Errorf("graph rebuild failed: %v; %d files failed to push to retrieval engine", graphErr, len(failedFiles))
+	case graphErr != nil:
+		taskErr = fmt.Errorf("graph rebuild failed: %w", graphErr)
+	case len(failedFiles) > 0:
+		taskErr = fmt.Errorf("%d files failed to push to retrieval engine", len(failedFiles))
+	}
+	return result, taskErr
 }
 
 // codeKnowledgeID is the stable ID of one synced code file. The knowledge base
@@ -364,6 +462,42 @@ func (s *knowledgeService) deleteCodeKnowledgeEntry(ctx context.Context, tenantI
 	}
 	s.deleteFromEngine(ctx, id)
 	return nil
+}
+
+// codeSourceKey validates a request's static shape and computes the stable
+// source key without touching the filesystem or cloning a repository. The
+// request handler uses it to admit a task; prepareCodeSource later performs the
+// local stat/abs checks or the git clone inside the worker.
+func codeSourceKey(req *types.CodeSourceRequest) (string, error) {
+	if req == nil {
+		return "", werrors.NewValidationError("请求内容不能为空")
+	}
+	switch req.Kind {
+	case types.CodeSourceLocal:
+		root := strings.TrimSpace(req.Path)
+		if root == "" {
+			return "", werrors.NewValidationError("本地路径不能为空")
+		}
+		abs, err := filepath.Abs(root)
+		if err != nil {
+			return "", werrors.NewValidationError("本地路径无效")
+		}
+		sum := sha256.Sum256([]byte("local:" + abs))
+		return "local-" + hex.EncodeToString(sum[:8]), nil
+	case types.CodeSourceGit:
+		url := strings.TrimSpace(req.URL)
+		if url == "" {
+			return "", werrors.NewValidationError("Git 仓库地址不能为空")
+		}
+		branch := strings.TrimSpace(req.Branch)
+		if branch == "" {
+			branch = "main"
+		}
+		sum := sha256.Sum256([]byte("git:" + url + "#" + branch))
+		return "git-" + hex.EncodeToString(sum[:8]), nil
+	default:
+		return "", werrors.NewValidationError("kind 仅支持 local 或 git")
+	}
 }
 
 func prepareCodeSource(ctx context.Context, req *types.CodeSourceRequest) (root, commit, sourceKey string, err error) {

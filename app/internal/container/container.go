@@ -230,6 +230,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewStorageBackendRepository))
 	must(container.Provide(repository.NewResourceRepository))
 	must(container.Provide(repository.NewKnowledgeGraphRepository))
+	must(container.Provide(repository.NewCodeSourceSyncTaskRepository))
 	must(container.Provide(service.NewKnowledgeGraphRecallService))
 	must(container.Provide(service.NewKnowledgeGraphViewService))
 	must(container.Provide(repository.NewTemporaryDocumentRepository))
@@ -318,6 +319,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		must(container.Provide(router.NewMaintenanceAsynqServer, dig.Name("maintenanceAsynqServer")))
 		must(container.Provide(router.NewSharedAsynqServer, dig.Name("sharedAsynqServer")))
 		must(container.Provide(router.NewGazeAsynqServer, dig.Name("gazeAsynqServer")))
+		must(container.Provide(router.NewCodeSyncAsynqServer, dig.Name("codeSyncAsynqServer")))
 		// Asynq inspector for cancel-by-knowledge-id (best-effort
 		// dequeue of pending/scheduled/retry tasks + active-task cancel).
 		must(container.Provide(router.NewAsynqInspector))

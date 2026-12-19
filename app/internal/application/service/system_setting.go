@@ -281,6 +281,18 @@ var registry = map[string]settingSpec{
 			"Gaze 生成以合成大模型调用为主，独立并发预算可避免上传高峰期被解析任务饿死，" +
 			"同时不会因 Gaze 洪峰拖慢用户面解析。修改后需重启服务进程方可生效。",
 	},
+	// asynq.codesync_concurrency is the size of the dedicated code-source sync
+	// pool. It is the global cap for long code sync runs so they cannot starve
+	// maintenance or enrichment work. Mirrors GAZE_ASYNQ_CODESYNC_CONCURRENCY
+	// (default 2).
+	"asynq.codesync_concurrency": {
+		Type:            "int",
+		EnvName:         "GAZE_ASYNQ_CODESYNC_CONCURRENCY",
+		Default:         int64(types.DefaultCodeSyncWorkerConcurrency),
+		Category:        "worker",
+		RequiresRestart: true,
+		Description:     "代码项目同步专用池的 worker 并发数（全局同步并发上限，与维护池、富化池隔离）；修改后需重启。",
+	},
 	// model.max_concurrency is the DEFAULT per-model cap on concurrent
 	// background (ingestion/enrichment) LLM/embedding/VLM calls, keyed by
 	// model ID and shared across replicas. Read at every gated call via the
@@ -1270,7 +1282,8 @@ func validateRegistryEntry(key string, rawValue any) error {
 	switch key {
 	case "asynq.core_concurrency", "asynq.postprocess_concurrency",
 		"asynq.enrichment_concurrency", "asynq.maintenance_concurrency",
-		"asynq.shared_concurrency", "asynq.gaze_concurrency":
+		"asynq.shared_concurrency", "asynq.gaze_concurrency",
+		"asynq.codesync_concurrency":
 		n, err := coerceToPositiveInt64(rawValue)
 		if err != nil {
 			return err

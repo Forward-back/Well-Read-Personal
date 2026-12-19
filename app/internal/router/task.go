@@ -34,6 +34,7 @@ type AsynqTaskParams struct {
 	MaintenanceServer    *asynq.Server `name:"maintenanceAsynqServer"`
 	SharedServer         *asynq.Server `name:"sharedAsynqServer"`
 	GazeServer           *asynq.Server `name:"gazeAsynqServer"`
+	CodeSyncServer       *asynq.Server `name:"codeSyncAsynqServer"`
 	KnowledgeService     interfaces.KnowledgeService
 	KnowledgeBaseService interfaces.KnowledgeBaseService
 	TagService           interfaces.KnowledgeTagService
@@ -225,6 +226,16 @@ func NewGazeAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
 	return newAsynqServer(concurrency, types.QueueWeightsForPool(types.WorkerPoolGaze))
 }
 
+// NewCodeSyncAsynqServer builds the dedicated code-source sync pool:
+// QueueCodeSync only. Its concurrency is the global cap for long code sync
+// runs, which keeps maintenance (KB delete/clone/move) and enrichment work
+// from being starved by a multi-minute sync.
+func NewCodeSyncAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
+	concurrency := resolveWorkerPoolConcurrency(svc).CodeSync
+	log.Printf("asynq codesync-pool server starting with concurrency=%d", concurrency)
+	return newAsynqServer(concurrency, types.QueueWeightsForPool(types.WorkerPoolCodeSync))
+}
+
 func RunAsynqServer(params AsynqTaskParams) *asynq.ServeMux {
 	// Create a new mux and register all handlers
 	mux := asynq.NewServeMux()
@@ -313,6 +324,9 @@ func RunAsynqServer(params AsynqTaskParams) *asynq.ServeMux {
 	// Register gaze ingest handler on QueueGaze (dedicated gaze pool).
 	mux.HandleFunc(types.TypeGazeIngest, params.GazeIngest.Handle)
 
+	// Register code-source sync handler on QueueCodeSync (dedicated pool).
+	mux.HandleFunc(types.TypeCodeSourceSync, params.KnowledgeService.ProcessCodeSourceSync)
+
 	// Register long-term memory distillation handler
 	mux.HandleFunc(types.TypeMemoryExtract, params.MemoryService.Handle)
 
@@ -331,6 +345,7 @@ func RunAsynqServer(params AsynqTaskParams) *asynq.ServeMux {
 	runPool("maintenance-pool", params.MaintenanceServer)
 	runPool("shared-pool", params.SharedServer)
 	runPool("gaze-pool", params.GazeServer)
+	runPool("codesync-pool", params.CodeSyncServer)
 	return mux
 }
 

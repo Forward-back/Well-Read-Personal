@@ -3088,30 +3088,62 @@ const docTemplate = `{
                     },
                     {
                         "ApiKeyAuth": []
+                    },
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
-                "description": "获取当前空间的所有知识库；或当传入 agent_id（共享智能体）时，校验权限后返回该智能体配置的知识库范围（用于 @ 提及）",
+                "description": "获取当前空间的所有知识库；或当传入 agent_id（共享智能体）时，校验权限后返回该智能体配置的知识库范围（用于 @ 提及）\n校验请求并计算 sourceKey 后创建异步同步任务并立即返回 202；同一知识库同一来源已有 pending/running 任务时返回 409 与已有任务。克隆/扫描/入库/推 RAG/建图在后台 worker 执行。",
                 "consumes": [
+                    "application/json",
                     "application/json"
                 ],
                 "produces": [
+                    "application/json",
                     "application/json"
                 ],
                 "tags": [
+                    "知识库",
                     "知识库"
                 ],
-                "summary": "获取知识库列表",
+                "summary": "提交代码项目同步任务",
                 "parameters": [
                     {
                         "type": "string",
                         "description": "共享智能体 ID（传入时返回该智能体可用的知识库）",
                         "name": "agent_id",
                         "in": "query"
+                    },
+                    {
+                        "description": "代码来源",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/gaze_internal_types.CodeSourceRequest"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "知识库列表",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "202": {
+                        "description": "任务已创建",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "已有运行中的任务（data 为已有任务）",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -3427,6 +3459,192 @@ const docTemplate = `{
                 }
             }
         },
+        "/knowledge-bases/{id}/code-source": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "获取当前空间的所有知识库；或当传入 agent_id（共享智能体）时，校验权限后返回该智能体配置的知识库范围（用于 @ 提及）\n校验请求并计算 sourceKey 后创建异步同步任务并立即返回 202；同一知识库同一来源已有 pending/running 任务时返回 409 与已有任务。克隆/扫描/入库/推 RAG/建图在后台 worker 执行。",
+                "consumes": [
+                    "application/json",
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json",
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库",
+                    "知识库"
+                ],
+                "summary": "提交代码项目同步任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "共享智能体 ID（传入时返回该智能体可用的知识库）",
+                        "name": "agent_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "代码来源",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/gaze_internal_types.CodeSourceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "知识库列表",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "202": {
+                        "description": "任务已创建",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "已有运行中的任务（data 为已有任务）",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "500": {
+                        "description": "服务器错误",
+                        "schema": {
+                            "$ref": "#/definitions/gaze_internal_errors.AppError"
+                        }
+                    }
+                }
+            }
+        },
+        "/knowledge-bases/{id}/code-source/latest": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "返回知识库最近一次代码项目同步任务，供对话框关闭重开后接管进行中的同步；无任务时 data 为 null",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "获取知识库最新代码项目同步任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "最新任务或 null",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "知识库不存在",
+                        "schema": {
+                            "$ref": "#/definitions/gaze_internal_errors.AppError"
+                        }
+                    }
+                }
+            }
+        },
+        "/knowledge-bases/{id}/code-source/tasks/{task_id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "按任务 ID 返回代码项目异步同步任务的状态、阶段、文件进度与结果",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "获取代码项目同步任务进度",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务ID",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "任务状态",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "任务不存在",
+                        "schema": {
+                            "$ref": "#/definitions/gaze_internal_errors.AppError"
+                        }
+                    }
+                }
+            }
+        },
         "/knowledge-bases/{id}/duplicate": {
             "post": {
                 "security": [
@@ -3587,7 +3805,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "只读返回以指定节点为中心的一跳局部图（中心含摘要与精简 metadata）。MVP 固定 1 跳。",
+                "description": "只读返回以指定节点为中心的局部图（中心含摘要与精简 metadata）。depth 支持 1 或 2 跳，默认 1。",
                 "produces": [
                     "application/json"
                 ],
@@ -3609,6 +3827,12 @@ const docTemplate = `{
                         "name": "node_id",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "关系跳数：1 或 2，默认 1",
+                        "name": "depth",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -11766,6 +11990,46 @@ const docTemplate = `{
                 "token_limit": {
                     "description": "TokenLimit caps chunk size in approximate tokens. 0 = use ChunkSize\nas a character count.",
                     "type": "integer"
+                }
+            }
+        },
+        "gaze_internal_types.CodeSourceKind": {
+            "type": "string",
+            "enum": [
+                "local",
+                "git"
+            ],
+            "x-enum-varnames": [
+                "CodeSourceLocal",
+                "CodeSourceGit"
+            ]
+        },
+        "gaze_internal_types.CodeSourceRequest": {
+            "type": "object",
+            "required": [
+                "kind"
+            ],
+            "properties": {
+                "branch": {
+                    "type": "string"
+                },
+                "ignore": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "kind": {
+                    "$ref": "#/definitions/gaze_internal_types.CodeSourceKind"
+                },
+                "max_files": {
+                    "type": "integer"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
                 }
             }
         },

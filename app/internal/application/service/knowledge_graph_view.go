@@ -298,8 +298,14 @@ func selectGlobalGraphNodes(
 }
 
 func (s *knowledgeGraphViewService) GetLocalGraph(
-	ctx context.Context, kb *types.KnowledgeBase, nodeID string,
+	ctx context.Context, kb *types.KnowledgeBase, nodeID string, depth int,
 ) (*types.KnowledgeGraphLocalView, error) {
+	if depth < types.KnowledgeGraphLocalMinDepth {
+		depth = types.KnowledgeGraphLocalMinDepth
+	}
+	if depth > types.KnowledgeGraphLocalMaxDepth {
+		depth = types.KnowledgeGraphLocalMaxDepth
+	}
 	view := &types.KnowledgeGraphLocalView{
 		KnowledgeGraphView: types.KnowledgeGraphView{
 			KnowledgeBaseID: kb.ID,
@@ -355,42 +361,80 @@ func (s *knowledgeGraphViewService) GetLocalGraph(
 		current = parent
 	}
 
+	adjacency := make(map[string][]string, len(nodes))
+	for _, edge := range validEdges {
+		adjacency[edge.FromNodeID] = append(adjacency[edge.FromNodeID], edge.ToNodeID)
+		adjacency[edge.ToNodeID] = append(adjacency[edge.ToNodeID], edge.FromNodeID)
+	}
+	distance := map[string]int{nodeID: 0}
+	frontier := []string{nodeID}
+	for hop := 1; hop <= depth && len(frontier) > 0; hop++ {
+		next := make([]string, 0)
+		layerSeen := make(map[string]bool)
+		for _, current := range frontier {
+			for _, other := range adjacency[current] {
+				if _, ok := distance[other]; ok {
+					continue
+				}
+				if layerSeen[other] {
+					continue
+				}
+				layerSeen[other] = true
+				distance[other] = hop
+				next = append(next, other)
+			}
+		}
+		frontier = next
+	}
+
 	bestEdge := make(map[string]*types.KnowledgeEdge)
 	for _, edge := range validEdges {
-		var other string
-		switch {
-		case edge.FromNodeID == nodeID:
-			other = edge.ToNodeID
-		case edge.ToNodeID == nodeID:
-			other = edge.FromNodeID
-		default:
+		fromDist, fromOK := distance[edge.FromNodeID]
+		toDist, toOK := distance[edge.ToNodeID]
+		if !fromOK || !toOK {
 			continue
 		}
-		if other == "" || onChain[other] {
-			continue
-		}
-		if previous, ok := bestEdge[other]; !ok || edgeOutranks(edge, previous) {
-			bestEdge[other] = edge
+		if toDist < fromDist {
+			if previous, ok := bestEdge[edge.FromNodeID]; !ok || edgeOutranks(edge, previous) {
+				bestEdge[edge.FromNodeID] = edge
+			}
+		} else if fromDist < toDist {
+			if previous, ok := bestEdge[edge.ToNodeID]; !ok || edgeOutranks(edge, previous) {
+				bestEdge[edge.ToNodeID] = edge
+			}
 		}
 	}
-	neighbors := make([]string, 0, len(bestEdge))
-	for id := range bestEdge {
+
+	neighbors := make([]string, 0, len(distance))
+	for id, hop := range distance {
+		if hop == 0 || onChain[id] {
+			continue
+		}
 		neighbors = append(neighbors, id)
 	}
 	sort.SliceStable(neighbors, func(i, j int) bool {
-		ei, ej := bestEdge[neighbors[i]], bestEdge[neighbors[j]]
-		if ei.Weight != ej.Weight {
-			return ei.Weight > ej.Weight
+		ni, nj := neighbors[i], neighbors[j]
+		if distance[ni] != distance[nj] {
+			return distance[ni] < distance[nj]
 		}
-		pi, pj := edgeTypePriority(ei.EdgeType), edgeTypePriority(ej.EdgeType)
-		if pi != pj {
-			return pi < pj
+		ei, ej := bestEdge[ni], bestEdge[nj]
+		if (ei == nil) != (ej == nil) {
+			return ei != nil
 		}
-		ti, tj := nodes[neighbors[i]].Title, nodes[neighbors[j]].Title
+		if ei != nil && ej != nil {
+			if ei.Weight != ej.Weight {
+				return ei.Weight > ej.Weight
+			}
+			pi, pj := edgeTypePriority(ei.EdgeType), edgeTypePriority(ej.EdgeType)
+			if pi != pj {
+				return pi < pj
+			}
+		}
+		ti, tj := nodes[ni].Title, nodes[nj].Title
 		if ti != tj {
 			return ti < tj
 		}
-		return neighbors[i] < neighbors[j]
+		return ni < nj
 	})
 
 	preTruncation := map[string]bool{nodeID: true}

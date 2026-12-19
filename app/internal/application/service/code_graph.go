@@ -20,8 +20,6 @@ import (
 	"gaze/internal/types"
 )
 
-var codeGraphMu sync.Mutex
-
 type codeImportRef struct {
 	Specifier    string
 	ResolvedPath string
@@ -43,20 +41,23 @@ var codeResolveExts = []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".g
 
 // rebuildCodeSourceGraph builds code_file nodes, imports edges and card
 // documents for one synced source. Cards are separate RAG docs; content docs
-// are pushed by SyncCodeSource.
+// are pushed by SyncCodeSource. The node/edge replace runs in one transaction.
+// It returns the number of card pushes that failed (card failures mark the
+// node card_sync_status=failed and never fail the sync itself).
 func (s *knowledgeService) rebuildCodeSourceGraph(
 	ctx context.Context,
 	kb *types.KnowledgeBase,
 	sourceKey, commit string,
 	files []codeFile,
 	knowledgeIDs map[string]string,
-) error {
+	onCardStage func(total int),
+) (cardFailed int, err error) {
 	if s.graphRepo == nil || s.ragEngine == nil || kb == nil || len(files) == 0 {
-		return nil
+		return 0, nil
 	}
 	tenantID, ok := types.TenantIDFromContext(ctx)
 	if !ok || tenantID == 0 {
-		return nil
+		return 0, nil
 	}
 
 	byPath := make(map[string]codeFile, len(files))
@@ -111,7 +112,6 @@ func (s *knowledgeService) rebuildCodeSourceGraph(
 
 	nodes := make([]*types.KnowledgeNode, 0, len(parsed))
 	edges := make([]*types.KnowledgeEdge, 0)
-	nodeIDs := make([]string, 0, len(parsed))
 	for _, pf := range parsed {
 		symbols := collectCodeSymbols(pf.file.Content, pf.file.Language)
 		unresolved := make([]types.UnresolvedImport, 0)
@@ -152,7 +152,6 @@ func (s *knowledgeService) rebuildCodeSourceGraph(
 			CardSummarySource: types.CardSummarySourceHeuristic,
 			GraphVersion:      1,
 		})
-		nodeIDs = append(nodeIDs, pf.nodeID)
 
 		seen := make(map[string]struct{})
 		for _, target := range pf.targets {
@@ -192,29 +191,11 @@ func (s *knowledgeService) rebuildCodeSourceGraph(
 			}
 		}
 	}
-	var replaceErr error
-	func() {
-		codeGraphMu.Lock()
-		defer codeGraphMu.Unlock()
-		err := s.graphRepo.ReplaceNodes(ctx, tenantID, kb.ID, kids, nodes)
-		if err == nil {
-			err = s.graphRepo.ReplaceEdgesFrom(ctx, tenantID, nodeIDs, edges)
-			if err != nil {
-				err = fmt.Errorf("replace code edges: %w", err)
-			}
-		} else {
-			err = fmt.Errorf("replace code nodes: %w", err)
-		}
-		if err != nil {
-			replaceErr = err
-		}
-	}()
-	if replaceErr != nil {
-		return replaceErr
+	if err := s.graphRepo.ReplaceGraph(ctx, tenantID, kb.ID, kids, nodes, edges); err != nil {
+		return 0, fmt.Errorf("replace code graph: %w", err)
 	}
 
-	var cardWg sync.WaitGroup
-	cardSem := make(chan struct{}, 4)
+	pendingNodes := make([]*types.KnowledgeNode, 0, len(nodes))
 	for _, node := range nodes {
 		if prev := prevNodes[node.ID]; prev != nil &&
 			prev.ContentHash == node.ContentHash &&
@@ -222,6 +203,15 @@ func (s *knowledgeService) rebuildCodeSourceGraph(
 			prev.CardSyncStatus == types.CardSyncStatusSynced {
 			continue
 		}
+		pendingNodes = append(pendingNodes, node)
+	}
+	if onCardStage != nil {
+		onCardStage(len(pendingNodes))
+	}
+	var cardWg sync.WaitGroup
+	var failedMu sync.Mutex
+	cardSem := make(chan struct{}, 4)
+	for _, node := range pendingNodes {
 		node := node
 		cardWg.Add(1)
 		cardSem <- struct{}{}
@@ -231,14 +221,17 @@ func (s *knowledgeService) rebuildCodeSourceGraph(
 			if err := s.pushNodeCard(ctx, kb.ID, node); err != nil {
 				logger.Warnf(ctx, "[code-graph] push card %s failed: %v", node.ID, err)
 				_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusFailed, err.Error())
+				failedMu.Lock()
+				cardFailed++
+				failedMu.Unlock()
 				return
 			}
 			_ = s.graphRepo.UpdateCardSync(ctx, node.ID, types.CardSyncStatusSynced, "")
 		}()
 	}
 	cardWg.Wait()
-	logger.Infof(ctx, "[code-graph] source=%s nodes=%d edges=%d", sourceKey, len(nodes), len(edges))
-	return nil
+	logger.Infof(ctx, "[code-graph] source=%s nodes=%d edges=%d card_failed=%d", sourceKey, len(nodes), len(edges), cardFailed)
+	return cardFailed, nil
 }
 
 func (s *knowledgeService) pushNodeCard(ctx context.Context, kbID string, node *types.KnowledgeNode) error {

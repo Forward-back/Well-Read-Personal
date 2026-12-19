@@ -10,6 +10,10 @@ const (
 	WorkerPoolMaintenance = "maintenance"
 	WorkerPoolShared      = "shared"
 	WorkerPoolGaze        = "gaze"
+	// WorkerPoolCodeSync is the dedicated code-source sync pool. Long sync
+	// runs live here so they cannot starve maintenance (KB delete/clone/move)
+	// or enrichment work; its concurrency is the global sync cap.
+	WorkerPoolCodeSync = "codesync"
 
 	// Upstream defaults are explicit guarantees plus an elastic pool. The
 	// shared pool may consume core and enrichment queues, so idle capacity in
@@ -20,9 +24,11 @@ const (
 	DefaultMaintenanceWorkerConcurrency = 4
 	DefaultSharedWorkerConcurrency      = 6
 	DefaultGazeWorkerConcurrency        = 8
+	DefaultCodeSyncWorkerConcurrency    = 2
 	DefaultUpstreamWorkerConcurrency    = DefaultCoreWorkerConcurrency +
 		DefaultPostProcessWorkerConcurrency + DefaultEnrichmentWorkerConcurrency +
-		DefaultMaintenanceWorkerConcurrency + DefaultSharedWorkerConcurrency
+		DefaultMaintenanceWorkerConcurrency + DefaultSharedWorkerConcurrency +
+		DefaultCodeSyncWorkerConcurrency
 )
 
 // Asynq queue names. QueueMaintenance intentionally keeps the physical Redis
@@ -42,6 +48,9 @@ const (
 	QueueSync           = "sync"
 	QueueMaintenance    = "low"
 	QueueGaze           = "gaze"
+	// QueueCodeSync carries long-running code-source sync tasks. It lives in
+	// its own pool so maintenance and enrichment capacity stay isolated.
+	QueueCodeSync = "code_sync"
 	// QueueMemory carries debounced long-term memory distillation. It sits in
 	// the enrichment pool because it is a background LLM call whose latency
 	// nobody is waiting on.
@@ -85,6 +94,7 @@ var queueDefinitions = []QueueDefinition{
 		TypeKnowledgeListDelete, TypeKnowledgeListReparse, TypeKnowledgeMove,
 	}},
 	{Name: QueueGaze, Pool: WorkerPoolGaze, Weight: 1, TaskTypes: []string{TypeGazeIngest}},
+	{Name: QueueCodeSync, Pool: WorkerPoolCodeSync, Weight: 1, TaskTypes: []string{TypeCodeSourceSync}},
 }
 
 // QueueDefinitions returns a copy so callers cannot mutate global topology.
@@ -146,6 +156,7 @@ type WorkerPoolConcurrency struct {
 	Maintenance int
 	Shared      int
 	Gaze        int
+	CodeSync    int
 }
 
 func DefaultWorkerPoolConcurrency() WorkerPoolConcurrency {
@@ -156,6 +167,7 @@ func DefaultWorkerPoolConcurrency() WorkerPoolConcurrency {
 		Maintenance: DefaultMaintenanceWorkerConcurrency,
 		Shared:      DefaultSharedWorkerConcurrency,
 		Gaze:        DefaultGazeWorkerConcurrency,
+		CodeSync:    DefaultCodeSyncWorkerConcurrency,
 	}
 }
 
@@ -181,11 +193,12 @@ func ResolveWorkerPoolConcurrency(read func(key, env string, fallback int) int) 
 	allocation.Maintenance = positive("asynq.maintenance_concurrency", "GAZE_ASYNQ_MAINTENANCE_CONCURRENCY", allocation.Maintenance)
 	allocation.Shared = positive("asynq.shared_concurrency", "GAZE_ASYNQ_SHARED_CONCURRENCY", allocation.Shared)
 	allocation.Gaze = positive("asynq.gaze_concurrency", "GAZE_GAZE_ASYNQ_CONCURRENCY", allocation.Gaze)
+	allocation.CodeSync = positive("asynq.codesync_concurrency", "GAZE_ASYNQ_CODESYNC_CONCURRENCY", allocation.CodeSync)
 	return allocation
 }
 
 func (c WorkerPoolConcurrency) UpstreamTotal() int {
-	return c.Core + c.PostProcess + c.Enrichment + c.Maintenance + c.Shared
+	return c.Core + c.PostProcess + c.Enrichment + c.Maintenance + c.Shared + c.CodeSync
 }
 
 // QueueStat is a read-only depth snapshot of a single asynq queue, used
@@ -255,6 +268,8 @@ const (
 	TypeMemoryExtract = "memory:extract"
 	// TypeEnginePushRetry YLSW 双写失败重推任务（重跑 convert→push，§2.2 ③）
 	TypeEnginePushRetry = "engine:push_retry"
+	// TypeCodeSourceSync 代码项目异步同步任务
+	TypeCodeSourceSync = "code_source:sync"
 )
 
 // EnginePushRetryPayload carries the retry for a failed YLSW dual-write:

@@ -3,6 +3,7 @@ package handler
 import (
 	stderrors "errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"gaze/internal/application/repository"
@@ -112,13 +113,26 @@ func (h *KnowledgeGraphHandler) GetKnowledgeGraph(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
 }
 
+func parseKnowledgeGraphDepth(raw string) (int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return types.KnowledgeGraphLocalMinDepth, nil
+	}
+	depth, err := strconv.Atoi(raw)
+	if err != nil || depth < types.KnowledgeGraphLocalMinDepth || depth > types.KnowledgeGraphLocalMaxDepth {
+		return 0, errors.NewValidationError("invalid depth: " + raw)
+	}
+	return depth, nil
+}
+
 // GetKnowledgeGraphLocal godoc
 // @Summary      获取关系图局部图
-// @Description  只读返回以指定节点为中心的一跳局部图（中心含摘要与精简 metadata）。MVP 固定 1 跳。
+// @Description  只读返回以指定节点为中心的局部图（中心含摘要与精简 metadata）。depth 支持 1 或 2 跳，默认 1。
 // @Tags         知识库
 // @Produce      json
-// @Param        id       path   string  true  "知识库 ID"
-// @Param        node_id  query  string  true  "中心节点 ID"
+// @Param        id       path   string  true   "知识库 ID"
+// @Param        node_id  query  string  true   "中心节点 ID"
+// @Param        depth    query  int     false  "关系跳数：1 或 2，默认 1"
 // @Success      200  {object}  map[string]interface{}  "局部图数据"
 // @Failure      400  {object}  errors.AppError         "参数错误"
 // @Failure      404  {object}  errors.AppError         "知识库或节点不存在"
@@ -136,8 +150,13 @@ func (h *KnowledgeGraphHandler) GetKnowledgeGraphLocal(c *gin.Context) {
 		c.Error(errors.NewValidationError("node_id is required"))
 		return
 	}
+	depth, err := parseKnowledgeGraphDepth(c.Query("depth"))
+	if err != nil {
+		c.Error(err)
+		return
+	}
 	ctx := c.Request.Context()
-	view, err := h.viewService.GetLocalGraph(ctx, kb, nodeID)
+	view, err := h.viewService.GetLocalGraph(ctx, kb, nodeID, depth)
 	if err != nil {
 		if stderrors.Is(err, appservice.ErrKnowledgeGraphNodeNotFound) {
 			c.Error(errors.NewNotFoundError("graph node not found"))

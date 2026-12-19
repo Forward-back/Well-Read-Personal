@@ -71,37 +71,59 @@ func (r *knowledgeGraphRepository) ListNodesByKnowledgeIDs(
 	return nodes, err
 }
 
-// ReplaceNodes atomically drops outgoing edges and nodes for the supplied
-// knowledge rows, then inserts the new node set. Incoming edges from other
-// knowledge rows are left alone; expansion only walks edges whose target node
-// still exists, and a later rebuild of the source row replaces them.
-func (r *knowledgeGraphRepository) ReplaceNodes(
-	ctx context.Context, tenantID uint64, kbID string, knowledgeIDs []string, nodes []*types.KnowledgeNode,
+// ReplaceGraph atomically replaces the graph rows owned by the supplied
+// knowledge rows in one transaction: outgoing edges of the previous and next
+// node sets are dropped, the old nodes are deleted, then the new nodes and
+// edges are inserted. Incoming edges from other knowledge rows are left alone;
+// expansion only walks edges whose target node still exists, and a later
+// rebuild of the source row replaces them.
+func (r *knowledgeGraphRepository) ReplaceGraph(
+	ctx context.Context, tenantID uint64, kbID string, knowledgeIDs []string,
+	nodes []*types.KnowledgeNode, edges []*types.KnowledgeEdge,
 ) error {
-	if len(knowledgeIDs) == 0 {
+	if len(knowledgeIDs) == 0 && len(nodes) == 0 && len(edges) == 0 {
 		return nil
 	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var oldIDs []string
-		if err := tx.Model(&types.KnowledgeNode{}).
-			Where("tenant_id = ? AND knowledge_id IN ?", tenantID, knowledgeIDs).
-			Pluck("id", &oldIDs).Error; err != nil {
-			return err
+		if len(knowledgeIDs) > 0 {
+			if err := tx.Model(&types.KnowledgeNode{}).
+				Where("tenant_id = ? AND knowledge_id IN ?", tenantID, knowledgeIDs).
+				Pluck("id", &oldIDs).Error; err != nil {
+				return err
+			}
 		}
-		if len(oldIDs) > 0 {
-			if err := tx.Where("tenant_id = ? AND from_node_id IN ?", tenantID, oldIDs).
+		dropIDs := make([]string, 0, len(oldIDs)+len(nodes))
+		dropIDs = append(dropIDs, oldIDs...)
+		for _, node := range nodes {
+			if node != nil && node.ID != "" {
+				dropIDs = append(dropIDs, node.ID)
+			}
+		}
+		if len(dropIDs) > 0 {
+			if err := tx.Where("tenant_id = ? AND from_node_id IN ?", tenantID, dropIDs).
 				Delete(&types.KnowledgeEdge{}).Error; err != nil {
 				return err
 			}
 		}
-		if err := tx.Where("tenant_id = ? AND knowledge_id IN ?", tenantID, knowledgeIDs).
-			Delete(&types.KnowledgeNode{}).Error; err != nil {
-			return err
+		if len(knowledgeIDs) > 0 {
+			if err := tx.Where("tenant_id = ? AND knowledge_id IN ?", tenantID, knowledgeIDs).
+				Delete(&types.KnowledgeNode{}).Error; err != nil {
+				return err
+			}
 		}
-		if len(nodes) == 0 {
-			return nil
+		if len(nodes) > 0 {
+			if err := tx.CreateInBatches(nodes, 100).Error; err != nil {
+				return err
+			}
 		}
-		return tx.CreateInBatches(nodes, 100).Error
+		if len(edges) > 0 {
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).
+				CreateInBatches(edges, 100).Error; err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
@@ -167,23 +189,6 @@ func (r *knowledgeGraphRepository) ListEdgesTo(
 	ctx context.Context, tenantID uint64, nodeIDs []string, edgeTypes []string,
 ) ([]*types.KnowledgeEdge, error) {
 	return r.edgeList(ctx, tenantID, "to_node_id", nodeIDs, edgeTypes)
-}
-
-func (r *knowledgeGraphRepository) ReplaceEdgesFrom(
-	ctx context.Context, tenantID uint64, fromNodeIDs []string, edges []*types.KnowledgeEdge,
-) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if len(fromNodeIDs) > 0 {
-			if err := tx.Where("tenant_id = ? AND from_node_id IN ?", tenantID, fromNodeIDs).
-				Delete(&types.KnowledgeEdge{}).Error; err != nil {
-				return err
-			}
-		}
-		if len(edges) == 0 {
-			return nil
-		}
-		return tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(edges, 100).Error
-	})
 }
 
 func (r *knowledgeGraphRepository) UpsertEdges(ctx context.Context, edges []*types.KnowledgeEdge) error {

@@ -262,6 +262,19 @@ type KnowledgeService interface {
 	// SyncCodeSource scans a local directory or Git repository, chunks text and
 	// source files in the app, and upserts them into the knowledge base.
 	SyncCodeSource(ctx context.Context, kbID string, req *types.CodeSourceRequest) (*types.CodeSourceSyncResult, error)
+	// StartCodeSourceSync validates the request, computes the source key and
+	// admits an async sync task. It returns the newly created task, or the
+	// existing active task for the same source when one is already pending or
+	// running (the caller answers 409 with that task).
+	StartCodeSourceSync(ctx context.Context, kbID string, req *types.CodeSourceRequest) (
+		task *types.CodeSourceSyncTaskView, existing *types.CodeSourceSyncTaskView, err error)
+	// GetCodeSourceSyncTask returns one sync task belonging to the knowledge base.
+	GetCodeSourceSyncTask(ctx context.Context, kbID, taskID string) (*types.CodeSourceSyncTaskView, error)
+	// GetLatestCodeSourceSyncTask returns the most recent sync task for the
+	// knowledge base, used by the dialog to re-attach to a running sync.
+	GetLatestCodeSourceSyncTask(ctx context.Context, kbID string) (*types.CodeSourceSyncTaskView, error)
+	// ProcessCodeSourceSync executes an async code-source sync task.
+	ProcessCodeSourceSync(ctx context.Context, t *asynq.Task) error
 }
 
 // KnowledgeRepository defines the interface for knowledge repositories.
