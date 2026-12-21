@@ -1221,31 +1221,31 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 		if err := access.RequireKBTransfer(ctx, sourceKB, reserved, access.KBTransferClone); err != nil {
 			return nil, nil, err
 		}
-		var faqConfig *types.FAQConfig
-		if sourceKB.FAQConfig != nil {
-			cfg := *sourceKB.FAQConfig
-			faqConfig = &cfg
+		// Copy the full KB configuration (indexing strategy, graph switch,
+		// question generation, gaze/auto-tag config, models, storage) so a
+		// clone behaves like its source; only identity and runtime fields are
+		// reset. VectorStoreID is preserved so the clone lands on the same
+		// physical index (GORM `<-:create` permits the value at INSERT).
+		targetKB, err = cloneKnowledgeBaseConfiguration(sourceKB)
+		if err != nil {
+			return nil, nil, err
 		}
-		// Preserve VectorStoreID so the cloned KB lands on the same
-		// physical index. GORM `<-:create` permits the value at INSERT.
-		targetKB = &types.KnowledgeBase{
-			ID:                    destinationID,
-			CreatorID:             creatorID,
-			Name:                  sourceKB.Name,
-			Type:                  sourceKB.Type,
-			Description:           sourceKB.Description,
-			TenantID:              tenantID,
-			ChunkingConfig:        sourceKB.ChunkingConfig,
-			ImageProcessingConfig: sourceKB.ImageProcessingConfig,
-			EmbeddingModelID:      sourceKB.EmbeddingModelID,
-			SummaryModelID:        sourceKB.SummaryModelID,
-			VLMConfig:             sourceKB.VLMConfig,
-			StorageProviderConfig: sourceKB.StorageProviderConfig,
-			StorageBackendID:      sourceKB.StorageBackendID,
-			StorageConfig:         sourceKB.StorageConfig,
-			FAQConfig:             faqConfig,
-			VectorStoreID:         sourceKB.VectorStoreID,
-		}
+		now := time.Now()
+		targetKB.ID = destinationID
+		targetKB.TenantID = tenantID
+		targetKB.Name = sourceKB.Name
+		targetKB.CreatorID = creatorID
+		targetKB.CreatedAt = now
+		targetKB.UpdatedAt = now
+		targetKB.IsTemporary = false
+		targetKB.IsPinned = false
+		targetKB.PinnedAt = nil
+		targetKB.KnowledgeCount = 0
+		targetKB.ChunkCount = 0
+		targetKB.IsProcessing = false
+		targetKB.ProcessingCount = 0
+		targetKB.ShareCount = 0
+		targetKB.CreatorName = ""
 		// The clone is owned by the caller, not the original creator —
 		// otherwise a Contributor copying someone else's KB would still
 		// not be able to edit the result. Skip synthetic API-key users

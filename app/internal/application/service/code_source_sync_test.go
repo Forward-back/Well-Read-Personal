@@ -75,6 +75,21 @@ func codeSourceTestCtx() context.Context {
 	return context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
 }
 
+type codeSyncKBService struct {
+	interfaces.KnowledgeBaseService
+	kb      *types.KnowledgeBase
+	updates int
+}
+
+func (s *codeSyncKBService) GetKnowledgeBaseByID(context.Context, string) (*types.KnowledgeBase, error) {
+	return s.kb, nil
+}
+
+func (s *codeSyncKBService) UpdateKnowledgeBase(context.Context, string, string, string, *types.KnowledgeBaseConfig) (*types.KnowledgeBase, error) {
+	s.updates++
+	return s.kb, nil
+}
+
 func TestStartCodeSourceSyncAdmitsWithoutTouchingSource(t *testing.T) {
 	_, svc, taskRepo, _, _ := newCodeSourceServiceFixture(t)
 	enqueuer := &codeSourceTaskEnqueuer{}
@@ -312,9 +327,12 @@ func TestProcessCodeSourceSyncSucceededAndIdempotent(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	_, svc, taskRepo, _, _ := newCodeSourceServiceFixture(t,
+	db, svc, taskRepo, _, _ := newCodeSourceServiceFixture(t,
 		&types.Knowledge{}, &types.Chunk{}, &types.KnowledgeNode{}, &types.KnowledgeEdge{})
 	svc.ragEngine = &codeSourceFakeEngine{}
+	svc.graphRepo = repository.NewKnowledgeGraphRepository(db)
+	kbSvc := &codeSyncKBService{kb: &types.KnowledgeBase{ID: "kb-1", TenantID: 7}}
+	svc.kbService = kbSvc
 	ctx := codeSourceTestCtx()
 	req := &types.CodeSourceRequest{Kind: types.CodeSourceLocal, Path: dir}
 	key, _ := codeSourceKey(req)
@@ -335,6 +353,9 @@ func TestProcessCodeSourceSyncSucceededAndIdempotent(t *testing.T) {
 	row := codeSourceTaskFor(t, taskRepo, 7, task.ID)
 	if row.Status != types.CodeSourceTaskSucceeded || row.Result == "" || row.Attempt != 1 {
 		t.Fatalf("task = %+v", row)
+	}
+	if kbSvc.updates != 0 || kbSvc.kb.GraphEnabled {
+		t.Fatalf("code sync must not enable graph: updates=%d graph_enabled=%v", kbSvc.updates, kbSvc.kb.GraphEnabled)
 	}
 	var result types.CodeSourceSyncResult
 	if err := json.Unmarshal([]byte(row.Result), &result); err != nil {

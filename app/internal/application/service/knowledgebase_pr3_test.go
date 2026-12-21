@@ -349,6 +349,29 @@ func TestCopyKnowledgeBase_Defenses(t *testing.T) {
 		assert.Equal(t, storeA, *stored.VectorStoreID)
 	})
 
+	t.Run("dstKB empty -> new KB inherits graph and indexing configuration", func(t *testing.T) {
+		repo := newFakeKBRepo()
+		srcKB := mkKB("src", 1, "embed-1", nil)
+		srcKB.GraphEnabled = true
+		srcKB.CardCoarseEnabled = true
+		srcKB.IndexingStrategy = types.IndexingStrategy{
+			VectorEnabled: true, KeywordEnabled: true, GraphEnabled: true,
+		}
+		srcKB.QuestionGenerationConfig = &types.QuestionGenerationConfig{Enabled: true, QuestionCount: 3}
+		repo.rows["src"] = srcKB
+		svc := newPR3KBService(repo, &fakeRegistry{}, &fakeOwnership{})
+
+		_, tgt, err := svc.CopyKnowledgeBase(copyTaskTestContext(t, repo, ""), "src", "")
+		require.NoError(t, err)
+		stored := repo.rows[tgt.ID]
+		require.NotNil(t, stored)
+		assert.True(t, stored.GraphEnabled)
+		assert.True(t, stored.CardCoarseEnabled)
+		assert.True(t, stored.IndexingStrategy.GraphEnabled)
+		require.NotNil(t, stored.QuestionGenerationConfig)
+		assert.True(t, stored.QuestionGenerationConfig.Enabled)
+	})
+
 	t.Run("dstKB empty + source nil VectorStoreID -> new target nil too", func(t *testing.T) {
 		repo := newFakeKBRepo()
 		repo.rows["src"] = mkKB("src", 1, "embed-1", nil)

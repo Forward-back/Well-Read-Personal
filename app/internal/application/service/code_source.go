@@ -392,20 +392,6 @@ func (s *knowledgeService) executeCodeSourceSync(
 	if graphErr != nil {
 		result.GraphError = graphErr.Error()
 		logger.Warnf(ctx, "[code-source] graph rebuild %s failed: %v", sourceKey, graphErr)
-	} else if s.graphRepo != nil {
-		enabled := true
-		kb.GraphEnabled = true
-		kb.CardCoarseEnabled = true
-		if _, err := s.kbService.UpdateKnowledgeBase(graphCtx, kb.ID, kb.Name, kb.Description,
-			&types.KnowledgeBaseConfig{
-				ChunkingConfig:        kb.ChunkingConfig,
-				ImageProcessingConfig: kb.ImageProcessingConfig,
-				IndexingStrategy:      &kb.IndexingStrategy,
-				GraphEnabled:          &enabled,
-				CardCoarseEnabled:     &enabled,
-			}); err != nil {
-			logger.Warnf(ctx, "[code-source] enable graph for kb %s failed: %v", kb.ID, err)
-		}
 	}
 	result.CardFailed = cardFailed
 	if cardFailed > 0 {

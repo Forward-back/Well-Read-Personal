@@ -2210,8 +2210,8 @@ const handleManualCreate = () => {
 function handleCodeSourceSynced() {
   if (!kbId.value) return
   void loadKnowledgeFiles(kbId.value)
-  // A successful sync auto-enables the KB graph; refresh info so graph-gated
-  // UI (relation graph entry) reflects the new state immediately.
+  // Sync updates document counts and storage; refresh KB info. Graph stays
+  // under explicit user control (no auto-enable on sync).
   void loadKnowledgeBaseInfo(kbId.value, true)
 }
 
