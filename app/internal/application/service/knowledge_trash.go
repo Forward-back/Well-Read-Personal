@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"gaze/internal/application/access"
 	"gaze/internal/application/service/retriever"
 	werrors "gaze/internal/errors"
 	"gaze/internal/logger"
@@ -171,6 +172,17 @@ func (s *knowledgeService) ProcessKnowledgeListTrash(ctx context.Context, t *asy
 		if tenant, terr := s.tenantRepo.GetTenantByID(ctx, payload.TenantID); terr == nil && tenant != nil {
 			ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 		}
+	}
+	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, payload.KnowledgeBaseID)
+	if err != nil {
+		return err
+	}
+	if kb == nil || kb.ID != payload.KnowledgeBaseID || kb.TenantID != payload.TenantID {
+		return fmt.Errorf("trash task KB binding changed: %w", asynq.SkipRetry)
+	}
+	ctx, err = access.WithKBTaskWrite(ctx, kb, payload.TenantID)
+	if err != nil {
+		return fmt.Errorf("trash task KB does not belong to its tenant: %w", asynq.SkipRetry)
 	}
 	const batchSize = 100
 	for start := 0; start < len(ids); start += batchSize {

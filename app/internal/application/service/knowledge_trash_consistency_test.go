@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hibiken/asynq"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
@@ -197,6 +198,39 @@ func TestPurgeTrashExpiredFindsEntriesBeyondFirstPage(t *testing.T) {
 	}
 	if row, _ := kbRepo.GetKnowledgeUnscoped(ctx, 7, "doc-old"); row != nil {
 		t.Fatal("expired row behind newer trash entries should be purged")
+	}
+}
+
+func TestProcessKnowledgeListTrashWorkerGrantsKBWrite(t *testing.T) {
+	db := newTrashTestDB(t, &types.Knowledge{}, &types.Chunk{})
+	kbRepo := repository.NewKnowledgeRepository(db)
+	chunkRepo := repository.NewChunkRepository(db)
+	kb := &types.KnowledgeBase{ID: "kb-1", TenantID: 7}
+	for _, id := range []string{"doc-active-1", "doc-active-2"} {
+		if err := kbRepo.CreateKnowledge(context.Background(), &types.Knowledge{
+			ID: id, TenantID: 7, KnowledgeBaseID: kb.ID, Title: id, FileName: id + ".md",
+			FileType: "md", Type: types.KnowledgeTypeManual, ParseStatus: types.ParseStatusCompleted,
+			EnableStatus: "enabled", CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		}); err != nil {
+			t.Fatalf("seed active %s: %v", id, err)
+		}
+	}
+	svc := &knowledgeService{
+		repo:      kbRepo,
+		chunkRepo: chunkRepo,
+		kbService: &trashTestKBService{kbs: map[string]*types.KnowledgeBase{kb.ID: kb}},
+	}
+	payload, _ := json.Marshal(types.KnowledgeListTrashPayload{
+		TenantID: 7, KnowledgeBaseID: kb.ID, KnowledgeIDs: []string{"doc-active-1", "doc-active-2"},
+	})
+	if err := svc.ProcessKnowledgeListTrash(context.Background(), asynq.NewTask(types.TypeKnowledgeListTrash, payload)); err != nil {
+		t.Fatalf("process list trash: %v", err)
+	}
+	for _, id := range []string{"doc-active-1", "doc-active-2"} {
+		row, err := kbRepo.GetKnowledgeUnscoped(context.Background(), 7, id)
+		if err != nil || row == nil || !row.DeletedAt.Valid {
+			t.Fatalf("row %s should be trashed, got %+v, %v", id, row, err)
+		}
 	}
 }
 
