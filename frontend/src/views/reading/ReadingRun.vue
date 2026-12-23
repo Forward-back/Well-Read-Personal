@@ -937,35 +937,6 @@
               <span class="rv-report-md__count" aria-live="polite">
                 {{ $t('reading.reportCharCount', { count: reportDraft.length }) }}
               </span>
-              <div class="rv-report-md__modes" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  :aria-selected="reportMode === 'edit'"
-                  :class="{ active: reportMode === 'edit' }"
-                  @click="reportMode = 'edit'"
-                >
-                  {{ $t('reading.reportModeEdit') }}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  :aria-selected="reportMode === 'split'"
-                  :class="{ active: reportMode === 'split' }"
-                  @click="reportMode = 'split'"
-                >
-                  {{ $t('reading.reportModeSplit') }}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  :aria-selected="reportMode === 'preview'"
-                  :class="{ active: reportMode === 'preview' }"
-                  @click="reportMode = 'preview'"
-                >
-                  {{ $t('reading.reportModePreview') }}
-                </button>
-              </div>
               <button
                 type="button"
                 class="rv-report-md__fullscreen"
@@ -977,46 +948,13 @@
                 <t-icon :name="reportFullscreen ? 'fullscreen-exit' : 'fullscreen'" />
               </button>
             </div>
-            <div class="rv-report-md__body" :class="`is-${reportMode}`">
-              <div class="rv-report-ed-pane">
-                <textarea
-                  v-model="reportDraft"
-                  class="rv-report-page__input"
-                  spellcheck="false"
-                />
-              </div>
-              <div class="rv-report-pv-pane">
-                <div class="reading-report-preview">
-                  <template v-for="(part, index) in reportPreviewParts" :key="index">
-                    <section v-if="part.kind === 'mermaid' && run?.argument_chain_mermaid" class="rv-argument">
-                      <div class="rv-argument__head">
-                        <span class="rv-block-label">{{ $t('reading.argumentChain') }}</span>
-                        <button
-                          v-if="argumentChainSvg"
-                          type="button"
-                          class="rv-text-btn"
-                          @click="openArgumentFullscreen"
-                        >
-                          {{ $t('reading.mermaidFullscreen') }}
-                        </button>
-                      </div>
-                      <div
-                        v-if="argumentChainSvg"
-                        class="rv-argument__canvas"
-                        @click="handleArgumentClick"
-                        v-html="argumentChainSvg"
-                      />
-                      <p v-else class="rv-hint">{{ $t('reading.argumentChainRendering') }}</p>
-                    </section>
-                    <div
-                      v-else-if="part.kind === 'markdown'"
-                      class="reading-report-preview__markdown"
-                      v-html="part.html"
-                    />
-                  </template>
-                </div>
-              </div>
-            </div>
+            <MarkdownEditorAsync
+              v-model="reportDraft"
+              class="rv-report-md__editor"
+              default-mode="split"
+              :show-outline="false"
+              @preview-click="handleReportPreviewClick"
+            />
           </div>
         </div>
       </div>
@@ -1216,7 +1154,7 @@ import DocumentPreview from '@/components/document-preview.vue'
 import { useShellUiStore } from '@/stores/shellUi'
 import { openMermaidFullscreen } from '@/utils/mermaidViewer'
 import { renderMermaidToSvg } from '@/utils/mermaidShared'
-import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
+import MarkdownEditorAsync from '@/components/markdown/MarkdownEditorAsync'
 import { hydrateProtectedFileImages } from '@/utils/security'
 
 type ReadingDocOption = {
@@ -2707,28 +2645,9 @@ const reportSaving = ref(false)
 const reportDraft = ref('')
 const reportEdited = ref(false)
 const reportVersion = ref(0)
-const reportMode = ref<'edit' | 'split' | 'preview'>('split')
 const reportFullscreen = ref(false)
 const argumentChainSvg = ref('')
 let argumentChainRenderSeq = 0
-
-const reportPreviewParts = computed<Array<{ kind: 'markdown'; html: string } | { kind: 'mermaid' }>>(() => {
-  const draft = reportDraft.value
-  const parts: Array<{ kind: 'markdown'; html: string } | { kind: 'mermaid' }> = []
-  const fence = /```mermaid\s*\n?[\s\S]*?```/g
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = fence.exec(draft))) {
-    const before = draft.slice(lastIndex, match.index).trim()
-    if (before) parts.push({ kind: 'markdown', html: renderDocumentPreviewMarkdown(before) })
-    parts.push({ kind: 'mermaid' })
-    lastIndex = match.index + match[0].length
-  }
-  const rest = draft.slice(lastIndex).trim()
-  if (rest) parts.push({ kind: 'markdown', html: renderDocumentPreviewMarkdown(rest) })
-  if (!parts.length) parts.push({ kind: 'markdown', html: renderDocumentPreviewMarkdown(draft) })
-  return parts
-})
 
 async function renderArgumentChain() {
   const source = run.value?.argument_chain_mermaid?.trim() || ''
@@ -2760,7 +2679,7 @@ const argumentEvidenceNodes = computed(() => {
 
 function handleArgumentClick(event: MouseEvent) {
   const target = event.target as Element | null
-  const node = target?.closest('[id^="flowchart-E"]') as Element | null
+  const node = target?.closest('[id*="flowchart-E"]') as Element | null
   const match = node?.id?.match(/flowchart-(E\d+)-\d+/)
   const evidence = match ? argumentEvidenceNodes.value[match[1]] : null
   if (evidence) {
@@ -2768,6 +2687,21 @@ function handleArgumentClick(event: MouseEvent) {
     return
   }
   openArgumentFullscreen()
+}
+
+function handleReportPreviewClick(event: MouseEvent) {
+  const target = event.target as Element | null
+  if (!target) return
+  const node = target.closest('[id*="flowchart-E"]') as Element | null
+  const match = node?.id?.match(/flowchart-(E\d+)-\d+/)
+  const evidence = match ? argumentEvidenceNodes.value[match[1]] : null
+  if (evidence) {
+    void openEvidence(evidence)
+    return
+  }
+  if (argumentChainSvg.value && target.closest('.md-mermaid, [data-mermaid="true"]')) {
+    openArgumentFullscreen()
+  }
 }
 
 watch(
@@ -2918,7 +2852,6 @@ const openReportEditor = async () => {
     reportDraft.value = response.data.content
     reportEdited.value = response.data.edited
     reportVersion.value = response.data.version || 0
-    reportMode.value = 'split'
     reportFullscreen.value = false
     reportDialogVisible.value = true
   } catch (err: any) {
@@ -6618,6 +6551,12 @@ onBeforeUnmount(() => {
   background: var(--rv-bg);
   border: 1px solid var(--rv-hair);
   border-radius: var(--rv-r);
+}
+
+.rv-report-md__editor {
+  flex: 1;
+  height: auto;
+  min-height: 0;
 }
 
 .rv-report-md.is-fullscreen {

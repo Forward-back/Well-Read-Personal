@@ -322,11 +322,10 @@ async function main() {
     }, titleB)
     check('ui-purge-click', clickedPurge, 'clicked purge for docB')
     await page.waitForFunction(() => {
-      const dialog = document.querySelector('.t-dialog')
-      return dialog && dialog.innerText.includes('彻底删除')
+      return [...document.querySelectorAll('.t-dialog')].some((d) => (d.offsetWidth || d.offsetHeight) && d.innerText.includes('此操作不可恢复'))
     }, { timeout: 10000 })
     const confirmedPurge = await page.evaluate(() => {
-      const dialog = [...document.querySelectorAll('.t-dialog')].find((d) => d.innerText.includes('彻底删除'))
+      const dialog = [...document.querySelectorAll('.t-dialog')].find((d) => (d.offsetWidth || d.offsetHeight) && d.innerText.includes('此操作不可恢复'))
       const btn = dialog && [...dialog.querySelectorAll('button')].find((b) => b.innerText.trim() === '彻底删除')
       if (!btn) return false
       btn.click()

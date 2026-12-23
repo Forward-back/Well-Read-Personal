@@ -110,6 +110,45 @@ func (h *SkillHandler) ListCatalog(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": rows})
 }
 
+// GetCatalogFile godoc
+// @Summary      Read a catalog skill file
+// @Description  Returns the prompt instructions stored for a catalog skill.
+// @Tags         Skills
+// @Produce      json
+// @Param        id    path   string  true   "Catalog skill ID"
+// @Param        path  query  string  false  "File path (SKILL.md)"
+// @Success      200   {object}  map[string]interface{}
+// @Security     Bearer
+// @Router       /skills/catalog/{id}/files/content [get]
+func (h *SkillHandler) GetCatalogFile(c *gin.Context) {
+	if h.catalog == nil {
+		_ = c.Error(apperrors.NewInternalServerError("skill catalog is not configured"))
+		return
+	}
+	requestedPath := strings.TrimPrefix(strings.TrimSpace(c.Query("path")), "/")
+	if requestedPath == "" {
+		requestedPath = "SKILL.md"
+	}
+	if requestedPath != "SKILL.md" {
+		_ = c.Error(apperrors.NewNotFoundError("技能文件不存在"))
+		return
+	}
+	entity, err := h.catalog.GetCatalogDefinition(
+		c.Request.Context(), sandboxConfigTenantID(c), c.Param("id"),
+	)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	content := entity.Instructions
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
+		"path":     "SKILL.md",
+		"size":     len(content),
+		"encoding": "utf-8",
+		"content":  content,
+	}})
+}
+
 // RegisterCatalog godoc
 // @Summary      Add a skill to the workspace catalog
 // @Description  Records a prompt-only skill. Multipart field "file" takes a single SKILL.md (zip kept for compatibility); JSON {name,description,version,instructions} creates one from the online editor.

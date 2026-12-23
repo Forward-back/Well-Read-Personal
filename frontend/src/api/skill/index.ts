@@ -1,5 +1,14 @@
 import { del, get, post, postUpload, put } from "../../utils/request";
-import type { ConfigSkillFileContent, ConfigSkillFileEntry } from "../system";
+
+export interface SkillCatalogFileContent {
+  path: string;
+  size: number;
+  encoding: string;
+  content?: string;
+  media_type?: string;
+  truncated?: boolean;
+  binary?: boolean;
+}
 
 // Skill信息
 export interface SkillInfo {
@@ -48,14 +57,6 @@ export interface SelectableSkill {
   description?: string
 }
 
-// 获取当前沙箱配置上可执行的 Skills；未传 sandboxConfigId 或
-// skills_available 为 false 时，前端应隐藏/禁用 Skills 配置
-export function listSkills(sandboxConfigId?: string) {
-  return get<{ data: SkillInfo[]; skills_available?: boolean }>('/api/v1/skills', {
-    params: sandboxConfigId ? { sandbox_config_id: sandboxConfigId } : {},
-  });
-}
-
 export function listSkillCatalog() {
   return get<{ data: SkillCatalogItem[] }>('/api/v1/skills/catalog');
 }
@@ -95,45 +96,6 @@ export function updateSkillCatalog(
   return put('/api/v1/skills/catalog/' + encodeURIComponent(id), payload);
 }
 
-export type SkillGrantSubjectType = 'user' | 'department'
-
-export interface SkillEditorGrant {
-  id: string
-  skill_id: string
-  subject_type: SkillGrantSubjectType
-  subject_id: string
-  created_by: string
-  created_at: string
-}
-
-export function listSkillGrants(skillId: string) {
-  return get<{ data: SkillEditorGrant[] }>(
-    '/api/v1/skills/' + encodeURIComponent(skillId) + '/grants',
-  )
-}
-
-export function createSkillGrant(
-  skillId: string,
-  payload: { subject_type: SkillGrantSubjectType; subject_id: string },
-) {
-  return post<{ data: SkillEditorGrant }>(
-    '/api/v1/skills/' + encodeURIComponent(skillId) + '/grants',
-    payload,
-  )
-}
-
-export function deleteSkillGrant(skillId: string, grantId: string) {
-  return del(
-    '/api/v1/skills/' + encodeURIComponent(skillId) + '/grants/' + encodeURIComponent(grantId),
-  )
-}
-
-export function registerSkillCatalogFromSource(source: string) {
-  return post<{ data: SkillCatalogRegisterResult }>('/api/v1/skills/catalog', { source }, {
-    timeout: 2 * 60 * 1000,
-  });
-}
-
 export interface SkillCatalogContentInput {
   name: string
   description: string
@@ -156,23 +118,12 @@ export function registerSkillCatalogFromFile(
   }, { timeout: 5 * 60 * 1000 }) as Promise<{ data: SkillCatalogRegisterResult }>;
 }
 
-export function installSkillCatalog(catalogId: string, sandboxConfigIds: string[]) {
-  return post<{ data: { installs: Record<string, string>; errors?: Record<string, string> } }>(
-    `/api/v1/skills/catalog/${catalogId}/install`,
-    { sandbox_config_ids: sandboxConfigIds },
-  );
-}
-
 export function deleteSkillCatalog(catalogId: string) {
   return del(`/api/v1/skills/catalog/${catalogId}`);
 }
 
-export function listCatalogSkillFiles(catalogId: string) {
-  return get<{ data: ConfigSkillFileEntry[] }>(`/api/v1/skills/catalog/${catalogId}/files`);
-}
-
 export function getCatalogSkillFile(catalogId: string, path: string) {
-  return get<{ data: ConfigSkillFileContent }>(`/api/v1/skills/catalog/${catalogId}/files/content`, {
+  return get<{ data: SkillCatalogFileContent }>(`/api/v1/skills/catalog/${catalogId}/files/content`, {
     params: { path },
   });
 }

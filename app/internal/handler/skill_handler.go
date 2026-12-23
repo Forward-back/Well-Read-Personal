@@ -15,6 +15,7 @@ type SkillHandler struct {
 
 type skillCatalogService interface {
 	ListCatalog(ctx context.Context, tenantID uint64) ([]service.SkillCatalogView, error)
+	GetCatalogDefinition(ctx context.Context, tenantID uint64, catalogID string) (*types.TenantSkillCatalogEntity, error)
 	ListSelectableCatalog(ctx context.Context, tenantID uint64) ([]service.SelectableSkillView, error)
 	SetCatalogEnabled(ctx context.Context, tenantID uint64, catalogID string, enabled bool) error
 	UpdateCatalogDefinition(ctx context.Context, tenantID uint64, catalogID string,

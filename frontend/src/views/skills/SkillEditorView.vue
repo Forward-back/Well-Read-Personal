@@ -109,11 +109,6 @@
           <div class="skp-markdown-head">
             <span class="skp-markdown-title">{{ $t('skillCatalog.mdTitle') }}<span class="skp-required" aria-hidden="true">*</span></span>
             <span class="skp-faint" aria-live="polite">{{ $t('skillCatalog.mdLimit', { count: form.instructions.length }) }}</span>
-            <div class="skp-mode-toggle" role="tablist">
-              <button type="button" role="tab" :aria-selected="mode === 'edit'" @click="mode = 'edit'">{{ $t('skillCatalog.modeEdit') }}</button>
-              <button type="button" role="tab" :aria-selected="mode === 'split'" @click="mode = 'split'">{{ $t('skillCatalog.modeSplit') }}</button>
-              <button type="button" role="tab" :aria-selected="mode === 'preview'" @click="mode = 'preview'">{{ $t('skillCatalog.modePreview') }}</button>
-            </div>
             <button
               type="button"
               class="skp-fullscreen-btn"
@@ -125,22 +120,16 @@
               <t-icon :name="markdownFullscreen ? 'fullscreen-exit' : 'fullscreen'" />
             </button>
           </div>
-          <div class="skp-markdown-body" :class="`is-${mode}`">
-            <div class="skp-ed-pane">
-              <textarea
-                id="skill-instructions"
-                v-model="form.instructions"
-                spellcheck="false"
-                maxlength="32000"
-                required
-                :aria-invalid="Boolean(errors.instructions)"
-                aria-describedby="skill-instructions-error"
-                :placeholder="$t('skillCatalog.instructionsPlaceholder')"
-              />
-              <p v-if="errors.instructions" id="skill-instructions-error" class="skp-field-error">{{ errors.instructions }}</p>
-            </div>
-            <div class="skp-pv-pane" v-html="previewHTML" />
-          </div>
+          <MarkdownEditorAsync
+            id="skill-instructions"
+            v-model="form.instructions"
+            class="skp-markdown-editor"
+            default-mode="edit"
+            :show-outline="false"
+            :aria-invalid="Boolean(errors.instructions)"
+            aria-describedby="skill-instructions-error"
+          />
+          <p v-if="errors.instructions" id="skill-instructions-error" class="skp-field-error">{{ errors.instructions }}</p>
         </div>
       </div>
     </div>
@@ -158,9 +147,7 @@ import {
   updateSkillCatalog,
   type SkillCatalogItem,
 } from '@/api/skill'
-import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
-import 'highlight.js/styles/github.css'
-import 'katex/dist/katex.min.css'
+import MarkdownEditorAsync from '@/components/markdown/MarkdownEditorAsync'
 
 const props = defineProps<{ item: SkillCatalogItem | null }>()
 const emit = defineEmits<{
@@ -171,7 +158,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const EMPTY_SNAPSHOT = JSON.stringify({ name: '', version: '', description: '', instructions: '', file: '' })
 const tab = ref<'file' | 'write'>(props.item ? 'write' : 'file')
-const mode = ref<'edit' | 'split' | 'preview'>('edit')
 const saving = ref(false)
 const markdownFullscreen = ref(false)
 const pendingFile = ref<File | null>(null)
@@ -185,7 +171,6 @@ const savedOrDiscarded = ref(false)
 let draftTimer: ReturnType<typeof setTimeout> | null = null
 let draftNoticeTimer: ReturnType<typeof setTimeout> | null = null
 
-const previewHTML = computed(() => renderDocumentPreviewMarkdown(form.instructions))
 const draftKey = computed(() => (props.item ? `skill-editor-draft:edit:${props.item.id}` : 'skill-editor-draft:new'))
 const serialize = () =>
   JSON.stringify({
@@ -206,8 +191,13 @@ const toggleMarkdownFullscreen = () => {
 const focusFirstError = async () => {
   await nextTick()
   const id = errors.name ? 'skill-name' : errors.description ? 'skill-description' : errors.instructions ? 'skill-instructions' : 'skill-file-error'
-  document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  if (id !== 'skill-file-error') document.getElementById(id)?.focus()
+  const target = document.getElementById(id)
+  target?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  if (id === 'skill-instructions') {
+    ;(target?.querySelector('.cm-content') as HTMLElement | null)?.focus()
+  } else if (id !== 'skill-file-error') {
+    target?.focus()
+  }
 }
 
 const clearDraft = () => {

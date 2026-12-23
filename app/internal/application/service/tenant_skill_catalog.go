@@ -150,6 +150,24 @@ func (s *TenantSkillService) SetCatalogEnabled(
 	return s.skills.UpdateCatalog(ctx, entity)
 }
 
+// GetCatalogDefinition returns one workspace skill definition for editing.
+func (s *TenantSkillService) GetCatalogDefinition(
+	ctx context.Context, tenantID uint64, catalogID string,
+) (*types.TenantSkillCatalogEntity, error) {
+	catalogID = strings.TrimSpace(catalogID)
+	if catalogID == "" {
+		return nil, apperrors.NewValidationError("缺少技能 ID")
+	}
+	entity, err := s.skills.GetCatalog(ctx, tenantID, catalogID)
+	if err != nil {
+		return nil, err
+	}
+	if entity == nil {
+		return nil, apperrors.NewNotFoundError("技能不存在")
+	}
+	return entity, nil
+}
+
 // ListCatalog returns every workspace skill definition.
 func (s *TenantSkillService) ListCatalog(
 	ctx context.Context, tenantID uint64,

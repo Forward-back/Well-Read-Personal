@@ -15,12 +15,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"gaze/internal/application/service"
+	apperrors "gaze/internal/errors"
 	"gaze/internal/middleware"
 	"gaze/internal/types"
 )
 
 type fakeSkillCatalog struct {
 	list        []service.SkillCatalogView
+	entity      *types.TenantSkillCatalogEntity
 	registerID  string
 	deleteErr   error
 	markdown    []byte
@@ -29,6 +31,13 @@ type fakeSkillCatalog struct {
 
 func (f *fakeSkillCatalog) ListCatalog(context.Context, uint64) ([]service.SkillCatalogView, error) {
 	return f.list, nil
+}
+
+func (f *fakeSkillCatalog) GetCatalogDefinition(context.Context, uint64, string) (*types.TenantSkillCatalogEntity, error) {
+	if f.entity == nil {
+		return nil, apperrors.NewNotFoundError("技能不存在")
+	}
+	return f.entity, nil
 }
 
 func (f *fakeSkillCatalog) ListSelectableCatalog(context.Context, uint64) ([]service.SelectableSkillView, error) {
@@ -78,9 +87,31 @@ func newCatalogRouter(h *SkillHandler) *gin.Engine {
 		c.Next()
 	})
 	r.GET("/skills/catalog", h.ListCatalog)
+	r.GET("/skills/catalog/:id/files/content", h.GetCatalogFile)
 	r.POST("/skills/catalog", h.RegisterCatalog)
 	r.DELETE("/skills/catalog/:id", h.DeleteCatalog)
 	return r
+}
+
+func TestGetCatalogFileReturnsInstructions(t *testing.T) {
+	catalog := &fakeSkillCatalog{entity: &types.TenantSkillCatalogEntity{
+		ID: "cat-1", Name: "pdf", Instructions: "## 步骤\n\n1. 阅读\n",
+	}}
+	router := newCatalogRouter(NewSkillHandler(catalog))
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/skills/catalog/cat-1/files/content?path=SKILL.md", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	var body struct {
+		Success bool `json:"success"`
+		Data    struct {
+			Path    string `json:"path"`
+			Content string `json:"content"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	require.True(t, body.Success)
+	require.Equal(t, "SKILL.md", body.Data.Path)
+	require.Contains(t, body.Data.Content, "1. 阅读")
 }
 
 func TestListCatalogReturnsDefinitions(t *testing.T) {

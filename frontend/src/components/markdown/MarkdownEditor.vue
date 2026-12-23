@@ -21,7 +21,7 @@
         <button type="button" :class="{ 'is-on': searchOpen }" @click="toggleSearch">
           {{ $t('markdownEditor.search') }}
         </button>
-        <button v-if="knowledgeBaseId && !readonly" type="button" :disabled="uploading" @click="pickImage">
+        <button v-if="allowImages && knowledgeBaseId && !readonly" type="button" :disabled="uploading" @click="pickImage">
           {{ $t('markdownEditor.insertImage') }}
         </button>
         <slot name="actions" />
@@ -55,7 +55,7 @@
           @pointerdown="startSplitDrag"
         />
 
-        <section v-show="mode !== 'edit'" ref="previewEl" class="md-editor__preview markdown-body" @scroll="onPreviewScroll">
+        <section v-show="mode !== 'edit'" ref="previewEl" class="md-editor__preview markdown-body" @scroll="onPreviewScroll" @click="onPreviewClick">
           <div v-if="!modelValue.trim()" class="md-editor__empty">{{ $t('markdownEditor.emptyPreview') }}</div>
           <div v-else class="md-editor__preview-body" v-html="previewHtml" />
         </section>
@@ -92,7 +92,7 @@
       <button type="button" :title="$t('manualEditor.toolbar.codeBlock')" @click="insertCodeBlock">&lt;/&gt;</button>
       <button type="button" :title="$t('markdownEditor.wikiLink')" @click="applyWikiLink">[[ ]]</button>
       <button
-        v-if="knowledgeBaseId && !readonly"
+        v-if="allowImages && knowledgeBaseId && !readonly"
         type="button"
         :title="$t('markdownEditor.insertImage')"
         :disabled="uploading"
@@ -150,6 +150,7 @@ const props = withDefaults(
     showAskGaze?: boolean
     minHeight?: string
     knowledgeBaseId?: string
+    allowImages?: boolean
   }>(),
   {
     defaultMode: 'edit',
@@ -158,6 +159,7 @@ const props = withDefaults(
     showOutline: false,
     showAskGaze: false,
     minHeight: '320px',
+    allowImages: false,
   },
 )
 
@@ -165,6 +167,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
   'update:mode': [mode: EditorMode]
   'ask-gaze': [payload: { text: string; start: number; end: number }]
+  'preview-click': [event: MouseEvent]
 }>()
 
 const { t } = useI18n()
@@ -409,7 +412,7 @@ const assetInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
 
 function pickImage() {
-  if (props.readonly || uploading.value || !props.knowledgeBaseId) return
+  if (props.readonly || uploading.value || !props.allowImages || !props.knowledgeBaseId) return
   assetInput.value?.click()
 }
 
@@ -426,7 +429,7 @@ function imageFiles(files: File[]): File[] {
 }
 
 async function uploadImageFiles(files: File[], position?: number) {
-  if (!props.knowledgeBaseId || props.readonly) return
+  if (!props.allowImages || !props.knowledgeBaseId || props.readonly) return
   let images = imageFiles(files)
   if (!images.length) return
   if (images.length > MAX_IMAGE_UPLOAD) {
@@ -459,7 +462,7 @@ async function uploadImageFiles(files: File[], position?: number) {
 }
 
 function onEditorPaste(event: ClipboardEvent) {
-  if (!props.knowledgeBaseId || props.readonly) return
+  if (!props.allowImages || !props.knowledgeBaseId || props.readonly) return
   const files = Array.from(event.clipboardData?.files || [])
   if (!imageFiles(files).length) return
   event.preventDefault()
@@ -467,12 +470,16 @@ function onEditorPaste(event: ClipboardEvent) {
 }
 
 function onEditorDrop(event: DragEvent) {
-  if (!props.knowledgeBaseId || props.readonly) return
+  if (!props.allowImages || !props.knowledgeBaseId || props.readonly) return
   const files = Array.from(event.dataTransfer?.files || [])
   if (!imageFiles(files).length) return
   event.preventDefault()
   const dropPosition = editor.view.value?.posAtCoords({ x: event.clientX, y: event.clientY })
   void uploadImageFiles(files, dropPosition ?? editor.selection.from)
+}
+
+function onPreviewClick(event: MouseEvent) {
+  emit('preview-click', event)
 }
 
 function applyWikiLink() {

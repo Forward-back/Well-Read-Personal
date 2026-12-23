@@ -23,7 +23,7 @@ import { diffGazeLines, type GazeDiffLine } from '@/utils/gazeLineDiff';
 import { useI18n } from 'vue-i18n';
 import DocumentPreview from '@/components/document-preview.vue';
 import SettingDrawer from '@/components/settings/SettingDrawer.vue';
-import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue';
+import MarkdownEditorAsync from '@/components/markdown/MarkdownEditorAsync';
 import { getKnowledgeContent } from '@/api/knowledge-base/versions';
 import { activateDocDraftConflict, commitDocDraft, deleteDocDraft, getDocDraft, saveDocDraft, type DocDraft } from '@/api/knowledge-base/drafts';
 import LineDiffView from '@/components/LineDiffView.vue';
@@ -2439,10 +2439,11 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                 </div>
                 <div class="doc-merge-pane__right">
                   <div class="doc-merge-pane__title">{{ t('agentWorkspace.latestColumn') }}</div>
-                  <MarkdownEditor
+                  <MarkdownEditorAsync
                     class="doc-knowledge-editor"
                     :model-value="editorContent"
                     :knowledge-base-id="kbId"
+                    allow-images
                     default-mode="split"
                     :save-state="editorSaveState"
                     @update:model-value="onDocEditorChange"
@@ -2451,11 +2452,12 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
               </div>
             </div>
             <div v-else-if="editorLoading" class="chunk-page-loading"><t-loading size="small" /><span>{{ t('common.loading') }}</span></div>
-            <MarkdownEditor
+            <MarkdownEditorAsync
               v-else
               class="doc-knowledge-editor"
               :model-value="editorContent"
               :knowledge-base-id="kbId"
+              allow-images
               default-mode="split"
               :save-state="editorSaveState"
               :readonly="editorLocked && !editorMergeMode"

@@ -12,7 +12,7 @@
       </span>
     </header>
     <div class="editor-harness__body">
-      <MarkdownEditor
+      <MarkdownEditorAsync
         v-model="text"
         :readonly="readonly"
         :save-state="saveState"
@@ -27,7 +27,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue'
+import MarkdownEditorAsync from '@/components/markdown/MarkdownEditorAsync'
 
 const SEED = `# 标题一
 

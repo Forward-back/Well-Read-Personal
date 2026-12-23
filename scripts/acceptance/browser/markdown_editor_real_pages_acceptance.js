@@ -193,7 +193,7 @@ async function main() {
       const moved = await api('POST', '/api/v1/knowledge/folder', {
         kb_id: kbId,
         knowledge_ids: [knowledgeId],
-        folder_id: 'folder-root-' + kbId,
+        folder_path: '',
       })
       if (moved.status !== 200) throw new Error('move knowledge failed: ' + JSON.stringify(moved.body).slice(0, 300))
       ids = { kbId, knowledgeId }

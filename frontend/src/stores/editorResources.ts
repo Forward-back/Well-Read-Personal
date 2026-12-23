@@ -11,7 +11,7 @@ import {
   type ParserEngineInfo,
   type SystemInfo,
 } from '@/api/system'
-import { listSkillCatalog, listSkills, type SkillCatalogItem, type SkillInfo } from '@/api/skill'
+import { listSelectableSkills, listSkillCatalog, type SkillCatalogItem, type SkillInfo } from '@/api/skill'
 import { getAgentTypePresets, getPlaceholders, type AgentTypePreset, type PlaceholdersResponse } from '@/api/agent'
 import { getTenantRetrievalConfig } from '@/api/retrieval'
 import { isStorageConfigDenied } from './storageEngineAccess'
@@ -56,7 +56,6 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
   const storageAllowedProviders = ref<string[]>([])
   const skills = ref<SkillInfo[]>([])
   const skillsAvailable = ref(false)
-  const skillsConfigId = ref('')
   const skillCatalog = ref<SkillCatalogItem[]>([])
   const agentTypePresets = ref<AgentTypePreset[]>([])
   const promptTemplates = ref<PromptTemplatesConfig | null>(null)
@@ -114,23 +113,15 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
   async function ensureMcpServices(force = false): Promise<void> {
   }
 
-  async function ensureSkills(sandboxConfigId?: string, force = false): Promise<void> {
-    const configId = sandboxConfigId?.trim() || ''
-    if (configId !== skillsConfigId.value) {
-      force = true
-    }
+  async function ensureSkills(_sandboxConfigId?: string, force = false): Promise<void> {
     return runOnce('skills', force, async () => {
-      skillsConfigId.value = configId
-      if (!configId) {
-        skillsAvailable.value = false
-        skills.value = []
-        loadedAt.value.skills = Date.now()
-        return
-      }
       try {
-        const skillsRes = await listSkills(configId)
-        skillsAvailable.value = skillsRes.skills_available !== false
-        skills.value = skillsRes.data && skillsRes.data.length > 0 ? skillsRes.data : []
+        const skillsRes = await listSelectableSkills()
+        skills.value = (skillsRes.data || []).map((skill) => ({
+          name: skill.name,
+          description: skill.description || '',
+        }))
+        skillsAvailable.value = true
       } catch {
         skillsAvailable.value = false
         skills.value = []
@@ -215,7 +206,6 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
       storageAllowedProviders.value = []
       skills.value = []
       skillsAvailable.value = false
-      skillsConfigId.value = ''
       skillCatalog.value = []
       agentTypePresets.value = []
       promptTemplates.value = null

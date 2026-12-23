@@ -398,17 +398,15 @@ html[theme-mode="light"] .skills-page {
 .skp-markdown { display: flex; flex-direction: column; height: 100%; min-height: 0; border: 0; border-radius: 0; background: transparent; overflow: visible; }
 .skp-markdown-head { display: flex; align-items: center; gap: 10px; padding: 12px 0; background: transparent; border-bottom: 1px solid var(--skp-line-soft); flex-wrap: wrap; }
 .skp-markdown-title { font-size: 12px; font-weight: 700; color: var(--skp-ink-2); letter-spacing: 0.5px; }
-.skp-mode-toggle { margin-left: auto; display: flex; overflow: hidden; border: 1px solid var(--skp-line); border-radius: 9px 7px 10px 8px / 8px 10px 7px 9px; background: var(--skp-surface); }
-.skp-mode-toggle button { border: 0; border-right: 1px solid var(--skp-line-soft); background: none; padding: 4px 12px; font-size: 12px; color: var(--skp-ink-3); cursor: pointer; font-family: inherit; }
-.skp-mode-toggle button:last-child { border-right: 0; }
-.skp-mode-toggle button.active { background: var(--skp-accent-deep); color: #f7f4ec; }
+.skp-markdown-editor { flex: 1; height: auto; min-height: 0; }
+.skp-markdown > .skp-field-error { flex: none; margin: 0; padding: 8px 0 12px; }
 .skp-fullscreen-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 24px;
-  margin-left: 8px;
+  margin-left: auto;
   padding: 0;
   border: 1px solid var(--skp-line);
   border-radius: 7px 6px 8px 7px / 7px 8px 6px 7px;
@@ -432,6 +430,12 @@ html[theme-mode="light"] .skills-page {
 }
 
 .skp-markdown.is-fullscreen .skp-markdown-head { flex: none; }
+
+.skp-markdown.is-fullscreen .skp-markdown-editor {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
 
 .skp-markdown.is-fullscreen .skp-markdown-body {
   flex: 1;

@@ -250,10 +250,11 @@
             </div>
             <div class="agent-merge-pane__right">
               <div class="agent-merge-pane__col-title">{{ $t('agentWorkspace.latestColumn') }}</div>
-              <MarkdownEditor
+              <MarkdownEditorAsync
                 class="agent-merge-pane__editor"
                 :model-value="editorContent"
                 :knowledge-base-id="currentDoc?.knowledge_id === currentDocId ? currentDoc?.knowledge_base_id : undefined"
+                allow-images
                 default-mode="edit"
                 :show-outline="false"
                 :save-state="draftSaveState"
@@ -308,7 +309,7 @@
               <span v-else-if="step.status === 'blocked'" class="agent-plan-step__hint">{{ $t('agentWorkspace.planStepBlocked') }}</span>
             </div>
           </div>
-          <MarkdownEditor
+          <MarkdownEditorAsync
             class="agent-plan-pane__editor"
             :model-value="planContent"
             default-mode="edit"
@@ -320,12 +321,13 @@
         <div v-else-if="!currentDocId" class="agent-editor__empty">
           <p>{{ $t('agentWorkspace.selectDoc') }}</p>
         </div>
-        <MarkdownEditor
+        <MarkdownEditorAsync
           v-else
           :key="currentDocId"
           class="agent-editor__md"
           :model-value="editorContent"
           :knowledge-base-id="currentDoc?.knowledge_id === currentDocId ? currentDoc?.knowledge_base_id : undefined"
+          allow-images
           default-mode="edit"
           :show-outline="false"
           :save-state="draftSaveState"
@@ -1023,7 +1025,7 @@ import {
 } from 'tdesign-icons-vue-next'
 import PageTopbar from '@/components/layout/PageTopbar.vue'
 import { useAgentIdentityStore } from '@/stores/agentIdentity'
-import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue'
+import MarkdownEditorAsync from '@/components/markdown/MarkdownEditorAsync'
 import TraceSourceIcon from '@/views/chat/components/TraceSourceIcon.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
 import LineDiffView, { type LineDiffRow } from '@/components/LineDiffView.vue'
