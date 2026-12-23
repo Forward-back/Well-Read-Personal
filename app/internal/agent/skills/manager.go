@@ -97,11 +97,6 @@ type Manager struct {
 	loader     *Loader
 	sandboxMgr sandbox.Manager
 
-	// tenantSource holds the skills installed into this run's sandbox image.
-	// When set it is the only source the model is told about: a host skill
-	// directory is not what execution would find inside the sandbox.
-	tenantSource SkillSource
-
 	// Configuration
 	skillDirs     []string
 	allowedSkills []string // Empty means all skills are allowed
@@ -143,32 +138,13 @@ func (m *Manager) IsEnabled() bool {
 	return m.enabled
 }
 
-// WithTenantSource attaches the skills an administrator installed into the
-// sandbox config this run booted from. It is part of construction - callers
-// must invoke it before Initialize, i.e. before the engine can reach the
-// manager - so it takes no lock.
-func (m *Manager) WithTenantSource(source SkillSource) *Manager {
-	m.tenantSource = source
-	return m
-}
-
-// resolveSource decides which source owns one skill name. An installed image
-// is the only copy the sandbox can run: falling back to a host skill directory
-// would advertise files that are not in the image.
+// resolveSource returns the host skill loader for one skill name.
 func (m *Manager) resolveSource(skillName string) SkillSource {
-	if m.tenantSource != nil {
-		return m.tenantSource
-	}
 	return m.loader
 }
 
-// discoverAllSkills returns the set the model is told about. When skills are
-// installed into the sandbox image, that image is the source of truth; a host
-// skill directory is not what execution would find inside the sandbox.
+// discoverAllSkills returns the set the model is told about.
 func (m *Manager) discoverAllSkills() ([]*SkillMetadata, error) {
-	if m.tenantSource != nil {
-		return m.tenantSource.DiscoverSkills()
-	}
 	return m.loader.Reload()
 }
 
@@ -290,27 +266,10 @@ func (m *Manager) ListSkillFiles(ctx context.Context, skillName string) ([]strin
 	return m.resolveSource(skillName).ListSkillFiles(skillName)
 }
 
-// SandboxSkillDir reports where a skill lives inside the sandbox image, and
-// whether that path means anything to say out loud.
-//
-// Only an installed skill has one. A host skill is uploaded from the Gaze
-// machine for the session, so its original base path names a directory that no
-// sandbox shell command can reach — telling the model about it would be worse
-// than saying nothing.
+// SandboxSkillDir reports where a skill lives inside the sandbox image. Host
+// skills are uploaded per session, so there is no persistent sandbox path.
 func (m *Manager) SandboxSkillDir(skillName string) (string, bool) {
-	if m == nil || !m.enabled || !m.isSkillAllowed(skillName) {
-		return "", false
-	}
-	image, ok := m.resolveSource(skillName).(imageSkillSource)
-	if !ok {
-		return "", false
-	}
-	dir, err := image.GetSkillBasePath(skillName)
-	if err != nil {
-		return "", false
-	}
-	dir = strings.TrimSpace(dir)
-	return dir, dir != ""
+	return "", false
 }
 
 // sessionFileStoreFromManager returns the sandbox manager's effective

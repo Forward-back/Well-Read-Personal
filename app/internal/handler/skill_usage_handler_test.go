@@ -44,7 +44,7 @@ func TestGetCatalogUsageReturnsStats(t *testing.T) {
 		Calls30Days: 3,
 		Weeks:       []service.SkillUsageWeek{{WeekStart: "2026-12-01", Count: 3}},
 	}}
-	handler := NewSkillHandlerWithUsage(&fakeUsableSkillLister{}, nil, usage)
+	handler := NewSkillHandlerWithUsage(nil, usage)
 	router := newSkillUsageRouter(handler)
 
 	w := httptest.NewRecorder()
@@ -61,7 +61,7 @@ func TestGetCatalogUsageReturnsStats(t *testing.T) {
 }
 
 func TestGetCatalogUsageWithoutServiceFails(t *testing.T) {
-	router := newSkillUsageRouter(NewSkillHandler(&fakeUsableSkillLister{}, nil))
+	router := newSkillUsageRouter(NewSkillHandler(nil))
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/skills/catalog/cat-1/usage", nil))
 	require.Equal(t, http.StatusInternalServerError, w.Code)

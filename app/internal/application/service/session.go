@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"gaze/internal/application/repository"
 	"gaze/internal/config"
 	"gaze/internal/engine"
 	apperrors "gaze/internal/errors"
@@ -109,15 +108,10 @@ type sessionService struct {
 	sandboxResolver       sandbox.TenantSandboxResolver
 	sandboxPinner         *SessionSandboxPinner
 	sandboxPolicy         WorkspaceSandboxPolicy
-	memoryService         interfaces.MemoryService // Service for cross-session long-term memory
-	// sandboxConfigRepo and tenantSkillRepo answer "which installed skills can
-	// this turn actually invoke". They are repositories rather than
-	// TenantSkillService because that service depends on this one.
-	sandboxConfigRepo repository.TenantSandboxConfigRepository
-	tenantSkillRepo   repository.TenantSkillRepository
-	ragEngine         engine.RAGEngine                  // Retrieval/generation engine (YLSW)
-	docVersions       interfaces.DocumentVersionService // Citation version binding
-	graphRecall       interfaces.KnowledgeGraphRecallService
+	memoryService         interfaces.MemoryService          // Service for cross-session long-term memory
+	ragEngine             engine.RAGEngine                  // Retrieval/generation engine (YLSW)
+	docVersions           interfaces.DocumentVersionService // Citation version binding
+	graphRecall           interfaces.KnowledgeGraphRecallService
 }
 
 // NewSessionService creates a new session service instance with all required dependencies
@@ -139,8 +133,6 @@ func NewSessionService(cfg *config.Config,
 	sandboxPinner *SessionSandboxPinner,
 	sandboxPolicy WorkspaceSandboxPolicy,
 	memoryService interfaces.MemoryService,
-	sandboxConfigRepo repository.TenantSandboxConfigRepository,
-	tenantSkillRepo repository.TenantSkillRepository,
 	ragEngine engine.RAGEngine,
 	docVersions interfaces.DocumentVersionService,
 	graphRecall interfaces.KnowledgeGraphRecallService,
@@ -164,8 +156,6 @@ func NewSessionService(cfg *config.Config,
 		sandboxPinner:         sandboxPinner,
 		sandboxPolicy:         sandboxPolicy,
 		memoryService:         memoryService,
-		sandboxConfigRepo:     sandboxConfigRepo,
-		tenantSkillRepo:       tenantSkillRepo,
 		ragEngine:             ragEngine,
 		docVersions:           docVersions,
 		graphRecall:           graphRecall,

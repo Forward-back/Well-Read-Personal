@@ -41,20 +41,11 @@ func (s *sessionService) DirectQA(
 		return fmt.Errorf("direct QA failed: load model: %w", err)
 	}
 
-	skillInjection, skillMeta, err := s.resolveSkillInjection(ctx, qaReq.Session.TenantID, qaReq.SkillID)
-	if err != nil {
-		return fmt.Errorf("direct QA failed: resolve skill: %w", err)
-	}
-
 	systemContent := directSystemPrompt
 	if s.cfg != nil {
 		if override := strings.TrimSpace(s.cfg.AgentSystemPromptOverride()); override != "" {
 			systemContent = override
 		}
-	}
-	if skillInjection != nil {
-		systemContent += "\n\n<skill name=\"" + skillInjection.Name + "\">\n" +
-			skillInjection.Instructions + "\n</skill>"
 	}
 
 	var webResults []*types.WebSearchResult
@@ -143,7 +134,6 @@ func (s *sessionService) DirectQA(
 	emit(event.EventAgentFinalAnswer, answerID, event.AgentFinalAnswerData{
 		Content: "",
 		Done:    true,
-		Skill:   skillMeta,
 	})
 
 	logger.Infof(ctx, "Direct QA completed, session: %s, answer chars: %d",

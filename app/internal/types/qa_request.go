@@ -54,7 +54,6 @@ type QARequest struct {
 	TagScopes           []TagScope         // Tag-constrained KB scopes from @mentions
 	MCPServiceIDs       []string           // Per-request MCP service IDs from @mentions
 	SkillNames          []string           // Per-request skill names from @mentions
-	SkillID             string             // Selected tenant skill for this turn; empty = none
 	ImageURLs           []string           // Image URLs for multimodal input
 	ImageDescription    string             // VLM-generated image description (fallback for non-vision models)
 	UserMessageID       string             // Created user message ID

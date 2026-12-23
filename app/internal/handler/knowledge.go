@@ -157,12 +157,12 @@ func (h *KnowledgeHandler) handleDuplicateKnowledgeError(c *gin.Context,
 	return false
 }
 
-// enqueueKnowledgeListDelete enqueues an async batch-delete task for the
+// enqueueKnowledgeListTrash enqueues an async move-to-trash task for the
 // given knowledge IDs and returns the asynq task ID.
-func (h *KnowledgeHandler) enqueueKnowledgeListDelete(
+func (h *KnowledgeHandler) enqueueKnowledgeListTrash(
 	ctx context.Context, tenantID uint64, kbID string, ids []string,
 ) (string, error) {
-	payload := types.KnowledgeListDeletePayload{
+	payload := types.KnowledgeListTrashPayload{
 		KnowledgeBaseID: kbID,
 		TenantID:        tenantID,
 		KnowledgeIDs:    ids,
@@ -173,7 +173,7 @@ func (h *KnowledgeHandler) enqueueKnowledgeListDelete(
 	if err != nil {
 		return "", fmt.Errorf("marshal payload: %w", err)
 	}
-	task := asynq.NewTask(types.TypeKnowledgeListDelete, payloadBytes,
+	task := asynq.NewTask(types.TypeKnowledgeListTrash, payloadBytes,
 		asynq.Queue(types.QueueMaintenance), asynq.MaxRetry(3), asynq.Timeout(2*time.Hour))
 	info, err := h.asynqClient.Enqueue(task)
 	if err != nil {
@@ -1705,7 +1705,7 @@ func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 
 // ClearKnowledgeBaseContents godoc
 // @Summary      清空知识库内容
-// @Description  删除知识库下的所有知识条目（异步任务）。知识库本身保留，仅清空其中的内容
+// @Description  将知识库下的所有活跃知识条目移入回收站（异步任务，30 天内可恢复）。知识库本身保留
 // @Tags         知识管理
 // @Accept       json
 // @Produce      json
@@ -1761,20 +1761,20 @@ func (h *KnowledgeHandler) ClearKnowledgeBaseContents(c *gin.Context) {
 		knowledgeIDs = append(knowledgeIDs, knowledge.ID)
 	}
 
-	taskID, err := h.enqueueKnowledgeListDelete(ctx, effectiveTenantID, kbID, knowledgeIDs)
+	taskID, err := h.enqueueKnowledgeListTrash(ctx, effectiveTenantID, kbID, knowledgeIDs)
 	if err != nil {
-		logger.Errorf(ctx, "Failed to enqueue knowledge list delete task: %v", err)
+		logger.Errorf(ctx, "Failed to enqueue knowledge list trash task: %v", err)
 		c.Error(errors.NewInternalServerError("Failed to enqueue cleanup task"))
 		return
 	}
 
-	logger.Infof(ctx, "Knowledge base contents clear task enqueued: %s, kb_id: %s, count: %d",
+	logger.Infof(ctx, "Knowledge base contents trash task enqueued: %s, kb_id: %s, count: %d",
 		taskID, secutils.SanitizeForLog(kbID), len(knowledgeIDs))
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"message": "Knowledge base contents clear task submitted",
-		"data":    gin.H{"deleted_count": len(knowledgeIDs)},
+		"message": "Knowledge base contents move-to-trash task submitted",
+		"data":    gin.H{"deleted_count": len(knowledgeIDs), "task_id": taskID},
 	})
 }
 

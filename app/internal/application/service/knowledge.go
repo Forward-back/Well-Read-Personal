@@ -89,6 +89,8 @@ type knowledgeService struct {
 	assetService interfaces.KnowledgeAssetService
 	// codeSourceTasks persists async code-source sync task state.
 	codeSourceTasks interfaces.CodeSourceSyncTaskRepository
+	draftRepo       interfaces.DocumentDraftRepository
+	pendingRepo     interfaces.AgentPendingRepository
 }
 
 const (
@@ -131,6 +133,8 @@ func NewKnowledgeService(
 	docVersions interfaces.DocumentVersionService,
 	assetService interfaces.KnowledgeAssetService,
 	codeSourceTasks interfaces.CodeSourceSyncTaskRepository,
+	draftRepo interfaces.DocumentDraftRepository,
+	pendingRepo interfaces.AgentPendingRepository,
 ) (interfaces.KnowledgeService, error) {
 	return &knowledgeService{
 		config:          config,
@@ -165,6 +169,8 @@ func NewKnowledgeService(
 		docVersions:     docVersions,
 		assetService:    assetService,
 		codeSourceTasks: codeSourceTasks,
+		draftRepo:       draftRepo,
+		pendingRepo:     pendingRepo,
 	}, nil
 }
 

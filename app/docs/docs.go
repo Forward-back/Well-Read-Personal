@@ -4111,7 +4111,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "删除知识库下的所有知识条目（异步任务）。知识库本身保留，仅清空其中的内容",
+                "description": "将知识库下的所有活跃知识条目移入回收站（异步任务，30 天内可恢复）。知识库本身保留",
                 "consumes": [
                     "application/json"
                 ],
@@ -10743,46 +10743,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/skills": {
-            "get": {
-                "security": [
-                    {
-                        "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "返回指定沙箱配置镜像内、智能体实际能调用的已安装技能（ready 且启用）。不传 sandbox_config_id 时列表为空。",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Skills"
-                ],
-                "summary": "获取当前沙箱配置上可执行的 Skills",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Sandbox config ID",
-                        "name": "sandbox_config_id",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Skills列表",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
-                }
-            }
-        },
         "/skills/catalog": {
             "get": {
                 "security": [
@@ -10793,7 +10753,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Returns every skill definition in this workspace and which sandbox configs it is installed on.",
+                "description": "Returns every skill definition in this workspace.",
                 "produces": [
                     "application/json"
                 ],
@@ -10837,7 +10797,7 @@ const docTemplate = `{
         },
         "/skills/catalog/{id}": {
             "delete": {
-                "description": "Refused while any sandbox still has an installation of this skill.",
+                "description": "Deletes the skill definition and its stored bundle.",
                 "tags": [
                     "Skills"
                 ],
@@ -10854,105 +10814,6 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
-                }
-            }
-        },
-        "/skills/catalog/{id}/files": {
-            "get": {
-                "description": "Lists the stored catalog bundle. Files belong to the skill definition, not a sandbox install.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Skills"
-                ],
-                "summary": "List files of a catalog skill",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Catalog skill ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
-                }
-            }
-        },
-        "/skills/catalog/{id}/files/content": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Skills"
-                ],
-                "summary": "Read one file of a catalog skill",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Catalog skill ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Skill-root-relative file path",
-                        "name": "path",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
-                }
-            }
-        },
-        "/skills/catalog/{id}/install": {
-            "post": {
-                "description": "Runs the existing snapshot install onto each named sandbox config.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Skills"
-                ],
-                "summary": "Install a catalog skill onto sandboxes",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Catalog skill ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "Accepted",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -17164,10 +17025,6 @@ const docTemplate = `{
                 },
                 "retrieval_mode": {
                     "description": "rag | direct; empty = rag",
-                    "type": "string"
-                },
-                "skill_id": {
-                    "description": "Selected tenant skill for this turn",
                     "type": "string"
                 },
                 "skill_names": {

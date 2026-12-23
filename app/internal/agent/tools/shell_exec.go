@@ -177,45 +177,6 @@ type ShellExecInput struct {
 	SkillName string `json:"skill_name,omitempty" jsonschema:"Optional available skill name. Selects its installed runtime or stages its host resources, plus scoped credentials. CWD remains /workspace. Omit for system commands."` //nolint:lll // JSON schema tags must remain on one line.
 }
 
-// SandboxInstallCommandExecutor is the privileged counterpart of
-// SandboxCommandExecutor, satisfied by *sandbox.SessionBoundManager via
-// sandbox.SessionInstallShellExecutor. It exists as its own named type so the
-// install privilege can only be handed over deliberately: nothing that merely
-// implements ExecShellCommand can be mistaken for it.
-type SandboxInstallCommandExecutor interface {
-	ExecShellCommandWithOptions(
-		ctx context.Context,
-		sessionID string,
-		command string,
-		opts sandbox.ShellExecOptions,
-	) (*sandbox.ExecuteResult, error)
-}
-
-// installShellExecutor adapts the privileged executor to the plain executor
-// contract the tool speaks, stamping every call as root with the skills image
-// root writable. The install agent's whole job is to install dependencies into
-// that image, which the default user cannot write.
-type installShellExecutor struct {
-	inner SandboxInstallCommandExecutor
-}
-
-func (e installShellExecutor) ExecShellCommand(
-	ctx context.Context,
-	sessionID string,
-	command string,
-	workDir string,
-	timeout time.Duration,
-	env map[string]string,
-) (*sandbox.ExecuteResult, error) {
-	return e.inner.ExecShellCommandWithOptions(ctx, sessionID, command, sandbox.ShellExecOptions{
-		WorkDir:         workDir,
-		Timeout:         timeout,
-		Env:             env,
-		AllowSkillsRoot: true,
-		AsRoot:          true,
-	})
-}
-
 // ShellExecTool executes shell commands inside the session's sandbox.
 type ShellExecTool struct {
 	BaseTool
@@ -265,65 +226,6 @@ func NewShellExecTool(executor SandboxCommandExecutor, envResolver skills.SkillE
 		envResolver:  envResolver,
 		workDirRoots: []string{defaultShellExecWorkDir},
 	}
-}
-
-// NewInstallShellExecTool constructs the install-mode variant: commands run as
-// root and may work inside the skills image root. It is registered only for
-// the built-in skill installer agent (see AgentConfig.SkillInstallMode).
-//
-// skillDir becomes the default working directory, because every command an
-// install runs belongs there. A validated directory is required for that: an
-// empty or unrecognised one falls back to /workspace rather than guessing.
-func NewInstallShellExecTool(
-	executor SandboxInstallCommandExecutor, skillDir string,
-) *ShellExecTool {
-	base := shellExecTool
-	defaultWorkDir, ok := sandbox.ValidatedImageSkillDir(skillDir)
-	if !ok {
-		defaultWorkDir = defaultShellExecWorkDir
-	}
-	base.description = installShellExecDescription(defaultWorkDir)
-	return &ShellExecTool{
-		BaseTool:       base,
-		executor:       installShellExecutor{inner: executor},
-		workDirRoots:   []string{defaultShellExecWorkDir, sandbox.SkillsImageRoot},
-		defaultWorkDir: defaultWorkDir,
-		defaultTimeout: shellExecMaxTimeout,
-	}
-}
-
-// installShellExecDescription replaces the session-agent "use write_sandbox_file"
-// guidance. That tool is not registered in install mode, and the files this
-// agent must write sit under the skills image root, which write_sandbox_file
-// cannot accept.
-func installShellExecDescription(defaultWorkDir string) string {
-	return `Run a shell command as root inside the skill-install sandbox.
-
-## Working Directory
-- Every command already starts in ` + "`" + defaultWorkDir + "`" + `, the skill
-  you are installing. Use RELATIVE paths: ` + "`ls -la scripts/`" + `,
-  ` + "`cat requirements.txt`" + `, ` + "`uv venv --seed .venv`" + `.
-- Do NOT prefix ` + "`cd " + defaultWorkDir + " && `" + ` onto your commands.
-  You are already there, and the prefix wastes a line on every call.
-- Pass ` + "`work_dir`" + ` only to leave that directory, which an install
-  rarely needs.
-
-## Usage
-- Run commands with this tool. Create or change files in the skill directory
-  with ` + "`write_skill_file`" + ` / ` + "`edit_skill_file`" + ` instead of
-  ` + "`cat`" + ` or a heredoc: a shell redirect truncates at the
-  command-length cap and mangles quoting.
-- Install Python extras into the skill's ` + "`.venv`" + `, Node extras into
-  ` + "`node_modules`" + `. Prefer ` + "`uv pip install`" + ` / ` + "`python3 -m venv`" + `.
-
-## Parameters
-- ` + "`command`" + ` (required): the shell one-liner under ` + "`/bin/bash -l -c`" + `.
-- ` + "`work_dir`" + ` (optional): defaults to ` + "`" + defaultWorkDir + "`" + `.
-- ` + "`timeout_sec`" + ` (optional): defaults to 600 seconds.
-
-## Returns
-- ` + "`exit_code`" + `, ` + "`stdout`" + `, ` + "`stderr`" + `. Non-zero is not a
-  tool error — read stderr and adapt.`
 }
 
 // WithEnvCapture attaches an optional capture hook. A nil hook is a no-op so

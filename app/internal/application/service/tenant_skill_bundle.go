@@ -17,6 +17,12 @@ import (
 	"gaze/internal/agent/skills"
 )
 
+// SkillFileEntry is one path in a skill's stored archive.
+type SkillFileEntry struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
 // ErrSkillBundleInvalid marks every rejection of an uploaded archive, so the
 // handler can map the whole class to 400 without matching on message text.
 var ErrSkillBundleInvalid = errors.New("skill bundle is invalid")

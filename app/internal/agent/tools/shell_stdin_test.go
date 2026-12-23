@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"os/exec"
 	"strings"
 	"testing"
@@ -34,22 +33,6 @@ func TestShellStdinPreservesLiteralDataForTheEntireCommand(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, result.Success, "%+v", result)
 	require.Equal(t, "<first 'quoted' line>\n"+strings.SplitN(stdin, "\n", 2)[1], result.Data["stdout"])
-}
-
-func TestShellRejectsOversizeInputAndResolverFailuresBeforeExecution(t *testing.T) {
-	executor := &fakeShellExecutor{}
-	args, err := json.Marshal(ShellExecInput{Command: "cat", Stdin: strings.Repeat("x", 65537)})
-	require.NoError(t, err)
-	result, err := NewShellExecTool(executor, nil).Execute(shellExecTestContext(), args)
-	require.NoError(t, err)
-	require.False(t, result.Success)
-	require.Zero(t, executor.calls)
-	resolver := stubEnvResolver{err: errors.New("credentials unavailable")}
-	result, err = NewShellExecTool(executor, resolver).WithSkillEnvironment(shellTestSkillEnvironment(t)).Execute(shellExecTestContext(), json.RawMessage(`{"skill_name":"pdf-tools","command":"true"}`))
-	require.NoError(t, err)
-	require.False(t, result.Success)
-	require.Contains(t, result.Error, "credentials unavailable")
-	require.Zero(t, executor.calls)
 }
 
 func TestShellRejectsStdinWhenTheCommandWouldExecuteIt(t *testing.T) {

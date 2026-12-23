@@ -28,8 +28,6 @@ const (
 	BuiltinGazeResearcherID = "builtin-gaze-researcher"
 	// BuiltinGazeFixerID is the ID for the built-in gaze fixer agent
 	BuiltinGazeFixerID = "builtin-gaze-fixer"
-	// BuiltinSkillInstallerID is the ID for the built-in skill installer agent
-	BuiltinSkillInstallerID = "builtin-skill-installer"
 )
 
 // AgentMode constants for agent running mode
@@ -573,12 +571,10 @@ var BuiltinAgentRegistry = map[string]func(uint64) *CustomAgent{}
 // builtinAgentIDsOrdered defines the fixed display order of built-in agents
 // that are exposed in the user-facing agent list (ListAgents).
 //
-// NOTE: BuiltinGazeFixerID and BuiltinSkillInstallerID are intentionally
-// excluded here. Both are internal agents invoked programmatically — the gaze
-// fixer from the Gaze editor, the skill installer from the sandbox-config skill
-// upload flow — and should not clutter the tenant's agent picker. They remain
-// fully usable via GetAgentByID because the YAML entries still register them in
-// BuiltinAgentRegistry.
+// NOTE: BuiltinGazeFixerID is intentionally excluded here. It is an internal
+// agent invoked programmatically from the Gaze editor and should not clutter
+// the tenant's agent picker. It remains usable via GetAgentByID because the
+// YAML entry still registers it in BuiltinAgentRegistry.
 var builtinAgentIDsOrdered = []string{
 	BuiltinQuickAnswerID,
 	BuiltinSmartReasoningID,

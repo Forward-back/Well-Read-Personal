@@ -53,9 +53,6 @@ func TestShellRuntimeIntegration(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, prepared.IsSuccess(), "%+v", prepared)
 	manager := skills.NewManager(&skills.ManagerConfig{Enabled: true}, mgr)
-	manager.WithTenantSource(skills.NewTenantSkillSource([]*types.TenantSkillEntity{
-		{Name: "runtime-probe", Status: types.SkillStatusReady, Enabled: true},
-	}, nil))
 	require.NoError(t, manager.Initialize(ctx))
 	shell := NewShellExecTool(mgr, nil).WithSkillEnvironment(manager)
 	registry := NewToolRegistry()

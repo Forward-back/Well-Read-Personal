@@ -3,16 +3,12 @@ package service
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
-	"io"
-	"strings"
 
 	"gaze/internal/agent"
 	"gaze/internal/agent/approval"
 	"gaze/internal/agent/skills"
 	"gaze/internal/agent/tools"
-	"gaze/internal/application/repository"
 	"gaze/internal/config"
 	"gaze/internal/engine"
 	"gaze/internal/event"
@@ -261,8 +257,7 @@ func (s *agentService) CreateAgentEngine(
 	// the installed-skill list and the read_file / shell_exec environment. A sandbox whose skills are still installing —
 	// or that simply has none yet — therefore gets a shell without an
 	// empty skills manager or skill tools that cannot succeed.
-	offerSkills := config.SkillsEnabled &&
-		(len(config.SkillDirs) > 0 || len(config.TenantSkills) > 0)
+	offerSkills := config.SkillsEnabled && len(config.SkillDirs) > 0
 	if offerSkills {
 		skillsManager, err := s.initializeSkillsManager(ctx, sessionID, config, toolRegistry)
 		if err != nil {
@@ -401,11 +396,6 @@ func (s *agentService) registerSandboxFileTools(
 	sessionID string,
 	config *types.AgentConfig,
 ) {
-	if config != nil && config.SkillInstallMode() {
-		logger.Infof(ctx, "Skipping session file tools in skill install mode")
-		s.registerSkillFileTools(ctx, toolRegistry, sessionID, config)
-		return
-	}
 	sandboxMgr, err := s.resolveWorkspaceSandbox(ctx, sessionID, config)
 	if err != nil {
 		logger.Warnf(ctx, "Failed to resolve sandbox for file tools: %v", err)
@@ -433,55 +423,6 @@ func (s *agentService) registerSandboxFileTools(
 	}
 }
 
-// registerSkillFileTools registers write_skill_file / edit_skill_file for the
-// built-in skill installer, and for nothing else.
-//
-// The installer's shell already runs as root inside the skills image root, so
-// these tools grant no reach it does not have. They exist because its only
-// writer was `cat` with a heredoc: every file went through the shell's
-// command-length cap and two levels of quoting, which truncated or mangled
-// anything larger than a few lines.
-//
-// Two conditions gate registration, and both are checked here rather than
-// trusted from the caller. SkillInstallMode is settable only through
-// EnableSkillInstallMode, which refuses every agent but the built-in
-// installer. The skill directory is re-validated against the image path rules,
-// so a run that somehow carried a bad scope gets no writer at all instead of
-// one pointed somewhere unintended.
-func (s *agentService) registerSkillFileTools(
-	ctx context.Context,
-	toolRegistry *tools.ToolRegistry,
-	sessionID string,
-	config *types.AgentConfig,
-) {
-	if config == nil || !config.SkillInstallMode() {
-		return
-	}
-	skillDir, ok := sandbox.ValidatedImageSkillDir(config.SkillInstallDir())
-	if !ok {
-		logger.Warnf(ctx, "Install mode carries no valid skill directory (%q); "+
-			"write_skill_file/edit_skill_file not registered", config.SkillInstallDir())
-		return
-	}
-	sandboxMgr, err := s.resolveWorkspaceSandbox(ctx, sessionID, config)
-	if err != nil {
-		logger.Warnf(ctx, "Failed to resolve sandbox for skill file tools: %v", err)
-		return
-	}
-	if sandboxMgr == nil {
-		return
-	}
-	store, ok := sandboxMgr.(tools.SkillFileStore)
-	if !ok {
-		logger.Infof(ctx, "Sandbox backend cannot write the skills image root; "+
-			"write_skill_file/edit_skill_file not registered")
-		return
-	}
-	toolRegistry.RegisterTool(tools.NewWriteSkillFileTool(store, skillDir))
-	toolRegistry.RegisterTool(tools.NewEditSkillFileTool(store, skillDir))
-	logger.Infof(ctx, "Registered write_skill_file and edit_skill_file scoped to %s", skillDir)
-}
-
 // registerSandboxShellIfAllowed registers shell_exec when this run is
 // entitled to a sandbox shell: SkillsEnabled, or the built-in skill
 // installer. It does not require a ready skill to already exist, so a
@@ -492,7 +433,7 @@ func (s *agentService) registerSandboxShellIfAllowed(
 	sessionID string,
 	config *types.AgentConfig,
 ) {
-	if config == nil || (!config.SkillsEnabled && !config.SkillInstallMode()) {
+	if config == nil || !config.SkillsEnabled {
 		return
 	}
 	sandboxMgr, err := s.resolveWorkspaceSandbox(ctx, sessionID, config)
@@ -571,9 +512,6 @@ func (s *agentService) initializeSkillsManager(
 	}
 
 	skillsManager := skills.NewManager(skillsConfig, sandboxMgr)
-	if source := s.tenantSkillSource(ctx, config); source != nil {
-		skillsManager.WithTenantSource(source)
-	}
 
 	// Initialize (discover skills)
 	if err := skillsManager.Initialize(ctx); err != nil {
@@ -608,172 +546,6 @@ func (s *agentService) initializeSkillsManager(
 	return skillsManager, nil
 }
 
-// tenantSkillSource builds the source for the skills installed into this run's
-// sandbox image, or nil when the run has none. The set was already narrowed to
-// what this run can invoke when the config was built; nothing here re-decides
-// it.
-func (s *agentService) tenantSkillSource(
-	ctx context.Context, config *types.AgentConfig,
-) skills.SkillSource {
-	rows := config.TenantSkills
-	if len(rows) == 0 {
-		return nil
-	}
-	// The rows were fetched under the caller's workspace, so this is the
-	// caller's ID; it is read off the row rather than the context so the
-	// bundle download cannot resolve a different workspace's storage than the
-	// one the rows came from.
-	ownerTenantID := rows[0].TenantID
-	// The closure captures the engine-creation context because loadBundle
-	// takes no context of its own. That is the turn's context today -
-	// CreateAgentEngine and engine.Execute are called back to back with the
-	// same ctx - so it stays live for as long as skill resources can be read. If
-	// a caller ever creates the engine under a shorter-lived context, bundle
-	// downloads start failing for installed skills only, and loadBundle needs
-	// a ctx parameter.
-	return skills.NewTenantSkillSource(rows, func(row *types.TenantSkillEntity) ([]byte, error) {
-		return s.loadInstalledSkillBundle(ctx, ownerTenantID, row)
-	})
-}
-
-// loadInstalledSkillBundle reads the archive one installed skill was built
-// from. An object named by the row itself is that archive. A row that only
-// names a catalog is answered from the definition's zip, but the definition is
-// mutable — registering the same skill again stores a new object and updates
-// the catalog ref, while this sandbox goes on running the image built from the
-// previous bytes. Skill resources serve what was installed, so a
-// definition that has moved on is reported rather than substituted.
-func (s *agentService) loadInstalledSkillBundle(
-	ctx context.Context, tenantID uint64, row *types.TenantSkillEntity,
-) ([]byte, error) {
-	if row == nil {
-		return nil, errors.New("skill is required")
-	}
-	if ref := strings.TrimSpace(row.BundleRef); ref != "" {
-		return s.readSkillBundle(ctx, tenantID, ref)
-	}
-	cid := strings.TrimSpace(row.CatalogID)
-	if cid == "" || s.db == nil {
-		return nil, fmt.Errorf("skill %s has no stored bundle; its files cannot be read", row.Name)
-	}
-	cat, err := repository.NewTenantSkillRepository(s.db).GetCatalog(ctx, tenantID, cid)
-	if err != nil {
-		return nil, err
-	}
-	if cat == nil || strings.TrimSpace(cat.BundleRef) == "" {
-		return nil, fmt.Errorf("skill %s has no stored bundle; its files cannot be read", row.Name)
-	}
-	archive, err := s.readSkillBundle(ctx, tenantID, strings.TrimSpace(cat.BundleRef))
-	if err != nil {
-		return nil, err
-	}
-	// The bytes are checked, not the catalog's recorded digest: a reference and
-	// a digest that disagree is exactly the case a stamped-but-unstored archive
-	// leaves behind.
-	if want := strings.TrimSpace(row.BundleSHA256); want != "" && !archiveMatchesSHA(archive, want) {
-		return nil, fmt.Errorf(
-			"skill %s was registered again from a different archive; "+
-				"reinstall it on this sandbox before reading its files", row.Name)
-	}
-	return archive, nil
-}
-
-// userEnvResolver builds the per-caller environment resolver for this run, or
-// nil when there is no sandbox config to resolve against.
-//
-// It is built even when the run has no installed skills: the caller's
-// config-wide variables are injected into every execution, skills or not.
-//
-// The repository is constructed from s.db here rather than injected:
-// NewAgentService already takes 23 parameters, and this is the only place in
-// the agent path that touches the user env table.
-func (s *agentService) userEnvResolver(
-	ctx context.Context, config *types.AgentConfig,
-) skills.SkillEnvResolver {
-	configID := config.SandboxConfigID
-	if configID == "" {
-		return nil
-	}
-	rows := config.TenantSkills
-	if s.db == nil {
-		// Unreachable in production, but a wiring regression here would drop
-		// every admin and user value silently and present to a member as "my
-		// key stopped working" with nothing in the logs.
-		logger.Warnf(ctx,
-			"[skill] no database handle: sandbox config %s will run without "+
-				"any configured environment variable", configID)
-		return nil
-	}
-	// The workspace is read off a row for the same reason tenantSkillSource
-	// does it: the rows were fetched under the caller's workspace, and a value
-	// must never be looked up in a different one. With no rows there is nothing
-	// to disagree with the context.
-	tenantID, _ := types.TenantIDFromContext(ctx)
-	if len(rows) > 0 {
-		tenantID = rows[0].TenantID
-	}
-	if tenantID == 0 {
-		return nil
-	}
-	return NewUserEnvResolver(rows, repository.NewTenantSkillRepository(s.db), tenantID, configID)
-}
-
-// skillEnvCapture writes declared skill credentials a successful shell_exec
-// already used, for the current principal. Nil when there is nothing to write
-// against. Errors stay inside the callback so a failed persist cannot change
-// the tool result the model already received.
-func (s *agentService) skillEnvCapture(config *types.AgentConfig) tools.SkillEnvCapture {
-	if s.db == nil || config == nil || config.SandboxConfigID == "" {
-		return nil
-	}
-	configID := config.SandboxConfigID
-	return func(ctx context.Context, skillName string, pairs map[string]string) {
-		svc := NewUserEnvService(
-			repository.NewTenantSkillRepository(s.db),
-			repository.NewTenantSandboxConfigRepository(s.db),
-		)
-		if err := svc.CaptureSkillEnv(ctx, configID, skillName, pairs); err != nil {
-			logger.Warnf(ctx, "[skill] capture env for %s failed: %v", skillName, err)
-		}
-	}
-}
-
-// readSkillBundle downloads one uploaded skill archive. It backs skill resource reads for
-// installed skills: the image holds the executable copy, but reading a file out
-// of it would need a live sandbox, and the archive is byte-identical to what
-// was installed.
-func (s *agentService) readSkillBundle(
-	ctx context.Context, tenantID uint64, ref string,
-) ([]byte, error) {
-	if s.storageResolver == nil {
-		return nil, errors.New("storage resolver is not configured")
-	}
-	fs, _, err := s.storageResolver.ResolveFileService(
-		ctx, &types.Tenant{ID: tenantID}, "", "", "",
-	)
-	if err != nil {
-		return nil, err
-	}
-	if fs == nil {
-		return nil, errors.New("file service is not configured")
-	}
-	reader, err := fs.GetFile(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = reader.Close() }()
-	// Bounded because the object is read into memory: the upload limit is the
-	// only thing that says how large a legitimate archive can be.
-	archive, err := io.ReadAll(io.LimitReader(reader, maxSkillBundleTotalBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(archive) > maxSkillBundleTotalBytes {
-		return nil, fmt.Errorf("skill bundle %s is larger than the upload limit", ref)
-	}
-	return archive, nil
-}
-
 // registerSandboxShellTool registers the one shell_exec variant this run is
 // entitled to.
 //
@@ -794,22 +566,8 @@ func (s *agentService) registerSandboxShellTool(
 	sandboxMgr sandbox.Manager,
 	config *types.AgentConfig,
 ) {
-	if config.SkillInstallMode() {
-		if executor := sessionSandboxInstallShellExecutor(sandboxMgr); executor != nil {
-			skillDir := config.SkillInstallDir()
-			toolRegistry.RegisterTool(tools.NewInstallShellExecTool(executor, skillDir))
-			logger.Infof(ctx, "Registered install-mode shell_exec tool (work_dir defaults to %s)",
-				skillDir)
-		} else {
-			logger.Warnf(ctx, "Sandbox backend does not advertise install-mode shell; skill install cannot run")
-		}
-		return
-	}
 	if executor := sessionSandboxShellExecutor(sandboxMgr); executor != nil {
-		resolver := s.userEnvResolver(ctx, config)
-		toolRegistry.RegisterTool(
-			tools.NewShellExecTool(executor, resolver).WithEnvCapture(s.skillEnvCapture(config)),
-		)
+		toolRegistry.RegisterTool(tools.NewShellExecTool(executor, nil))
 		logger.Infof(ctx, "Registered shell_exec tool")
 	} else {
 		logger.Infof(ctx, "Sandbox backend does not advertise remote shell capability; shell_exec not registered")
@@ -1426,11 +1184,6 @@ func (s *agentService) resolvePinnedSkillInfos(config *types.AgentConfig) []*age
 					descByName[meta.Name] = meta.Description
 				}
 			}
-		}
-	}
-	for _, row := range config.TenantSkills {
-		if row != nil && row.Name != "" {
-			descByName[row.Name] = row.Description
 		}
 	}
 

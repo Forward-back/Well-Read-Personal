@@ -91,6 +91,17 @@ func (r *docDraftRepository) Delete(
 		Delete(&types.DocDraft{}).Error
 }
 
+func (r *docDraftRepository) DeleteByKnowledgeIDs(
+	ctx context.Context, tenantID uint64, knowledgeIDs []string,
+) error {
+	if len(knowledgeIDs) == 0 {
+		return nil
+	}
+	return r.db.WithContext(ctx).
+		Where("tenant_id = ? AND knowledge_id IN ?", tenantID, knowledgeIDs).
+		Delete(&types.DocDraft{}).Error
+}
+
 func (r *docDraftRepository) ListByTenant(
 	ctx context.Context, tenantID uint64,
 ) ([]*types.DocDraft, error) {

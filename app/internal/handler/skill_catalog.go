@@ -10,7 +10,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gaze/internal/application/service"
 	apperrors "gaze/internal/errors"
 	"gaze/internal/types"
 	secutils "gaze/internal/utils"
@@ -87,7 +86,7 @@ func (h *SkillHandler) ListSelectableCatalog(c *gin.Context) {
 
 // ListCatalog godoc
 // @Summary      List workspace skills
-// @Description  Returns every skill definition in this workspace and which sandbox configs it is installed on.
+// @Description  Returns every skill definition in this workspace.
 // @Tags         Skills
 // @Produce      json
 // @Success      200  {object}  map[string]interface{}
@@ -193,25 +192,13 @@ func (h *SkillHandler) registerCatalogFromSource(c *gin.Context) {
 		_ = c.Error(apperrors.NewBadRequestError("invalid skill source request"))
 		return
 	}
-	if strings.TrimSpace(req.Name) != "" || strings.TrimSpace(req.Instructions) != "" {
-		cat, err := h.catalog.RegisterCatalogFromContent(
-			c.Request.Context(), sandboxConfigTenantID(c),
-			req.Name, req.Description, req.Version, req.Instructions,
-		)
-		if err != nil {
-			respondSkillServiceError(c, err)
-			return
-		}
-		c.JSON(http.StatusCreated, gin.H{"success": true, "data": catalogIDResponse(cat)})
+	if strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Instructions) == "" {
+		_ = c.Error(apperrors.NewBadRequestError("name and instructions are required"))
 		return
 	}
-	source := strings.TrimSpace(req.Source)
-	if source == "" {
-		_ = c.Error(apperrors.NewBadRequestError("source is required"))
-		return
-	}
-	cat, err := h.catalog.RegisterCatalogFromSource(
-		c.Request.Context(), sandboxConfigTenantID(c), source,
+	cat, err := h.catalog.RegisterCatalogFromContent(
+		c.Request.Context(), sandboxConfigTenantID(c),
+		req.Name, req.Description, req.Version, req.Instructions,
 	)
 	if err != nil {
 		respondSkillServiceError(c, err)
@@ -220,57 +207,9 @@ func (h *SkillHandler) registerCatalogFromSource(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"success": true, "data": catalogIDResponse(cat)})
 }
 
-type catalogInstallRequest struct {
-	SandboxConfigIDs []string `json:"sandbox_config_ids"`
-}
-
-// InstallCatalog godoc
-// @Summary      Install a catalog skill onto sandboxes
-// @Description  Runs the existing snapshot install onto each named sandbox config.
-// @Tags         Skills
-// @Accept       json
-// @Produce      json
-// @Param        id   path  string  true  "Catalog skill ID"
-// @Success      202  {object}  map[string]interface{}
-// @Router       /skills/catalog/{id}/install [post]
-func (h *SkillHandler) InstallCatalog(c *gin.Context) {
-	if h.catalog == nil {
-		_ = c.Error(apperrors.NewInternalServerError("skill catalog is not configured"))
-		return
-	}
-	limitJSONBody(c, skillSourceJSONMaxBytes)
-	var req catalogInstallRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		if isRequestBodyTooLarge(err) {
-			_ = c.Error(skillJSONRequestTooLargeError())
-			return
-		}
-		_ = c.Error(apperrors.NewBadRequestError("invalid install request"))
-		return
-	}
-	result, err := h.catalog.InstallCatalogToConfigs(
-		c.Request.Context(), sandboxConfigTenantID(c), c.Param("id"), req.SandboxConfigIDs,
-	)
-	if err != nil {
-		respondSkillServiceError(c, err)
-		return
-	}
-	if result == nil {
-		result = &service.CatalogInstallResult{}
-	}
-	data := gin.H{"installs": result.Installs}
-	if len(result.Errors) > 0 {
-		data["errors"] = result.Errors
-	}
-	c.JSON(http.StatusAccepted, gin.H{
-		"success": len(result.Errors) == 0,
-		"data":    data,
-	})
-}
-
 // DeleteCatalog godoc
 // @Summary      Delete a catalog skill
-// @Description  Refused while any sandbox still has an installation of this skill.
+// @Description  Deletes the skill definition and its stored bundle.
 // @Tags         Skills
 // @Param        id   path  string  true  "Catalog skill ID"
 // @Success      200  {object}  map[string]interface{}
@@ -287,52 +226,6 @@ func (h *SkillHandler) DeleteCatalog(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
-}
-
-// ListCatalogFiles godoc
-// @Summary      List files of a catalog skill
-// @Description  Lists the stored catalog bundle. Files belong to the skill definition, not a sandbox install.
-// @Tags         Skills
-// @Produce      json
-// @Param        id   path  string  true  "Catalog skill ID"
-// @Success      200  {object}  map[string]interface{}
-// @Router       /skills/catalog/{id}/files [get]
-func (h *SkillHandler) ListCatalogFiles(c *gin.Context) {
-	if h.catalog == nil {
-		_ = c.Error(apperrors.NewInternalServerError("skill catalog is not configured"))
-		return
-	}
-	files, err := h.catalog.ListCatalogFiles(
-		c.Request.Context(), sandboxConfigTenantID(c), c.Param("id"),
-	)
-	if err != nil {
-		respondSkillServiceError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": files})
-}
-
-// GetCatalogFile godoc
-// @Summary      Read one file of a catalog skill
-// @Tags         Skills
-// @Produce      json
-// @Param        id    path   string  true  "Catalog skill ID"
-// @Param        path  query  string  true  "Skill-root-relative file path"
-// @Success      200   {object}  map[string]interface{}
-// @Router       /skills/catalog/{id}/files/content [get]
-func (h *SkillHandler) GetCatalogFile(c *gin.Context) {
-	if h.catalog == nil {
-		_ = c.Error(apperrors.NewInternalServerError("skill catalog is not configured"))
-		return
-	}
-	file, err := h.catalog.ReadCatalogFile(
-		c.Request.Context(), sandboxConfigTenantID(c), c.Param("id"), c.Query("path"),
-	)
-	if err != nil {
-		respondSkillServiceError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": file})
 }
 
 func catalogIDResponse(cat *types.TenantSkillCatalogEntity) gin.H {

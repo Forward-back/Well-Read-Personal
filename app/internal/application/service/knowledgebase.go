@@ -52,6 +52,8 @@ type knowledgeBaseService struct {
 	resourceCatalog interfaces.ResourceCatalog
 	resourceRepo    interfaces.ResourceRepository
 	ragEngine       engine.RAGEngine
+	draftRepo       interfaces.DocumentDraftRepository
+	pendingRepo     interfaces.AgentPendingRepository
 }
 
 // NewKnowledgeBaseService creates a new knowledge base service
@@ -75,6 +77,8 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 	resourceCatalog interfaces.ResourceCatalog,
 	resourceRepo interfaces.ResourceRepository,
 	ragEngine engine.RAGEngine,
+	draftRepo interfaces.DocumentDraftRepository,
+	pendingRepo interfaces.AgentPendingRepository,
 ) interfaces.KnowledgeBaseService {
 	return &knowledgeBaseService{
 		repo:            repo,
@@ -97,6 +101,8 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 		resourceCatalog: resourceCatalog,
 		resourceRepo:    resourceRepo,
 		ragEngine:       ragEngine,
+		draftRepo:       draftRepo,
+		pendingRepo:     pendingRepo,
 	}
 }
 
@@ -846,6 +852,25 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 		return err
 	}
 	logger.Infof(ctx, "Found %d knowledge entries to delete", len(knowledgeList))
+	activeIDs := make([]string, 0, len(knowledgeList))
+	for _, knowledge := range knowledgeList {
+		activeIDs = append(activeIDs, knowledge.ID)
+	}
+	trashedList, err := s.listTrashedKnowledgeByKB(ctx, tenantID, kbID)
+	if err != nil {
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{
+			"knowledge_base_id": kbID,
+		})
+		return err
+	}
+	trashedIDs := make([]string, 0, len(trashedList))
+	for _, knowledge := range trashedList {
+		trashedIDs = append(trashedIDs, knowledge.ID)
+	}
+	if len(trashedList) > 0 {
+		logger.Infof(ctx, "Also purging %d trashed knowledge entries of the knowledge base", len(trashedList))
+		knowledgeList = append(knowledgeList, trashedList...)
+	}
 	knowledgeIDs = make([]string, 0, len(knowledgeList))
 	for _, knowledge := range knowledgeList {
 		knowledgeIDs = append(knowledgeIDs, knowledge.ID)
@@ -965,12 +990,23 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 
 		// Delete all knowledge entries from database
 		logger.Infof(ctx, "Deleting knowledge entries from database")
-		if err := s.kgRepo.DeleteKnowledgeList(ctx, tenantID, knowledgeIDs); err != nil {
-			logger.ErrorWithFields(ctx, err, map[string]interface{}{
-				"knowledge_base_id": kbID,
-			})
-			return err
+		if len(activeIDs) > 0 {
+			if err := s.kgRepo.DeleteKnowledgeList(ctx, tenantID, activeIDs); err != nil {
+				logger.ErrorWithFields(ctx, err, map[string]interface{}{
+					"knowledge_base_id": kbID,
+				})
+				return err
+			}
 		}
+		if len(trashedIDs) > 0 {
+			if err := s.kgRepo.HardDeleteKnowledgeList(ctx, tenantID, trashedIDs); err != nil {
+				logger.ErrorWithFields(ctx, err, map[string]interface{}{
+					"knowledge_base_id": kbID,
+				})
+				return err
+			}
+		}
+		cleanupPurgedKnowledgeAux(ctx, tenantID, knowledgeIDs, s.draftRepo, s.pendingRepo)
 
 		// The KB row was already soft-deleted, so this is the last point where
 		// the per-document IDs are known. Remove them from YLSW now instead of
@@ -1002,6 +1038,28 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 
 	logger.Infof(ctx, "KB delete task completed successfully, knowledge base ID: %s", kbID)
 	return nil
+}
+
+// listTrashedKnowledgeByKB walks every trash page for one knowledge base so a
+// KB delete also purges documents the owner already moved to the recycle bin.
+func (s *knowledgeBaseService) listTrashedKnowledgeByKB(
+	ctx context.Context, tenantID uint64, kbID string,
+) ([]*types.Knowledge, error) {
+	const pageSize = 200
+	rows := make([]*types.Knowledge, 0)
+	for page := 1; ; page++ {
+		items, total, err := s.kgRepo.ListTrashedKnowledge(
+			ctx, tenantID, kbID, "", &types.Pagination{Page: page, PageSize: pageSize},
+		)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, items...)
+		if len(items) == 0 || page*pageSize >= int(total) {
+			break
+		}
+	}
+	return rows, nil
 }
 
 // purgeKnowledgeAssets releases every image owned by a deleted KB. Knowledge

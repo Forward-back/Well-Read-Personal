@@ -84,7 +84,7 @@ func (s *TenantSkillService) RegisterCatalogFromMarkdown(
 		SHA256:       skillArchiveSHA256(archive),
 		Files:        files,
 	}
-	return s.upsertCatalogFromBundle(ctx, tenantID, bundle, archive, true)
+	return s.upsertCatalogFromBundle(ctx, tenantID, bundle, archive)
 }
 
 // RegisterCatalogFromContent creates a skill from the online authoring form.

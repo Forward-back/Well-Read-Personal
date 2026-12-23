@@ -173,6 +173,12 @@ func (emptyKBKnowledgeRepo) ListKnowledgeByKnowledgeBaseID(
 	return nil, nil
 }
 
+func (emptyKBKnowledgeRepo) ListTrashedKnowledge(
+	context.Context, uint64, string, string, *types.Pagination,
+) ([]*types.Knowledge, int64, error) {
+	return nil, 0, nil
+}
+
 func TestProcessKBDeleteRepeatsQueueCleanup(t *testing.T) {
 	inspector := &recordingKBTaskInspector{}
 	pendingRepo := &recordingKBPendingRepo{}
@@ -210,6 +216,12 @@ func (r populatedKBKnowledgeRepo) ListKnowledgeByKnowledgeBaseID(
 
 func (populatedKBKnowledgeRepo) DeleteKnowledgeList(context.Context, uint64, []string) error {
 	return nil
+}
+
+func (populatedKBKnowledgeRepo) ListTrashedKnowledge(
+	context.Context, uint64, string, string, *types.Pagination,
+) ([]*types.Knowledge, int64, error) {
+	return nil, 0, nil
 }
 
 type kbCleanupChunkRepo struct {

@@ -22,6 +22,12 @@ type AgentPendingRepository interface {
 	ListOpenBySession(ctx context.Context, tenantID uint64, sessionID string) ([]*types.AgentPendingTask, error)
 	// ListOpenByTenant returns pending, unexpired tasks for reconciliation.
 	ListOpenByTenant(ctx context.Context, tenantID uint64) ([]*types.AgentPendingTask, error)
+	// FailOpenByKnowledge marks still-pending tasks targeting any of the given
+	// documents as failed, used when those documents are permanently purged.
+	FailOpenByKnowledge(ctx context.Context, tenantID uint64, knowledgeIDs []string, errMsg string, now time.Time) (int64, error)
+	// DeleteLineageByKnowledge removes split/merge provenance rows that point
+	// at permanently deleted documents.
+	DeleteLineageByKnowledge(ctx context.Context, tenantID uint64, knowledgeIDs []string) error
 }
 
 // AgentPendingService plans and executes confirmed structural changes.

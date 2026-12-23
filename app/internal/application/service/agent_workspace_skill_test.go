@@ -63,3 +63,46 @@ func TestValidateSessionSkill(t *testing.T) {
 	_, err = svc.validateSessionSkill(context.Background(), 7, "skill-2")
 	require.Error(t, err)
 }
+
+type installSkillRepo struct {
+	catalogs map[string]*types.TenantSkillCatalogEntity
+}
+
+func (r *installSkillRepo) CreateCatalog(_ context.Context, e *types.TenantSkillCatalogEntity) error {
+	if r.catalogs == nil {
+		r.catalogs = map[string]*types.TenantSkillCatalogEntity{}
+	}
+	r.catalogs[e.ID] = e
+	return nil
+}
+
+func (r *installSkillRepo) GetCatalog(_ context.Context, _ uint64, id string) (*types.TenantSkillCatalogEntity, error) {
+	return r.catalogs[id], nil
+}
+
+func (r *installSkillRepo) GetCatalogByName(_ context.Context, _ uint64, name string) (*types.TenantSkillCatalogEntity, error) {
+	for _, c := range r.catalogs {
+		if c.Name == name {
+			return c, nil
+		}
+	}
+	return nil, nil
+}
+
+func (r *installSkillRepo) ListCatalogsByTenant(_ context.Context, _ uint64) ([]*types.TenantSkillCatalogEntity, error) {
+	out := make([]*types.TenantSkillCatalogEntity, 0, len(r.catalogs))
+	for _, c := range r.catalogs {
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+func (r *installSkillRepo) UpdateCatalog(_ context.Context, e *types.TenantSkillCatalogEntity) error {
+	r.catalogs[e.ID] = e
+	return nil
+}
+
+func (r *installSkillRepo) DeleteCatalog(_ context.Context, _ uint64, id string) error {
+	delete(r.catalogs, id)
+	return nil
+}

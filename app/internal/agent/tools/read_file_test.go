@@ -103,16 +103,3 @@ func TestReadFileSkillPagesPreserveEveryLineAndSuppressBinary(t *testing.T) {
 	require.Equal(t, true, result.Data["binary"])
 	require.Equal(t, 0, result.Data["returned_bytes"])
 }
-
-func TestReadFileInstalledSkillSelectsShellAndDisabledSkillsStayHidden(t *testing.T) {
-	mgr := shellTestSkillEnvironment(t)
-	reader := NewReadFileTool(nil).WithSkills(mgr, true)
-	result, err := reader.Execute(context.Background(), json.RawMessage(`{"path":"skill://pdf-tools/SKILL.md"}`))
-	require.NoError(t, err)
-	require.True(t, result.Success)
-	require.Contains(t, result.Output, `shell_exec(skill_name="pdf-tools"`)
-	require.NotContains(t, result.Output, "execute_skill_script")
-	result, err = NewReadFileTool(nil).Execute(context.Background(), json.RawMessage(`{"path":"skill://pdf-tools/SKILL.md"}`))
-	require.NoError(t, err)
-	require.False(t, result.Success)
-}

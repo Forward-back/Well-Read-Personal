@@ -132,7 +132,7 @@ func TestSQLiteMigrationsCreateBaselineSchema(t *testing.T) {
 
 	db := openSQLiteDB(t, dbPath)
 	version, dirty := sqliteMigrationState(t, db)
-	require.Equal(t, 21, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes, plans, Agent skill usage, knowledge graph, image assets and code source sync tasks")
+	require.Equal(t, 22, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes, plans, Agent skill usage, knowledge graph, image assets, code source sync tasks and the retired sandbox-skill table drop")
 	require.False(t, dirty)
 
 	for _, table := range baselineSQLiteTables {

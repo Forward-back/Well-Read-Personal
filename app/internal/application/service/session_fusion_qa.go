@@ -13,25 +13,6 @@ import (
 
 const maxSkillInstructionsRunes = 32000
 
-// resolveSkillInjection validates the selected tenant skill and freezes the
-// instructions + content hash that this turn injects.
-func (s *sessionService) resolveSkillInjection(
-	ctx context.Context, tenantID uint64, skillID string,
-) (*types.SkillInjection, *types.MessageSkill, error) {
-	injection, err := loadSkillInjection(ctx, s.tenantSkillRepo, tenantID, skillID)
-	if err != nil || injection == nil {
-		return nil, nil, err
-	}
-	meta := &types.MessageSkill{
-		ID:              injection.ID,
-		Name:            injection.Name,
-		Version:         injection.Version,
-		ContentHash:     injection.ContentHash,
-		InjectionStatus: "applied",
-	}
-	return injection, meta, nil
-}
-
 // KnowledgeQAFusion runs the knowledge QA turn through the external YLSW
 // retrieval/generation engine (银联商务 RAG fusion). It streams the answer
 // back through the event bus so the existing SSE output and message
@@ -92,10 +73,6 @@ func (s *sessionService) KnowledgeQAFusion(
 	if len(qaReq.KnowledgeBaseIDs) == 0 {
 		return fmt.Errorf("fusion QA failed: no knowledge base selected")
 	}
-	skillInjection, skillMeta, err := s.resolveSkillInjection(ctx, qaReq.Session.TenantID, qaReq.SkillID)
-	if err != nil {
-		return fmt.Errorf("fusion QA failed: resolve skill: %w", err)
-	}
 
 	graphOpts, graphEnabled := s.buildGraphChatOptions(ctx, qaReq.KnowledgeBaseIDs, question)
 	if graphEnabled {
@@ -108,12 +85,12 @@ func (s *sessionService) KnowledgeQAFusion(
 		if graphEnabled {
 			if graphEngine, ok := s.ragEngine.(engine.GraphRAGEngine); ok {
 				return graphEngine.StreamChatOptions(ctx, question, qaReq.KnowledgeBaseIDs,
-					graphOpts, skillInjection, qaReq.AnswerMode, onDelta, onRefs, onStage)
+					graphOpts, nil, qaReq.AnswerMode, onDelta, onRefs, onStage)
 			}
 			logger.Warnf(ctx, "[graph] engine does not implement GraphRAGEngine; falling back to plain retrieval")
 		}
 		return s.ragEngine.StreamChat(ctx, question, qaReq.KnowledgeBaseIDs,
-			skillInjection, qaReq.AnswerMode, onDelta, onRefs, onStage)
+			nil, qaReq.AnswerMode, onDelta, onRefs, onStage)
 	}
 
 	answer, refs, err := streamChat(func(delta string) {
@@ -128,11 +105,6 @@ func (s *sessionService) KnowledgeQAFusion(
 			Iteration:  1,
 		})
 	}, func(stage string, counts map[string]int, tMs int64, detail map[string]interface{}) {
-		if stage == "skill_injected" && skillMeta != nil {
-			if status, _ := detail["status"].(string); status != "" {
-				skillMeta.InjectionStatus = status
-			}
-		}
 		// 检索阶段状态透传给前端状态栏 + 时间线（Complete 时随消息落库）
 		emit(event.EventAgentStage, generateEventID("stage"), event.AgentStageData{
 			Stage:  stage,
@@ -197,7 +169,6 @@ func (s *sessionService) KnowledgeQAFusion(
 	emit(event.EventAgentFinalAnswer, answerID, event.AgentFinalAnswerData{
 		Content: "",
 		Done:    true,
-		Skill:   skillMeta,
 	})
 
 	logger.Infof(ctx, "YLSW fusion QA completed, session: %s, answer chars: %d, refs: %d",

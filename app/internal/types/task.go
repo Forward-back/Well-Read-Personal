@@ -91,7 +91,7 @@ var queueDefinitions = []QueueDefinition{
 	{Name: QueueSync, Pool: WorkerPoolMaintenance, Weight: 2, TaskTypes: []string{TypeDataSourceSync}},
 	{Name: QueueMaintenance, Pool: WorkerPoolMaintenance, Weight: 1, TaskTypes: []string{
 		TypeFAQImport, TypeKBClone, TypeIndexDelete, TypeKBDelete,
-		TypeKnowledgeListDelete, TypeKnowledgeListReparse, TypeKnowledgeMove,
+		TypeKnowledgeListDelete, TypeKnowledgeListTrash, TypeKnowledgeListReparse, TypeKnowledgeMove,
 	}},
 	{Name: QueueGaze, Pool: WorkerPoolGaze, Weight: 1, TaskTypes: []string{TypeGazeIngest}},
 	{Name: QueueCodeSync, Pool: WorkerPoolCodeSync, Weight: 1, TaskTypes: []string{TypeCodeSourceSync}},
@@ -254,6 +254,7 @@ const (
 	TypeIndexDelete              = "index:delete"               // 索引删除任务
 	TypeKBDelete                 = "kb:delete"                  // 知识库删除任务
 	TypeKnowledgeListDelete      = "knowledge:list_delete"      // 批量删除知识任务
+	TypeKnowledgeListTrash       = "knowledge:list_trash"       // 批量移入回收站任务
 	TypeKnowledgeListReparse     = "knowledge:list_reparse"     // 批量重解析知识任务
 	TypeKnowledgeMove            = "knowledge:move"             // 知识移动任务
 	TypeDataTableSummary         = "datatable:summary"          // 表格摘要任务
@@ -475,6 +476,15 @@ type KnowledgeListDeletePayload struct {
 	KnowledgeIDs    []string      `json:"knowledge_ids"`
 	Initiator       TaskInitiator `json:"initiator,omitempty"`
 	KnowledgeBaseID string        `json:"knowledge_base_id,omitempty"`
+}
+
+// KnowledgeListTrashPayload represents the async move-to-trash task payload.
+type KnowledgeListTrashPayload struct {
+	TracingContext
+	TenantID        uint64        `json:"tenant_id"`
+	KnowledgeBaseID string        `json:"knowledge_base_id"`
+	KnowledgeIDs    []string      `json:"knowledge_ids"`
+	Initiator       TaskInitiator `json:"initiator,omitempty"`
 }
 
 // KnowledgeListReparsePayload represents the batch knowledge reparse task payload

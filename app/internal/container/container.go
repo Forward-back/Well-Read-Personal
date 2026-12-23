@@ -180,10 +180,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(func(
 		repo repository.TenantSandboxConfigRepository,
 		agents interfaces.CustomAgentRepository,
-		skills repository.TenantSkillRepository,
-		files interfaces.StorageBackendResolver,
 	) *service.TenantSandboxConfigService {
-		return service.NewTenantSandboxConfigService(repo, agents, buildGlobalSandboxConfig(), skills, files)
+		return service.NewTenantSandboxConfigService(repo, agents, buildGlobalSandboxConfig())
 	}))
 	must(container.Provide(func(s *service.TenantSandboxConfigService) service.WorkspaceSandboxPolicy {
 		return s
@@ -289,10 +287,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(func(svc interfaces.ReviewService) interfaces.ReviewCardImporter {
 		return svc
 	}))
-	// The member-facing half of env vars is its own service because its
-	// authority is different in kind: it derives the identity from the context
-	// and touches only that identity's rows.
-	must(container.Provide(service.NewUserEnvService))
 
 	// ArtifactCollector drains skill-generated files from the sandbox on
 	// each agent turn (see spec at
@@ -371,11 +365,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Invoke(startRetentionService))
 	logger.Debugf(ctx, "[Container] Engine sync runner registered")
 
-	// TenantSkillService is provided next to SessionService (handlers need
-	// it), but Invoke constructs the whole chain.
-	must(container.Invoke(startTenantSkillReaper))
-	logger.Debugf(ctx, "[Container] Tenant skill reaper registered")
-
 	// HTTP handlers layer
 	logger.Debugf(ctx, "[Container] Registering HTTP handlers...")
 	must(container.Provide(handler.NewSettingsHandler))
@@ -400,7 +389,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewDataSourceCredentialsHandler))
 	must(container.Provide(handler.NewStorageBackendHandler))
 	must(container.Provide(func(s *service.TenantSkillService, usage *service.SkillUsageService) *handler.SkillHandler {
-		return handler.NewSkillHandlerWithUsage(s, s, usage)
+		return handler.NewSkillHandlerWithUsage(s, usage)
 	}))
 	must(container.Provide(handler.NewReadingHandler))
 	must(container.Provide(handler.NewReviewHandler))
@@ -1299,22 +1288,6 @@ func startEngineSyncService(svc *service.EngineSyncService, cleaner interfaces.R
 		logger.Warnf(context.Background(), "[Container] engine sync start failed: %v", err)
 	}
 	cleaner.RegisterWithName("EngineSync", func() error {
-		svc.Stop()
-		return nil
-	})
-}
-
-// startTenantSkillReaper starts the stuck-install / orphan-snapshot cron and
-// registers cleanup. Best-effort: a startup error is logged but does NOT abort
-// the container — the rest of the system stays usable.
-func startTenantSkillReaper(svc *service.TenantSkillService, cleaner interfaces.ResourceCleaner) {
-	if svc == nil {
-		return
-	}
-	if err := svc.Start(context.Background()); err != nil {
-		logger.Warnf(context.Background(), "[Container] tenant skill reaper start failed: %v", err)
-	}
-	cleaner.RegisterWithName("TenantSkillReaper", func() error {
 		svc.Stop()
 		return nil
 	})

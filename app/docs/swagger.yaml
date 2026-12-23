@@ -4319,9 +4319,6 @@ definitions:
       retrieval_mode:
         description: rag | direct; empty = rag
         type: string
-      skill_id:
-        description: Selected tenant skill for this turn
-        type: string
       skill_names:
         description: Per-request Skills selected via @mention
         items:
@@ -6934,7 +6931,7 @@ paths:
     delete:
       consumes:
       - application/json
-      description: 删除知识库下的所有知识条目（异步任务）。知识库本身保留，仅清空其中的内容
+      description: 将知识库下的所有活跃知识条目移入回收站（异步任务，30 天内可恢复）。知识库本身保留
       parameters:
       - description: 知识库ID
         in: path
@@ -11254,34 +11251,9 @@ paths:
       summary: 继续流式响应
       tags:
       - 问答
-  /skills:
-    get:
-      consumes:
-      - application/json
-      description: 返回指定沙箱配置镜像内、智能体实际能调用的已安装技能（ready 且启用）。不传 sandbox_config_id 时列表为空。
-      parameters:
-      - description: Sandbox config ID
-        in: query
-        name: sandbox_config_id
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Skills列表
-          schema:
-            additionalProperties: true
-            type: object
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 获取当前沙箱配置上可执行的 Skills
-      tags:
-      - Skills
   /skills/catalog:
     get:
-      description: Returns every skill definition in this workspace and which sandbox
-        configs it is installed on.
+      description: Returns every skill definition in this workspace.
       produces:
       - application/json
       responses:
@@ -11316,7 +11288,7 @@ paths:
       - Skills
   /skills/catalog/{id}:
     delete:
-      description: Refused while any sandbox still has an installation of this skill.
+      description: Deletes the skill definition and its stored bundle.
       parameters:
       - description: Catalog skill ID
         in: path
@@ -11330,73 +11302,6 @@ paths:
             additionalProperties: true
             type: object
       summary: Delete a catalog skill
-      tags:
-      - Skills
-  /skills/catalog/{id}/files:
-    get:
-      description: Lists the stored catalog bundle. Files belong to the skill definition,
-        not a sandbox install.
-      parameters:
-      - description: Catalog skill ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      summary: List files of a catalog skill
-      tags:
-      - Skills
-  /skills/catalog/{id}/files/content:
-    get:
-      parameters:
-      - description: Catalog skill ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: Skill-root-relative file path
-        in: query
-        name: path
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      summary: Read one file of a catalog skill
-      tags:
-      - Skills
-  /skills/catalog/{id}/install:
-    post:
-      consumes:
-      - application/json
-      description: Runs the existing snapshot install onto each named sandbox config.
-      parameters:
-      - description: Catalog skill ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "202":
-          description: Accepted
-          schema:
-            additionalProperties: true
-            type: object
-      summary: Install a catalog skill onto sandboxes
       tags:
       - Skills
   /skills/catalog/{id}/usage:

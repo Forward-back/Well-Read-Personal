@@ -235,6 +235,8 @@ type KnowledgeService interface {
 	ProcessKnowledgeMove(ctx context.Context, t *asynq.Task) error
 	// ProcessKnowledgeListDelete handles Asynq knowledge list delete tasks
 	ProcessKnowledgeListDelete(ctx context.Context, t *asynq.Task) error
+	// ProcessKnowledgeListTrash handles Asynq knowledge list trash tasks
+	ProcessKnowledgeListTrash(ctx context.Context, t *asynq.Task) error
 	// ProcessKnowledgeListReparse handles Asynq knowledge list reparse tasks
 	ProcessKnowledgeListReparse(ctx context.Context, t *asynq.Task) error
 	// ProcessEnginePushRetry handles Asynq YLSW dual-write push retry tasks

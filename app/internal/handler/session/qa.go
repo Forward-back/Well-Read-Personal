@@ -50,7 +50,6 @@ type qaRequestContext struct {
 	tagIDs                []string
 	mcpServiceIDs         []string
 	skillNames            []string
-	skillID               string
 	summaryModelID        string
 	webSearchEnabled      bool
 	answerMode            string
@@ -111,7 +110,6 @@ func (rc *qaRequestContext) buildQARequest() *types.QARequest {
 		TagScopes:           rc.tagScopes,
 		MCPServiceIDs:       rc.mcpServiceIDs,
 		SkillNames:          rc.skillNames,
-		SkillID:             rc.skillID,
 		ImageURLs:           imageURLs,
 		ImageDescription:    imageDescription,
 		UserMessageID:       rc.userMessageID,
@@ -394,7 +392,6 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 		tagIDs:                secutils.SanitizeForLogArray(tagIDs),
 		mcpServiceIDs:         secutils.SanitizeForLogArray(mcpServiceIDs),
 		skillNames:            secutils.SanitizeForLogArray(skillNames),
-		skillID:               secutils.SanitizeForLog(request.SkillID),
 		summaryModelID:        secutils.SanitizeForLog(request.SummaryModelID),
 		webSearchEnabled:      request.WebSearchEnabled,
 		answerMode:            normalizeAnswerMode(request.AnswerMode),

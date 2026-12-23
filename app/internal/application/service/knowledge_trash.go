@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -11,6 +12,8 @@ import (
 	werrors "gaze/internal/errors"
 	"gaze/internal/logger"
 	"gaze/internal/types"
+	"gaze/internal/types/interfaces"
+	"github.com/hibiken/asynq"
 )
 
 // CommitAgentMarkdown replaces a document's full markdown, re-chunks it and
@@ -140,6 +143,62 @@ func (s *knowledgeService) TrashDocuments(ctx context.Context, knowledgeIDs []st
 	return ids, nil
 }
 
+// ProcessKnowledgeListTrash handles Asynq bulk move-to-trash tasks. Retries
+// skip rows that are already trashed or gone, so a partially completed run
+// only finishes the remainder.
+func (s *knowledgeService) ProcessKnowledgeListTrash(ctx context.Context, t *asynq.Task) error {
+	var payload types.KnowledgeListTrashPayload
+	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
+		logger.Errorf(ctx, "Failed to unmarshal knowledge list trash payload: %v", err)
+		return err
+	}
+	ctx = payload.Initiator.Apply(ctx)
+	if payload.TenantID == 0 {
+		return fmt.Errorf("invalid trash task tenant: %w", asynq.SkipRetry)
+	}
+	ids, err := writeResourceIDs(payload.KnowledgeIDs)
+	if err != nil {
+		return fmt.Errorf("invalid trash task IDs: %w", asynq.SkipRetry)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if payload.KnowledgeBaseID == "" {
+		return fmt.Errorf("trash task missing knowledge base: %w", asynq.SkipRetry)
+	}
+	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
+	if s.tenantRepo != nil {
+		if tenant, terr := s.tenantRepo.GetTenantByID(ctx, payload.TenantID); terr == nil && tenant != nil {
+			ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
+		}
+	}
+	const batchSize = 100
+	for start := 0; start < len(ids); start += batchSize {
+		end := start + batchSize
+		if end > len(ids) {
+			end = len(ids)
+		}
+		rows, err := s.repo.GetKnowledgeBatch(ctx, payload.TenantID, ids[start:end])
+		if err != nil {
+			return err
+		}
+		active := make([]string, 0, len(rows))
+		for _, row := range rows {
+			if row == nil || row.TenantID != payload.TenantID || row.KnowledgeBaseID != payload.KnowledgeBaseID {
+				continue
+			}
+			active = append(active, row.ID)
+		}
+		if len(active) == 0 {
+			continue
+		}
+		if _, err := s.TrashDocuments(ctx, active); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // RestoreDocuments clears the trash flag and re-enqueues processing so chunks
 // and the RAG engine entry are rebuilt from the preserved source.
 func (s *knowledgeService) RestoreDocuments(ctx context.Context, knowledgeIDs []string) ([]string, error) {
@@ -153,6 +212,7 @@ func (s *knowledgeService) RestoreDocuments(ctx context.Context, knowledgeIDs []
 	}
 	restored := make([]string, 0, len(ids))
 	restoredDocs := make([]*types.Knowledge, 0, len(ids))
+	chunkDocs := make([]*types.Knowledge, 0, len(ids))
 	for _, id := range ids {
 		row, err := s.repo.GetKnowledgeUnscoped(ctx, tenantID, id)
 		if err != nil || row == nil {
@@ -164,24 +224,66 @@ func (s *knowledgeService) RestoreDocuments(ctx context.Context, knowledgeIDs []
 		if err := s.repo.RestoreKnowledge(ctx, tenantID, id); err != nil {
 			return restored, err
 		}
+		restored = append(restored, id)
+		restoredDocs = append(restoredDocs, row)
+		if row.ParseStatus == types.ParseStatusCompleted {
+			chunks, chunkErr := s.chunkRepo.ListChunksByKnowledgeID(ctx, tenantID, id)
+			if chunkErr == nil && len(chunks) > 0 {
+				chunkDocs = append(chunkDocs, row)
+				continue
+			}
+		}
 		if _, err := s.ReparseKnowledge(ctx, id, nil); err != nil {
 			logger.Warnf(ctx, "restore knowledge %s reparse enqueue failed: %v", id, err)
 		}
-		restored = append(restored, id)
-		restoredDocs = append(restoredDocs, row)
 	}
-	// Graph rebuilds are best-effort and can sit behind slow RAG card pushes.
-	// Run them after the response so restore stays fast; the sweep also
-	// restores edges that other documents keep pointing at the restored one.
-	if s.docVersions != nil && len(restoredDocs) > 0 {
+	// Reindexing and graph rebuilds are best-effort and can sit behind slow
+	// embedding/card pushes. Run them after the response so restore stays fast;
+	// the sibling sweep also restores edges other documents point at the
+	// restored ones.
+	if len(restoredDocs) > 0 {
 		docs := append([]*types.Knowledge(nil), restoredDocs...)
+		chunkRestored := append([]*types.Knowledge(nil), chunkDocs...)
 		go func() {
 			graphCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 			defer cancel()
-			s.rebuildRestoredGraphs(graphCtx, tenantID, docs)
+			for _, doc := range chunkRestored {
+				if err := s.reindexRestoredDocument(graphCtx, doc); err != nil {
+					logger.Warnf(graphCtx, "restore reindex %s failed: %v", doc.ID, err)
+				}
+			}
+			if s.docVersions != nil {
+				s.rebuildRestoredGraphs(graphCtx, tenantID, docs)
+			}
 		}()
 	}
 	return restored, nil
+}
+
+// reindexRestoredDocument rebuilds the vector index and RAG engine entry from
+// the chunks preserved during trash. If the vector rebuild fails, fall back to
+// a full reparse so the document cannot stay half-indexed silently.
+func (s *knowledgeService) reindexRestoredDocument(ctx context.Context, doc *types.Knowledge) error {
+	if doc == nil {
+		return nil
+	}
+	chunks, err := s.chunkRepo.ListChunksByKnowledgeID(ctx, doc.TenantID, doc.ID)
+	if err != nil {
+		return err
+	}
+	if s.retrieveEngine != nil && len(chunks) > 0 {
+		if err := s.updateChunkVector(ctx, doc.KnowledgeBaseID, chunks); err != nil {
+			logger.Warnf(ctx, "restore vector rebuild %s failed, falling back to reparse: %v", doc.ID, err)
+			if _, reErr := s.ReparseKnowledge(ctx, doc.ID, nil); reErr != nil {
+				logger.Warnf(ctx, "restore fallback reparse %s failed: %v", doc.ID, reErr)
+			}
+			return err
+		}
+	}
+	if s.engineSync != nil {
+		s.engineSync.PublishKnowledgeChange(ctx, doc.TenantID, doc.ID)
+	}
+	return nil
 }
 
 // rebuildRestoredGraphs rebuilds the restored documents' own graphs, then
@@ -254,6 +356,8 @@ func (s *knowledgeService) rebuildSiblingDocumentGraphs(
 }
 
 // PurgeDocuments permanently removes trashed documents and their resources.
+// Version snapshots are kept as an audit trail; drafts, open pending tasks and
+// lineage rows that reference the purged documents are cleaned up here.
 func (s *knowledgeService) PurgeDocuments(ctx context.Context, knowledgeIDs []string) (int, error) {
 	ids := wsUniqueStrings(knowledgeIDs)
 	if len(ids) == 0 {
@@ -264,6 +368,8 @@ func (s *knowledgeService) PurgeDocuments(ctx context.Context, knowledgeIDs []st
 		return 0, err
 	}
 	purged := 0
+	purgedIDs := make([]string, 0, len(ids))
+	var removedStorage int64
 	for _, id := range ids {
 		row, err := s.repo.GetKnowledgeUnscoped(ctx, tenantID, id)
 		if err != nil || row == nil {
@@ -292,8 +398,53 @@ func (s *knowledgeService) PurgeDocuments(ctx context.Context, knowledgeIDs []st
 			return purged, err
 		}
 		purged++
+		purgedIDs = append(purgedIDs, id)
+		removedStorage += row.StorageSize
+	}
+	if len(purgedIDs) > 0 {
+		s.cleanupPurgedAuxRecords(ctx, tenantID, purgedIDs)
+	}
+	if removedStorage > 0 && s.tenantRepo != nil {
+		if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantID, -removedStorage); err != nil {
+			logger.Warnf(ctx, "purge adjust storage failed: %v", err)
+		}
 	}
 	return purged, nil
+}
+
+// cleanupPurgedAuxRecords releases data tied to documents that no longer have
+// a row: owner drafts, open confirmation tasks targeting them, and split/merge
+// lineage rows. Image asset claims are released by the daily reconciliation
+// once the knowledge row is missing.
+func (s *knowledgeService) cleanupPurgedAuxRecords(ctx context.Context, tenantID uint64, knowledgeIDs []string) {
+	cleanupPurgedKnowledgeAux(ctx, tenantID, knowledgeIDs, s.draftRepo, s.pendingRepo)
+}
+
+func cleanupPurgedKnowledgeAux(
+	ctx context.Context,
+	tenantID uint64,
+	knowledgeIDs []string,
+	draftRepo interfaces.DocumentDraftRepository,
+	pendingRepo interfaces.AgentPendingRepository,
+) {
+	if len(knowledgeIDs) == 0 {
+		return
+	}
+	if draftRepo != nil {
+		if err := draftRepo.DeleteByKnowledgeIDs(ctx, tenantID, knowledgeIDs); err != nil {
+			logger.Warnf(ctx, "purge delete drafts failed: %v", err)
+		}
+	}
+	if pendingRepo != nil {
+		if _, err := pendingRepo.FailOpenByKnowledge(
+			ctx, tenantID, knowledgeIDs, "目标文档已彻底删除", time.Now(),
+		); err != nil {
+			logger.Warnf(ctx, "purge fail open pending tasks failed: %v", err)
+		}
+		if err := pendingRepo.DeleteLineageByKnowledge(ctx, tenantID, knowledgeIDs); err != nil {
+			logger.Warnf(ctx, "purge delete lineage rows failed: %v", err)
+		}
+	}
 }
 
 // ListTrash returns recycle-bin rows with their purge deadline.
@@ -328,7 +479,9 @@ func (s *knowledgeService) ListTrash(
 	return &types.KnowledgeTrashList{Total: total, Items: items}, nil
 }
 
-// PurgeTrashExpired permanently removes trash older than keepDays.
+// PurgeTrashExpired permanently removes trash older than keepDays. It scans
+// every page of the trash listing so an old row sitting behind newer entries is
+// still found.
 func (s *knowledgeService) PurgeTrashExpired(ctx context.Context, keepDays int) (int, error) {
 	if keepDays <= 0 {
 		keepDays = types.KnowledgeTrashKeepDays
@@ -337,16 +490,23 @@ func (s *knowledgeService) PurgeTrashExpired(ctx context.Context, keepDays int) 
 	if err != nil {
 		return 0, err
 	}
-	page := &types.Pagination{Page: 1, PageSize: 200}
-	rows, _, err := s.repo.ListTrashedKnowledge(ctx, tenantID, "", "", page)
-	if err != nil {
-		return 0, err
-	}
+	const pageSize = 200
 	cutoff := time.Now().AddDate(0, 0, -keepDays)
 	ids := make([]string, 0)
-	for _, row := range rows {
-		if row.DeletedAt.Valid && row.DeletedAt.Time.Before(cutoff) {
-			ids = append(ids, row.ID)
+	for page := 1; ; page++ {
+		rows, total, err := s.repo.ListTrashedKnowledge(
+			ctx, tenantID, "", "", &types.Pagination{Page: page, PageSize: pageSize},
+		)
+		if err != nil {
+			return 0, err
+		}
+		for _, row := range rows {
+			if row.DeletedAt.Valid && row.DeletedAt.Time.Before(cutoff) {
+				ids = append(ids, row.ID)
+			}
+		}
+		if len(rows) == 0 || page*pageSize >= int(total) {
+			break
 		}
 	}
 	if len(ids) == 0 {

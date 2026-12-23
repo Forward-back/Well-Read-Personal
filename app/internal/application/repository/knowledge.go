@@ -398,14 +398,15 @@ func (r *knowledgeRepository) GetKnowledgeUnscoped(
 	return &knowledge, nil
 }
 
-// RestoreKnowledge clears deleted_at and marks the row for reprocessing.
+// RestoreKnowledge clears deleted_at and marks the engine sync pending. The
+// parse status is left untouched so a completed document can be reindexed
+// from its preserved chunks instead of being reparsed.
 func (r *knowledgeRepository) RestoreKnowledge(ctx context.Context, tenantID uint64, id string) error {
 	return r.db.Unscoped().WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Where("tenant_id = ? AND id = ?", tenantID, id).
 		Updates(map[string]interface{}{
 			"deleted_at":         nil,
-			"parse_status":       types.ParseStatusPending,
 			"engine_sync_status": types.EngineSyncStatusPending,
 			"updated_at":         time.Now(),
 		}).Error

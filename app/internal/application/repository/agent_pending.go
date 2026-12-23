@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -93,6 +94,69 @@ func (r *agentPendingRepository) ListOpenBySession(
 		Order("created_at ASC").
 		Find(&rows).Error
 	return rows, err
+}
+
+func (r *agentPendingRepository) FailOpenByKnowledge(
+	ctx context.Context, tenantID uint64, knowledgeIDs []string, errMsg string, now time.Time,
+) (int64, error) {
+	if tenantID == 0 || len(knowledgeIDs) == 0 {
+		return 0, nil
+	}
+	wanted := make(map[string]struct{}, len(knowledgeIDs))
+	for _, id := range knowledgeIDs {
+		if strings.TrimSpace(id) != "" {
+			wanted[id] = struct{}{}
+		}
+	}
+	if len(wanted) == 0 {
+		return 0, nil
+	}
+	var rows []*types.AgentPendingTask
+	if err := r.db.WithContext(ctx).
+		Where("tenant_id = ? AND status = ?", tenantID, types.AgentPendingStatusPending).
+		Find(&rows).Error; err != nil {
+		return 0, err
+	}
+	var ids []string
+	for _, row := range rows {
+		if row == nil || len(row.TargetKnowledgeIDs) == 0 {
+			continue
+		}
+		var targets []string
+		if err := json.Unmarshal(row.TargetKnowledgeIDs, &targets); err != nil {
+			continue
+		}
+		for _, target := range targets {
+			if _, ok := wanted[target]; ok {
+				ids = append(ids, row.ID)
+				break
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	res := r.db.WithContext(ctx).
+		Model(&types.AgentPendingTask{}).
+		Where("tenant_id = ? AND id IN ? AND status = ?", tenantID, ids, types.AgentPendingStatusPending).
+		Updates(map[string]interface{}{
+			"status":     types.AgentPendingStatusFailed,
+			"error":      errMsg,
+			"updated_at": now,
+		})
+	return res.RowsAffected, res.Error
+}
+
+func (r *agentPendingRepository) DeleteLineageByKnowledge(
+	ctx context.Context, tenantID uint64, knowledgeIDs []string,
+) error {
+	if tenantID == 0 || len(knowledgeIDs) == 0 {
+		return nil
+	}
+	return r.db.WithContext(ctx).
+		Where("tenant_id = ? AND (src_knowledge_id IN ? OR dst_knowledge_id IN ?)",
+			tenantID, knowledgeIDs, knowledgeIDs).
+		Delete(&types.DocLineage{}).Error
 }
 
 func (r *agentPendingRepository) ListOpenByTenant(

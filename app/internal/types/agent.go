@@ -147,11 +147,6 @@ type AgentConfig struct {
 	// Runtime-only fields (not persisted)
 	VLMModelID      string `json:"-"` // VLM model ID for tool result image analysis (set from CustomAgent config)
 	SandboxConfigID string `json:"-"` // Workspace sandbox config ID for skill execution (set from CustomAgent config)
-	// TenantSkills are the skills installed into the selected sandbox config's
-	// snapshot image, already narrowed to the ones this run can actually
-	// invoke. Runtime only: it is derived per turn from the config the agent
-	// selected, never stored on the agent record.
-	TenantSkills []*TenantSkillEntity `json:"-"`
 	// Per-request @mention pins (runtime only; injected as <must_use> in the user message).
 	PinnedMCPServiceIDs []string `json:"-"`
 	PinnedSkillNames    []string `json:"-"`
@@ -184,53 +179,6 @@ type AgentConfig struct {
 	// Whether to execute independent tool calls in parallel (default: false).
 	// When enabled and the LLM returns multiple tool calls, they run concurrently via errgroup.
 	ParallelToolCalls bool `json:"parallel_tool_calls,omitempty"`
-
-	// skillInstallMode routes this run's shell_exec to the privileged
-	// install-mode executor (root, skills image root writable). It is
-	// unexported on purpose: JSON cannot reach it, so no stored agent record
-	// and no API payload can request the privilege, and no other package can
-	// assign it. EnableSkillInstallMode is the only way in and it refuses
-	// every agent except the built-in skill installer.
-	skillInstallMode bool
-
-	// skillInstallDir is the one skill directory this install owns. The skill
-	// file tools are scoped to it, so an installer cannot write a neighbouring
-	// skill in the shared image. Unexported for the same reason as
-	// skillInstallMode: the scope of a privilege must not be settable by
-	// anything a tenant can store or send.
-	skillInstallDir string
-}
-
-// EnableSkillInstallMode grants install-mode shell execution to the built-in
-// skill installer agent and to nothing else, scoped to the skill directory it
-// was started for. The agent ID is checked here rather than at the call site
-// so there is exactly one place to audit.
-//
-// The privilege and its scope are granted together: a caller cannot obtain the
-// root shell without naming the directory the file tools will be confined to.
-// skillDir is stored verbatim and validated where the tools are constructed —
-// types cannot import the sandbox package that owns the path rules.
-func (c *AgentConfig) EnableSkillInstallMode(agentID, skillDir string) {
-	if c == nil || agentID != BuiltinSkillInstallerID {
-		return
-	}
-	c.skillInstallMode = true
-	c.skillInstallDir = skillDir
-}
-
-// SkillInstallMode reports whether this run may use the privileged
-// install-mode shell.
-func (c *AgentConfig) SkillInstallMode() bool {
-	return c != nil && c.skillInstallMode
-}
-
-// SkillInstallDir is the skill directory this install may write, or "" when
-// this run is not an install.
-func (c *AgentConfig) SkillInstallDir() string {
-	if c == nil || !c.skillInstallMode {
-		return ""
-	}
-	return c.skillInstallDir
 }
 
 // UnlimitedIterations reports whether the ReAct loop has no round cap.
