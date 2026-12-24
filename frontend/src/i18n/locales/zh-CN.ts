@@ -1199,7 +1199,6 @@ export default {
   },
   vectorStoreBadge: {
     systemDefault: '系统默认',
-    sharedFromOrg: '来自其他组织的共享',
     unknownStore: '未知存储',
     unavailable: '不可用'
   },
@@ -3517,9 +3516,7 @@ export default {
     },
     empty: {
       title: '还没有知识库',
-      description: '把第一份文档交给 WellRead，它会读懂、记住，随时回答。',
-      recentsTitle: '还没有最近访问',
-      recentsDescription: '打开过的知识库，会在这里等你。'
+      description: '把第一份文档交给 WellRead，它会读懂、记住，随时回答。'
     }
   },
   createChat: {
@@ -5290,18 +5287,6 @@ export default {
     },
       faqDisabled: 'FAQ 知识库管理已停用，历史 FAQ 内容仍可通过检索命中。',
     title: '知识库',
-    sharedReadonlyBanner: '该知识库由其他部门共享给本部门，仅可浏览和检索。',
-    visibility: {
-      title: '对外可见性',
-      private: '私有',
-      privateHint: '仅空间成员可见',
-      internal: '内部（默认）',
-      internalHint: '空间成员可见，不出现在消费者门户',
-      public: '公开发布',
-      publicHint: '对消费者门户开放问答（引用仅展示标题）',
-      updated: '可见性已更新',
-      updateFailed: '更新可见性失败',
-    },
     fileContent: '文件内容',
     name: '名称',
     description: '描述',
@@ -5682,14 +5667,13 @@ export default {
       tooltip: '查看知识库信息',
       title: '知识库信息',
       basic: '基础',
-      access: '访问',
       binding: '存储绑定',
       capabilities: '能力',
       stats: '统计',
       type: '类型',
       createdAt: '创建时间',
+      lastUpdated: '最后更新',
       source: '来源',
-      sharedTo: '共享范围',
       enabled: '已启用',
       vectorStore: '向量存储',
       fileStorage: '文件存储',
@@ -5699,17 +5683,6 @@ export default {
       chunking: '分块',
       parentShort: '父',
       childShort: '子'
-    },
-    accessInfo: {
-      myRole: '我的身份',
-      roleOwner: '创建者',
-      permissionOwner: '可编辑、管理设置、删除知识库',
-      permissionAdmin: '可编辑、管理共享设置',
-      permissionEditor: '可编辑文档与标签',
-      permissionViewer: '仅查看与检索',
-      fromOrg: '来自空间',
-      sharedAt: '共享于',
-      lastUpdated: '最后更新'
     }
   },
   tenant: {
@@ -5723,18 +5696,6 @@ export default {
       createdAtLabel: '注册时间',
       createdAtDescription: '账户创建时间'
     }
-  },
-  resourceOrigin: {
-    mine: '我创建',
-    mineTooltip: '由当前用户创建',
-    tenant: '本空间',
-    tenantTooltip: '本空间其他成员创建',
-    tenantTooltipWithCreator: '由 {creator} 创建',
-    space: '共享空间',
-    spaceTooltip: '来自共享空间「{space}」',
-    spaceTooltipWithTenant: '来自共享空间「{space}」· 源空间 {tenant}',
-    shared: '外部共享',
-    sharedTooltip: '通过共享空间从其他空间访问'
   },
   batchManage: {
     selectAll: '全选',

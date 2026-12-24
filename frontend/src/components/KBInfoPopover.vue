@@ -32,7 +32,7 @@
               <span class="kb-info-card-value">{{ formatStringDate(new Date(kbInfo.created_at)) }}</span>
             </div>
             <div v-if="hasDistinctUpdate" class="kb-info-card-row">
-              <span class="kb-info-card-label">{{ t('knowledgeBase.accessInfo.lastUpdated') }}</span>
+              <span class="kb-info-card-label">{{ t('knowledgeBase.infoCard.lastUpdated') }}</span>
               <span class="kb-info-card-value">{{ lastUpdatedLabel }}</span>
             </div>
             <div v-if="supportedFileTypesSorted.length" class="kb-info-card-row">
@@ -43,20 +43,6 @@
                   :key="ft"
                   class="kb-info-card-ext"
                 >.{{ ft }}</span>
-              </span>
-            </div>
-          </section>
-          <section class="setting-drawer__section">
-            <h4 class="setting-drawer__section-title">
-              {{ t('knowledgeBase.infoCard.access') }}
-            </h4>
-            <div class="kb-info-card-row">
-              <span class="kb-info-card-label">{{ t('knowledgeBase.accessInfo.myRole') }}</span>
-              <span class="kb-info-card-value">
-                <t-tag size="small" :theme="roleTagTheme">
-                  {{ accessRoleLabel }}
-                </t-tag>
-                <span class="kb-info-card-hint">{{ accessPermissionSummary }}</span>
               </span>
             </div>
           </section>
@@ -151,7 +137,6 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import VectorStoreBadge from '@/components/VectorStoreBadge.vue'
-import { useAuthStore } from '@/stores/auth'
 import { formatStringDate } from '@/utils'
 
 const props = defineProps<{
@@ -167,46 +152,6 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const authStore = useAuthStore()
-
-// "Owner" here mirrors the per-page guards: the original creator
-// (creator_id) — not "in my tenant". creator_id is unset for legacy
-// KBs created before that gate existed; those fall through to the
-// role/share check.
-const isOwner = computed<boolean>(() => {
-  const kb = props.kbInfo
-  if (!kb) return false
-  const creatorId = kb.creator_id || ''
-  const userId = authStore.user?.id || ''
-  if (!creatorId) return false
-  return creatorId === userId
-})
-
-const isViaShare = computed<boolean>(() => false)
-
-const effectiveKBPermission = computed<string>(() => props.kbInfo?.my_permission || 'owner')
-
-const accessRoleLabel = computed<string>(() => {
-  return t('knowledgeBase.accessInfo.roleOwner')
-})
-
-const accessPermissionSummary = computed<string>(() => {
-  if (!isViaShare.value && isOwner.value) return t('knowledgeBase.accessInfo.permissionOwner')
-  const perm = effectiveKBPermission.value
-  if (perm === 'admin') return t('knowledgeBase.accessInfo.permissionAdmin')
-  if (perm === 'editor') return t('knowledgeBase.accessInfo.permissionEditor')
-  if (perm === 'viewer') return t('knowledgeBase.accessInfo.permissionViewer')
-  return '--'
-})
-
-type RoleTheme = 'success' | 'primary' | 'warning' | 'default'
-const roleTagTheme = computed<RoleTheme>(() => {
-  if (!isViaShare.value && isOwner.value) return 'success'
-  const perm = effectiveKBPermission.value
-  if (perm === 'admin') return 'primary'
-  if (perm === 'editor') return 'warning'
-  return 'default'
-})
 
 // KB.UpdatedAt is auto-bumped by GORM only when the KB row itself is
 // touched (rename, config edit, …). For a freshly created KB whose
@@ -515,10 +460,5 @@ const statRows = computed<Array<{ key: string; label: string; value: number | st
   font-family: var(--td-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 11px;
   line-height: 1.4;
-}
-
-.kb-info-card-hint {
-  color: var(--td-text-color-placeholder);
-  font-size: 11px;
 }
 </style>

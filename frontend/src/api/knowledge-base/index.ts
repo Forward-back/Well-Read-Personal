@@ -43,18 +43,10 @@ function buildQuery(params?: Record<string, unknown>): string {
 export function listKnowledgeBases(params?: {
   agent_id?: string;
   agent_source_tenant_id?: string;
-  /**
-   * Optional creator filter. Server-side semantics:
-   *   - "mine"   → only KBs whose creator_id matches the caller
-   *   - "others" → only KBs created by someone else in this tenant
-   *   - omitted/"all" → no filter
-   */
-  creator?: 'all' | 'mine' | 'others';
 }) {
   const query = new URLSearchParams();
   if (params?.agent_id) query.set('agent_id', params.agent_id);
   if (params?.agent_source_tenant_id) query.set('agent_source_tenant_id', params.agent_source_tenant_id);
-  if (params?.creator && params.creator !== 'all') query.set('creator', params.creator);
   const qs = query.toString();
   return get(qs ? `/api/v1/knowledge-bases?${qs}` : '/api/v1/knowledge-bases');
 }
@@ -174,11 +166,6 @@ export function updateKnowledgeBase(id: string, data: {
 
 export function rebuildKBIndex(kbId: string) {
   return post(`/api/v1/knowledge-bases/${kbId}/rebuild-index`, {});
-}
-
-// 消费者门户发布标记: 仅 Admin+ 可调用(§2.13)
-export function setKnowledgeBaseVisibility(kbId: string, visibility: 'private' | 'internal' | 'public') {
-  return put(`/api/v1/knowledge-bases/${kbId}/visibility`, { visibility });
 }
 
 export function deleteKnowledgeBase(id: string) {

@@ -78,7 +78,7 @@
                       </div>
 
                       <!-- 索引策略 (紧跟类型选择) -->
-                      <div v-if="!isFAQ && canManageTechnical" class="form-item">
+                      <div v-if="!isFAQ" class="form-item">
                         <label class="form-label required">{{ $t('knowledgeEditor.indexing.title') }}</label>
                         <p class="form-tip">{{ $t('knowledgeEditor.indexing.description') }}</p>
                         <div class="indexing-checks" :class="{ 'is-locked': isIndexingLocked }"
@@ -434,7 +434,7 @@ const emit = defineEmits<{
   (e: 'success', kbId: string): void
 }>()
 
-/** 首次保存创建成功后留在弹窗内，继续配置共享等设置 */
+/** 首次保存创建成功后留在弹窗内，继续配置其余设置 */
 const savedKbId = ref<string | null>(null)
 const editorMode = computed(() => (savedKbId.value ? 'edit' : props.mode))
 const activeKbId = computed(() => savedKbId.value ?? props.kbId)
@@ -475,7 +475,6 @@ const tenantDefaultStorageProvider = ref('local')
 const initialIndexingStrategy = ref<any>(null)
 const dsCount = ref(0)
 
-const canManageTechnical = computed(() => true)
 // 用户是否在分块设置中手动改过任何值。一旦为 true，就不再根据索引策略自动调整默认分块参数。
 const chunkingDirty = ref(false)
 
@@ -500,15 +499,11 @@ const DEFAULT_CHUNKING_PRESET = {
 const navItems = computed(() => {
   const items: { key: string; icon: string; label: string; badge?: number }[] = [
     { key: 'basic', icon: 'info-circle', label: t('knowledgeEditor.sidebar.basic') },
+    { key: 'models', icon: 'control-platform', label: t('knowledgeEditor.sidebar.models') },
   ]
-  if (canManageTechnical.value) {
-    items.push({ key: 'models', icon: 'control-platform', label: t('knowledgeEditor.sidebar.models') })
-  }
   if (formData.value?.type === 'faq') {
-    if (canManageTechnical.value) {
-      items.push({ key: 'faq', icon: 'help-circle', label: t('knowledgeEditor.sidebar.faq') })
-    }
-  } else if (canManageTechnical.value) {
+    items.push({ key: 'faq', icon: 'help-circle', label: t('knowledgeEditor.sidebar.faq') })
+  } else {
     items.push(
       { key: 'parser', icon: 'file-search', label: t('settings.parserEngine') },
       { key: 'multimodal', icon: 'image', label: t('knowledgeEditor.sidebar.multimodal') },
@@ -1259,15 +1254,8 @@ const doSubmit = async () => {
       await updateKnowledgeBase(kbId, {
         name: data.name,
         description: data.description,
-        ...(canManageTechnical.value ? { config: updateConfig } : {}),
+        config: updateConfig,
       })
-
-      if (!canManageTechnical.value) {
-        MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
-        emit('success', kbId)
-        handleClose()
-        return
-      }
 
       // 2. 更新完整配置（模型、分块、多模态、存储引擎、知识图谱等）
       const config: KBModelConfigRequest = {
@@ -1396,7 +1384,7 @@ watch(() => props.visible, async (newVal) => {
       currentSection.value = uiStore.kbEditorInitialSection
     }
     
-    // 加载模型列表与空间默认存储引擎（创建 KB 时即使用，不依赖是否打开「存储引擎」Tab）
+    // 加载模型列表与默认存储引擎（创建 KB 时即使用，不依赖是否打开「存储引擎」Tab）
     await Promise.all([loadAllModels(), loadTenantDefaultStorageProvider()])
 
     if (generation !== kbEditorLoadGeneration || !props.visible) return
@@ -1405,7 +1393,7 @@ watch(() => props.visible, async (newVal) => {
     if (props.mode === 'edit' && targetKbId) {
       await loadKBData(targetKbId, generation)
     } else {
-      // 创建模式：初始化空表单，并预填空间默认存储引擎
+      // 创建模式：初始化空表单，并预填默认存储引擎
       formData.value = initFormData(props.initialType || 'document')
       formData.value.storageProvider = tenantDefaultStorageProvider.value
       hasFiles.value = false

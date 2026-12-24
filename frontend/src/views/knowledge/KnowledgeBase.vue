@@ -70,7 +70,7 @@ import {
   knowledgeNeedsStatusPolling,
   shouldRefreshGazeStatusAfterKnowledgePoll,
 } from './gazeStatusRefresh';
-import { listMoveTargets, moveKnowledge, getKnowledgeMoveProgress, setKnowledgeBaseVisibility } from '@/api/knowledge-base';
+import { listMoveTargets, moveKnowledge, getKnowledgeMoveProgress } from '@/api/knowledge-base';
 import { resolveKnowledgeDownloadFileName } from './knowledgeDownloadFileName';
 import {
   buildUploadFileName,
@@ -261,77 +261,12 @@ const goToParserSettings = () => {
   }
 }
 
-// Permission control: check if current user owns this KB or has edit/manage permission
-//
-// "Owner" here is "the original creator of this KB" (PR 5 introduced
-// CreatorID). The previous version compared kb.tenant_id to the active
-// tenant id, which only answers "is this KB inside our tenant" — that
-// is true even for a Viewer in someone else's tenant, so the gate
-// silently bypassed every role check below. Now we require an explicit
-// creator match, and the role-aware fallbacks below decide whether a
-// non-creator may edit / manage.
-const isOwner = computed(() => {
-  if (!kbInfo.value) return false;
-  const creatorId = (kbInfo.value as any).creator_id || '';
-  const userId = authStore.user?.id || '';
-  // creator_id may be empty for legacy KBs created before PR 5; treat
-  // those as tenant-owned so the role gate applies (Admin+ can manage,
-  // Viewer cannot).
-  if (!creatorId) return false;
-  return creatorId === userId;
-});
-
-const isOwnDepartment = computed(() => true);
-
 // 个人版只有 owner 一个主体：知识库的读、写、管理权都归 owner，
 // 不再存在部门共享或跨租户授权。
-const isSharedInDept = computed(() => false);
-const isViaShare = computed(() => false);
 const canEdit = computed(() => true);
 const canManage = computed(() => true);
-const canPublish = computed(() => true);
-
-const kbVisibilityOptions = [
-  { value: 'private', labelKey: 'knowledgeBase.visibility.private', hintKey: 'knowledgeBase.visibility.privateHint' },
-  { value: 'internal', labelKey: 'knowledgeBase.visibility.internal', hintKey: 'knowledgeBase.visibility.internalHint' },
-  { value: 'public', labelKey: 'knowledgeBase.visibility.public', hintKey: 'knowledgeBase.visibility.publicHint' },
-] as const;
-
-const kbVisibilityIcon = computed(() => {
-  switch (kbInfo.value?.visibility) {
-    case 'public': return 'browse';
-    case 'private': return 'lock-on';
-    default: return 'user';
-  }
-});
-
-async function handleKBVisibilityChange(data: { value: string | number }) {
-  const next = String(data.value);
-  if (!kbId.value || next === kbInfo.value?.visibility) return;
-  if (!['private', 'internal', 'public'].includes(next)) return;
-  try {
-    const resp = await setKnowledgeBaseVisibility(kbId.value, next as 'private' | 'internal' | 'public');
-    if (!resp.success) throw new Error(resp.message || t('knowledgeBase.visibility.updateFailed'));
-    kbInfo.value = { ...kbInfo.value, visibility: next };
-    MessagePlugin.success(t('knowledgeBase.visibility.updated'));
-  } catch (err: unknown) {
-    MessagePlugin.error(err instanceof Error ? err.message : t('knowledgeBase.visibility.updateFailed'));
-  }
-}
-
-// The activity feed exposes owner-side actor and configuration summaries.
-// It lives in KB settings (KnowledgeBaseEditorModal) for Owner/Admin in the home tenant.
-
-// Can mutate knowledge (move / batch-delete): the backend gate for these
-// two endpoints is g.Contributor(), so the caller MUST be Contributor+
-// in their tenant on top of having KB edit permission. Without the extra
-// role check, an org-share-editor whose tenant role is Viewer would see
-// the "Move" / "Batch manage" entries and 403 on click. For shared KBs
-// the local tenant role is irrelevant — canEdit already encodes the share
-// grant, so trust it.
 const canMutateKnowledge = computed(() => true);
 const canManageFolders = computed(() => true);
-const effectiveKBPermission = computed(() => 'owner');
 const canDownloadKnowledge = computed(() => true);
 
 const knowledgeList = ref<Array<{ id: string; name: string; type?: string }>>([]);
@@ -437,10 +372,7 @@ const viewMode = ref<DocViewMode>(initViewMode());
 watch(viewMode, (v) => {
   try { localStorage.setItem(VIEW_MODE_KEY, v); } catch { /* ignore */ }
 });
-// 列表模式下 grid/list 内层偏好(会话内记忆),「列表」主按钮切回时恢复
-const lastListMode = ref<'grid' | 'list'>(viewMode.value === 'board' ? 'grid' : viewMode.value);
 const setListMode = (mode: 'grid' | 'list') => {
-  lastListMode.value = mode;
   viewMode.value = mode;
 };
 
@@ -567,16 +499,28 @@ let tagSearchDebounce: number | null = null;
 let docSearchDebounce: number | null = null;
 const docSearchKeyword = ref('');
 const selectedFileType = ref('');
-const fileTypeOptions = computed(() => [
-  { label: t('knowledgeBase.allFileTypes'), value: '' },
-  { label: 'PDF', value: 'pdf' },
-  { label: 'DOCX', value: 'docx' },
-  { label: 'XLSX', value: 'xlsx' },
-  { label: 'TXT', value: 'txt' },
-  { label: 'MD', value: 'md' },
-  { label: 'URL', value: 'url' },
-  { label: t('knowledgeBase.typeManual'), value: 'manual' },
-]);
+const FILE_TYPE_PREFERRED_ORDER = ['pdf', 'docx', 'xlsx', 'txt', 'md'];
+const fileTypeOptions = computed(() => {
+  const types = [...supportedFileTypes.value]
+    .filter(type => !['zip', 'url', 'manual'].includes(type))
+    .sort((a, b) => {
+      const ai = FILE_TYPE_PREFERRED_ORDER.indexOf(a);
+      const bi = FILE_TYPE_PREFERRED_ORDER.indexOf(b);
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      if (ai !== -1) return -1;
+      if (bi !== -1) return 1;
+      return a.localeCompare(b);
+    });
+  return [
+    { label: t('knowledgeBase.allFileTypes'), value: '' },
+    ...types.map(value => ({
+      label: value === 'markdown' ? 'Markdown' : value.toUpperCase(),
+      value,
+    })),
+    { label: 'URL', value: 'url' },
+    { label: t('knowledgeBase.typeManual'), value: 'manual' },
+  ];
+});
 // UI 状态桶(4 态): 后端 7 态聚合,deleting 后端默认排除。
 // 手动内容草稿(draft)归入「处理中」桶。
 type UiStatusBucket = 'processing' | 'completed' | 'failed' | 'cancelled';
@@ -604,7 +548,7 @@ const parseStatusDetailLabel = (status: string) => {
     finalizing: t('knowledgeBase.parseStatusFinalizing'),
     draft: t('knowledgeBase.parseStatusDraft'),
   };
-  return map[status] || status;
+  return map[status] || '';
 };
 const selectedUiStatuses = ref<UiStatusBucket[]>([]);
 // 状态下拉弹层(仿「全部标签」交互): 触发按钮 + 复选面板,不在输入框堆标签
@@ -903,6 +847,7 @@ const loadKnowledgeFiles = (kbIdValue: string): Promise<void> => {
   ).finally(() => {
     if (isCurrentKb(kbIdValue) && !isFAQ.value) {
       docListLoading.value = false;
+      if (viewMode.value === 'board') loadBoardAll();
     }
   });
 };
@@ -2443,11 +2388,28 @@ const loadBoardColumn = async (key: UiStatusBucket) => {
     }
   } finally {
     col.loading = false;
+    scheduleBoardPoll();
   }
 };
 
 const loadBoardAll = () => {
   boardVisibleBuckets.value.forEach((key) => { void loadBoardColumn(key); });
+};
+
+let boardPollTimer: ReturnType<typeof setTimeout> | null = null;
+const scheduleBoardPoll = () => {
+  if (boardPollTimer) {
+    clearTimeout(boardPollTimer);
+    boardPollTimer = null;
+  }
+  if (viewMode.value !== 'board' || isFAQ.value || !kbId.value) return;
+  const hasProcessing = boardVisibleBuckets.value.includes('processing')
+    && boardState.processing.items.some((item: any) => knowledgeNeedsStatusPolling(item));
+  if (!hasProcessing) return;
+  boardPollTimer = setTimeout(() => {
+    boardPollTimer = null;
+    if (viewMode.value === 'board' && kbId.value && !isFAQ.value) loadBoardAll();
+  }, 4000);
 };
 
 const loadBoardMore = async (key: UiStatusBucket) => {
@@ -2473,19 +2435,30 @@ const loadBoardMore = async (key: UiStatusBucket) => {
     console.error('Failed to load more board rows', key, error);
   } finally {
     col.loadingMore = false;
+    scheduleBoardPoll();
   }
 };
 
-// 进入看板 / 桶集合 / 其他筛选变化时重载各栏
+// 进入看板 / 切换知识库时重载各栏；筛选与操作触发的刷新统一走 loadKnowledgeFiles。
 watch(
-  () => [viewMode.value, JSON.stringify(filterParams.value), kbId.value, isFAQ.value],
+  () => [viewMode.value, kbId.value, isFAQ.value],
   () => {
+    if (boardPollTimer) {
+      clearTimeout(boardPollTimer);
+      boardPollTimer = null;
+    }
     if (viewMode.value === 'board' && kbId.value && !isFAQ.value) {
       loadBoardAll();
     }
   },
   { immediate: true },
 );
+onUnmounted(() => {
+  if (boardPollTimer) {
+    clearTimeout(boardPollTimer);
+    boardPollTimer = null;
+  }
+});
 
 const syncDocumentSummaryState = (state: { id?: string; summary_status?: string; description?: string }) => {
   if (!state?.id) return;
@@ -2530,6 +2503,18 @@ const toggleSelectAll = (checked: boolean) => {
   }
 };
 
+const toggleBoardSelect = (id: string, checked: boolean) => {
+  if (checked) selectedIds.value.add(id);
+  else selectedIds.value.delete(id);
+};
+
+const toggleBoardColumn = (key: string, checked: boolean) => {
+  for (const item of boardState[key as UiStatusBucket]?.items || []) {
+    if (checked) selectedIds.value.add(item.id);
+    else selectedIds.value.delete(item.id);
+  }
+};
+
 const clearSelection = () => {
   selectedIds.value.clear();
   lastSelectedIndex = -1;
@@ -2550,8 +2535,13 @@ const handleBatchCancel = () => {
 };
 // 切到卡片视图时，如果列表视图里已经勾选过文档，需要自动开启批量管理模式，
 // 否则卡片视图默认不渲染 checkbox，会看不到勾选态。
-watch(viewMode, (mode) => {
-  if (mode === 'grid' && selectedIds.value.size > 0) {
+// 列表视图 checkbox 联动：切到卡片时保留选择并进入批量态。
+// 进入/离开看板时清空选择，避免跨视图隐藏项留在批量条里。
+watch(viewMode, (mode, previous) => {
+  if (mode === 'board' || previous === 'board') {
+    clearSelection();
+    batchMode.value = false;
+  } else if (mode === 'grid' && selectedIds.value.size > 0) {
     batchMode.value = true;
   }
 });
@@ -2772,6 +2762,8 @@ const handleListAction = (
   if (action === 'lifecycle') return confirmLifecycleChange(item);
 };
 
+const handleBoardAction = (action: any, item: any) => handleListAction(action, item);
+
 // 废止/恢复生效：状态变化立即重推检索侧，这里只做一次确认。
 const confirmLifecycleChange = (item: KnowledgeCard) => {
   const restoring = item.lifecycle_status === 'expired';
@@ -2824,6 +2816,11 @@ watch(cardList, () => {
   }
   if (selectedIds.value.size === 0) return;
   const visible = new Set(items.map((i: KnowledgeCard) => i.id));
+  if (viewMode.value === 'board') {
+    for (const key of boardVisibleBuckets.value) {
+      for (const item of boardState[key]?.items || []) visible.add(item.id);
+    }
+  }
   for (const id of selectedIds.value) {
     if (!visible.has(id)) selectedIds.value.delete(id);
   }
@@ -2936,24 +2933,6 @@ async function createNewSession(value: string): Promise<void> {
             <div class="kb-title-actions">
               <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
                 :supported-file-types="[...supportedFileTypes]" />
-              <t-dropdown v-if="canPublish" trigger="click" :min-column-width="180"
-                @click="handleKBVisibilityChange">
-                <t-tooltip :content="$t('knowledgeBase.visibility.title')" placement="top">
-                  <button type="button" class="kb-settings-button kb-visibility-button"
-                    :class="`kb-visibility-${kbInfo?.visibility || 'internal'}`">
-                    <t-icon :name="kbVisibilityIcon" size="16px" />
-                  </button>
-                </t-tooltip>
-                <t-dropdown-menu>
-                  <t-dropdown-item v-for="opt in kbVisibilityOptions" :key="opt.value"
-                    :value="opt.value" :disabled="opt.value === (kbInfo?.visibility || 'internal')">
-                    <div class="kb-visibility-option">
-                      <span class="kb-visibility-option__label">{{ $t(opt.labelKey) }}</span>
-                      <span class="kb-visibility-option__hint">{{ $t(opt.hintKey) }}</span>
-                    </div>
-                  </t-dropdown-item>
-                </t-dropdown-menu>
-              </t-dropdown>
               <t-tooltip v-if="canManage && kbId" content="添加代码项目" placement="top">
                 <button type="button" class="kb-settings-button" @click="codeSourceVisible = true">
                   <t-icon name="code" size="16px" />
@@ -3216,33 +3195,27 @@ async function createNewSession(value: string): Promise<void> {
                 </div>
                 <div class="doc-filter-bar__trailing">
                   <div class="doc-view-toggle" role="group" :aria-label="$t('knowledgeBase.viewModeToggle')">
-                    <t-tooltip :content="$t('knowledgeBase.viewModeListPrimary')" placement="top">
-                      <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode !== 'board' }"
-                        @click="viewMode = lastListMode" :aria-pressed="viewMode !== 'board'">
-                        <t-icon name="view-list" size="16px" />
+                    <t-tooltip :content="$t('knowledgeBase.viewModeList')" placement="top">
+                      <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'list' }"
+                        :aria-label="$t('knowledgeBase.viewModeList')" :aria-pressed="viewMode === 'list'"
+                        @click="setListMode('list')">
+                        <t-icon name="view-agenda" size="16px" />
+                      </button>
+                    </t-tooltip>
+                    <t-tooltip :content="$t('knowledgeBase.viewModeGrid')" placement="top">
+                      <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'grid' }"
+                        :aria-label="$t('knowledgeBase.viewModeGrid')" :aria-pressed="viewMode === 'grid'"
+                        @click="setListMode('grid')">
+                        <t-icon name="view-module" size="16px" />
                       </button>
                     </t-tooltip>
                     <t-tooltip :content="$t('knowledgeBase.viewModeBoard')" placement="top">
                       <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'board' }"
-                        @click="viewMode = 'board'" :aria-pressed="viewMode === 'board'">
+                        :aria-label="$t('knowledgeBase.viewModeBoard')" :aria-pressed="viewMode === 'board'"
+                        @click="viewMode = 'board'">
                         <t-icon name="view-column" size="16px" />
                       </button>
                     </t-tooltip>
-                    <template v-if="viewMode !== 'board'">
-                      <span class="doc-view-toggle__sep" aria-hidden="true" />
-                      <t-tooltip :content="$t('knowledgeBase.viewModeGrid')" placement="top">
-                        <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'grid' }"
-                          @click="setListMode('grid')" :aria-pressed="viewMode === 'grid'">
-                          <t-icon name="view-module" size="16px" />
-                        </button>
-                      </t-tooltip>
-                      <t-tooltip :content="$t('knowledgeBase.viewModeList')" placement="top">
-                        <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'list' }"
-                          @click="setListMode('list')" :aria-pressed="viewMode === 'list'">
-                          <t-icon name="view-agenda" size="16px" />
-                        </button>
-                      </t-tooltip>
-                    </template>
                   </div>
                   <div v-if="canEdit" class="doc-filter-actions">
                     <KbUploadSourceDropdown ref="uploadSourceRef" :accept-file-types="acceptFileTypes"
@@ -3342,8 +3315,32 @@ async function createNewSession(value: string): Promise<void> {
                     :detail-label="parseStatusDetailLabel"
                     :empty-text="$t('knowledgeBase.boardEmpty')"
                     :load-more-text="$t('knowledgeBase.boardLoadMore')"
+                    :selected-ids="selectedIds"
+                    :can-edit="canEdit"
+                    :can-download="canDownloadKnowledge"
+                    :can-mutate-knowledge="canMutateKnowledge"
+                    :trace-visible-ids="traceAvailableById"
+                    :folder-options="folderOptions"
+                    :move-menu-mode="moveMenuMode"
+                    :move-target-kbs="moveTargetKbs"
+                    :move-targets-loading="moveTargetsLoading"
+                    :move-selected-target-name="moveSelectedTargetName"
+                    :move-mode="moveMode"
+                    :move-submitting="moveSubmitting"
                     @open="(item: any) => openKnowledgeItem(item)"
                     @load-more="(key: any) => loadBoardMore(key)"
+                    @toggle-item="toggleBoardSelect"
+                    @toggle-column="toggleBoardColumn"
+                    @action="(action: any, item: any) => handleBoardAction(action, item)"
+                    @probe-trace="(item: any) => probeTraceAvailable(item)"
+                    @tag-edit="(item: any) => openTagEditDialog(item)"
+                    @open-folder="handleFolderSelect"
+                    @move-to-folder="(item: any, path: string) => moveKnowledgeIntoFolder([item.id], path)"
+                    @move-select-target="(kb: any) => handleMoveSelectTarget(kb)"
+                    @move-back="handleMoveBack"
+                    @move-confirm="handleMoveConfirm"
+                    @update:move-mode="(mode: any) => moveMode = mode"
+                    @reset-move-state="moveMenuMode = 'normal'"
                   />
                 </template>
                 <template v-else-if="!docListLoading">
@@ -3944,6 +3941,7 @@ async function createNewSession(value: string): Promise<void> {
 .doc-filter-bar {
   padding: 0 0 24px 0;
   flex-shrink: 0;
+  min-width: 0;
   display: grid;
   grid-template-columns: 1fr auto;
   grid-template-areas:
@@ -3969,22 +3967,10 @@ async function createNewSession(value: string): Promise<void> {
     grid-area: filters;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px 10px;
     min-width: 0;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
-
-    &::-webkit-scrollbar {
-      height: 4px;
-    }
-
-    &::-webkit-scrollbar-thumb {
-      background-color: rgba(0, 0, 0, 0.15);
-      border-radius: 2px;
-    }
+    overflow: visible;
+    flex-wrap: wrap;
   }
 
   &__trailing {
@@ -4003,21 +3989,26 @@ async function createNewSession(value: string): Promise<void> {
   @container doc-card-area (min-width: 1240px) {
     display: flex;
     flex-direction: row;
-    flex-wrap: nowrap;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
 
     &__filters {
       flex: 1 1 auto;
-      overflow-x: auto;
+      overflow: visible;
+      flex-wrap: wrap;
     }
   }
 
   .doc-filter-field {
-    width: 140px;
-    flex-shrink: 0;
+    flex: 1 1 108px;
+    width: auto;
+    min-width: 108px;
+    max-width: 160px;
 
     &--wide {
-      width: 280px;
+      flex: 1.4 1 230px;
+      min-width: 220px;
+      max-width: 320px;
     }
 
     &__control {
@@ -4221,6 +4212,13 @@ async function createNewSession(value: string): Promise<void> {
 
   .doc-type-select {
     width: 100%;
+
+    // TDesign select uses a readonly native input that still takes focus; hide
+    // the text caret while keeping keyboard access to the dropdown.
+    :deep(.t-input__inner) {
+      caret-color: transparent;
+      user-select: none;
+    }
   }
 
   .doc-date-range {
@@ -4508,19 +4506,6 @@ async function createNewSession(value: string): Promise<void> {
     line-height: 20px;
   }
 
-  .shared-readonly-banner {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 8px;
-    padding: 4px 10px;
-    border-radius: 4px;
-    background: var(--td-bg-color-secondarycontainer);
-    color: var(--td-text-color-secondary);
-    font-size: 12px;
-    line-height: 20px;
-  }
-
   .parser-hint {
     display: flex;
     align-items: center;
@@ -4587,31 +4572,6 @@ async function createNewSession(value: string): Promise<void> {
 
 .document-upload-input {
   display: none;
-}
-
-.kb-visibility-button.kb-visibility-public {
-  color: var(--td-brand-color);
-  background: var(--td-brand-color-light);
-}
-
-.kb-visibility-button.kb-visibility-private {
-  color: var(--td-warning-color);
-}
-
-.kb-visibility-option {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 2px 0;
-}
-
-.kb-visibility-option__label {
-  font-weight: 500;
-}
-
-.kb-visibility-option__hint {
-  font-size: 12px;
-  color: var(--td-text-color-placeholder);
 }
 
 .kb-settings-button {

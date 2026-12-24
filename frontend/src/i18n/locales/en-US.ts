@@ -307,51 +307,20 @@ export default {
     deleteSuccess: 'Deleted successfully',
     deleteFailed: 'Delete failed, please try again later'
   },
-  listSpaceSidebar: {
-    all: 'All',
-    workspace: 'Workspace',
-    spaces: 'Shared with me',
-    favorites: 'Starred',
-    recents: 'Recent'
-  },
-  resourceOrigin: {
-    mine: 'Mine',
-    mineTooltip: 'Created by you',
-    tenant: 'Workspace',
-    tenantTooltip: 'Created by another member of this workspace',
-    tenantTooltipWithCreator: 'Created by {creator}',
-    space: 'Space',
-    spaceTooltip: 'Shared via space "{space}"',
-    spaceTooltipWithTenant: 'Shared via space "{space}" · from {tenant}',
-    shared: 'External',
-    sharedTooltip: 'Accessed from an external workspace via a shared space'
-  },
   knowledgeBase: {
     title: 'Knowledge Base',
     fileContent: 'File Content',
-    accessInfo: {
-      myRole: 'My role',
-      roleOwner: 'Owner',
-      permissionOwner: 'Edit, manage settings, delete knowledge base',
-      permissionAdmin: 'Edit, manage sharing',
-      permissionEditor: 'Edit documents and tags',
-      permissionViewer: 'View and search only',
-      fromOrg: 'From space',
-      sharedAt: 'Shared at',
-      lastUpdated: 'Last updated'
-    },
     infoCard: {
       tooltip: 'View knowledge base info',
       title: 'Knowledge Base Info',
       basic: 'Basic',
-      access: 'Access',
       binding: 'Storage Binding',
       capabilities: 'Capabilities',
       stats: 'Statistics',
       type: 'Type',
       createdAt: 'Created at',
+      lastUpdated: 'Last updated',
       source: 'Source',
-      sharedTo: 'Shared to',
       enabled: 'Enabled',
       vectorStore: 'Vector store',
       fileStorage: 'File storage',
@@ -2506,13 +2475,7 @@ export default {
     uninitializedBanner: 'Some knowledge bases are not initialized. Configure model information in settings before adding documents.',
     empty: {
       title: 'No knowledge bases yet',
-      description: 'Click "Create Knowledge Base" in the top-right corner to add your first one.',
-      sharedTitle: 'No shared knowledge bases',
-      sharedDescription: 'You can join a shared space or request others to share knowledge bases with you',
-      favoritesTitle: 'No favorites yet',
-      favoritesDescription: 'Star a knowledge base from its card to add it here',
-      recentsTitle: 'Nothing here yet',
-      recentsDescription: 'Knowledge bases you recently opened will show up here'
+      description: 'Click "Create Knowledge Base" in the top-right corner to add your first one.'
     },
     delete: {
       confirmTitle: 'Delete Confirmation',
@@ -5468,7 +5431,6 @@ export default {
   },
   vectorStoreBadge: {
     systemDefault: 'System default',
-    sharedFromOrg: 'Shared from another organization',
     unknownStore: 'Unknown store',
     unavailable: 'Unavailable'
   },

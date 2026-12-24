@@ -67,7 +67,6 @@
         <div class="setting-control full-width">
           <div class="tags-control-group">
             <t-button
-              v-if="canRunGraphExtract"
               theme="default"
               size="medium"
               :disabled="!modelStatus.llm.available"
@@ -104,7 +103,6 @@
         <div class="setting-control full-width">
           <div class="text-control-group">
             <t-button
-              v-if="canRunGraphExtract"
               theme="default"
               size="medium"
               :disabled="!modelStatus.llm.available"
@@ -292,7 +290,6 @@
         <div class="setting-control">
           <div class="action-buttons">
             <t-button
-              v-if="canRunGraphExtract"
               theme="primary"
               :disabled="!modelStatus.llm.available || !localGraphExtract.text"
               :loading="extracting"
@@ -325,11 +322,8 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { extractTextRelations, fabriText, fabriTag, type Node, type Relation } from '@/api/initialization'
 import { useEditorResourcesStore } from '@/stores/editorResources'
-import { useAuthStore } from '@/stores/auth'
 
 const { t } = useI18n()
-// 个人版只有一个 owner，图抽取工具始终可用。
-const canRunGraphExtract = computed(() => true)
 
 interface GraphExtractConfig {
   enabled: boolean

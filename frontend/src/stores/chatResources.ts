@@ -17,8 +17,6 @@ const CACHE_TTL_MS = 60_000
 
 type ResourceKey = 'knowledgeBases' | 'agents' | 'models' | 'webSearchProviders' | 'sandboxConfigs'
 
-export type ListCreatorFilter = 'all' | 'mine' | 'others'
-
 function isKbModelReady(kb: any): boolean {
   if (!kb.summary_model_id || kb.summary_model_id === '') return false
   const strategy = kb.indexing_strategy
@@ -100,19 +98,9 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
   }
 
   /**
-   * 知识库列表（支持 creator 筛选）。creator=all 时写入缓存供对话页复用。
+   * 知识库列表。
    */
-  async function fetchKnowledgeBasesForList(
-    params?: { creator?: ListCreatorFilter },
-    force = false,
-  ): Promise<any[]> {
-    const creator = params?.creator ?? 'all'
-    // 带 creator 过滤的列表是列表页专用、不进全量缓存，直接透传请求。
-    if (creator !== 'all') {
-      const res: any = await listKnowledgeBases({ creator })
-      return res?.data && Array.isArray(res.data) ? res.data : []
-    }
-
+  async function fetchKnowledgeBasesForList(force = false): Promise<any[]> {
     if (!force && isFresh('knowledgeBases')) {
       return rawKnowledgeBases.value
     }
@@ -134,22 +122,16 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
   }
 
   async function ensureKnowledgeBases(force = false): Promise<void> {
-    await fetchKnowledgeBasesForList({ creator: 'all' }, force)
+    await fetchKnowledgeBasesForList(force)
   }
 
-  /**
-   * 智能体列表（支持 creator 筛选）。creator=all 时写入缓存。
-   */
-  async function fetchAgentsForList(
-    _params?: { creator?: ListCreatorFilter },
-    _force = false,
-  ): Promise<{ data: CustomAgent[]; disabled_own_agent_ids: string[] }> {
+  async function fetchAgentsForList(_force = false): Promise<{ data: CustomAgent[]; disabled_own_agent_ids: string[] }> {
     // 银联商务融合版：agent 体系已削减，智能体列表恒为空（后端接口已关闭）
     return { data: [], disabled_own_agent_ids: [] }
   }
 
   async function ensureAgents(force = false): Promise<void> {
-    await fetchAgentsForList({ creator: 'all' }, force)
+    await fetchAgentsForList(force)
   }
 
   async function ensureModels(force = false): Promise<void> {

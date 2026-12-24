@@ -850,10 +850,8 @@ const { t } = useI18n()
 const props = defineProps<{
   knowledgeBaseId: string
   view?: 'browser' | 'graph'
-  // canEdit 由父组件 KnowledgeBase.vue 透传（与 canEdit computed 同源）。
-  // 控制 AutoFix / FixIssue / IgnoreIssue 三个写操作按钮的可见性，
-  // 对应后端 g.OwnedGazeKBOrAdmin() 守卫（KB creator OR Admin+ OR
-  // org-share editor）。父组件没传时按 false 兜底，避免漏 gate。
+  // canEdit 由父组件 KnowledgeBase.vue 透传，控制编辑与修复按钮的可见性；
+  // 父组件没传时按 false 兜底，避免漏 gate。
   canEdit?: boolean
 }>()
 

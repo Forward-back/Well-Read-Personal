@@ -77,10 +77,9 @@
           </div>
         </div>
 
-        <!-- 卡片网格：全部 / 收藏 / 最近 — 共用同一份卡片模板，
-             仅依赖 filteredKnowledgeBases 切片即可切换视图 -->
+        <!-- 卡片网格 -->
         <div
-          v-if="(spaceSelection === 'all' || spaceSelection === 'mine' || spaceSelection === 'recents') && filteredKnowledgeBases.length > 0"
+          v-if="filteredKnowledgeBases.length > 0"
           class="kb-card-wrap">
           <!-- 置顶分组标题 -->
           <div
@@ -189,27 +188,8 @@
           </template>
         </div>
 
-        <!-- 全部空状态：保留「新建知识库」CTA，因为是空间没有任何 KB 的真空场景 -->
-        <div v-if="spaceSelection === 'all' && filteredKnowledgeBases.length === 0 && !loading" class="empty-state">
-          <img class="empty-img empty-img--sketch" src="@/assets/img/menu-kb.png" alt="">
-          <span class="empty-txt">{{ $t('knowledgeList.empty.title') }}</span>
-          <span class="empty-desc">{{ $t('knowledgeList.empty.description') }}</span>
-          <t-button v-if="canCreateKb" class="kb-create-btn empty-state-btn"
-            data-guide="kb-list-create" @click="handleCreateKnowledgeBase">
-            <template #icon><t-icon name="folder-add" /></template>
-            {{ $t('knowledgeList.create') }}
-          </t-button>
-        </div>
-
-        <!-- 最近空状态：同理，引导是「去打开一个」。 -->
-        <div v-if="spaceSelection === 'recents' && filteredKnowledgeBases.length === 0 && !loading" class="empty-state">
-          <img class="empty-img empty-img--sketch" src="@/assets/img/menu-recent.png" alt="">
-          <span class="empty-txt">{{ $t('knowledgeList.empty.recentsTitle') }}</span>
-          <span class="empty-desc">{{ $t('knowledgeList.empty.recentsDescription') }}</span>
-        </div>
-
-        <!-- 我的知识库空状态 -->
-        <div v-if="spaceSelection === 'mine' && kbs.length === 0 && !loading" class="empty-state">
+        <!-- 无知识库空态 -->
+        <div v-if="filteredKnowledgeBases.length === 0 && !loading" class="empty-state">
           <img class="empty-img empty-img--sketch" src="@/assets/img/menu-kb.png" alt="">
           <span class="empty-txt">{{ $t('knowledgeList.empty.title') }}</span>
           <span class="empty-desc">{{ $t('knowledgeList.empty.description') }}</span>
@@ -266,7 +246,6 @@ import ContextualGuide from '@/components/ContextualGuide.vue'
 import { isContextualGuideDone, markContextualGuideDone } from '@/config/contextualGuides'
 import { useTenantModelReadiness } from '@/composables/useTenantModelReadiness'
 import { useI18n } from 'vue-i18n'
-import { useListUrlState } from '@/composables/useListUrlState'
 import { useResourcePins } from '@/composables/useResourcePins'
 
 const router = useRouter()
@@ -276,21 +255,9 @@ const { loaded: modelsReadyLoaded, isReadyForDocumentKb } = useTenantModelReadin
 const chatResources = useChatResourcesStore()
 const { t } = useI18n()
 
-// State lives in `?scope=` so links are shareable/bookmarkable.
-const defaultScope: 'all' | 'mine' = 'all'
-const { scope: spaceSelection, creator: creatorFilter } = useListUrlState({
-  defaultScope,
-  defaultCreator: 'all',
-})
-
 const canCreateKb = true
 
-// Per-user recents (localStorage-backed). touchRecent is wired into the card
-// click handlers below.
 const pins = useResourcePins()
-const kbRecentsCount = computed(
-  () => pins.recents.value.filter((e) => e.type === 'kb').length
-)
 
 interface KB {
   id: string;
@@ -312,8 +279,6 @@ interface KB {
   isProcessing?: boolean;
   processing_count?: number;
   is_pinned?: boolean;
-  creator_id?: string;
-  creator_name?: string;
 }
 
 const kbs = ref<KB[]>([])
@@ -343,20 +308,6 @@ const sortedMineKbs = computed<KB[]>(() => {
   })
 })
 
-const kbById = computed(() => new Map(kbs.value.map(kb => [kb.id, kb])))
-
-// Recents hydrate pin entries by id against the KB list; entries whose KB
-// was deleted are dropped silently.
-const recentsList = computed<KB[]>(() => {
-  return pins.recents.value
-    .filter((e) => e.type === 'kb')
-    .map((e) => {
-      const kb = kbById.value.get(e.id)
-      return kb ? { ...kb } : null
-    })
-    .filter((kb): kb is KB => kb !== null)
-})
-
 // 分组折叠：ephemeral，只在当前会话里生效，不落 localStorage/服务器。
 type KbSectionKey = 'pinned' | 'mine'
 const collapsedKbSections = ref<Set<KbSectionKey>>(new Set())
@@ -377,25 +328,12 @@ const filteredKbSectionCounts = computed<Record<KbSectionKey, number>>(() => {
   return c
 })
 
-// Recents reuse the same render path as `all` — they're just a
-// pre-ordered slice, so the kb-card template renders them with no extra
-// markup.
-const filteredKnowledgeBases = computed<KB[]>(() => {
-  if (spaceSelection.value === 'recents') {
-    return recentsList.value
-  }
-  if (spaceSelection.value === 'all' || spaceSelection.value === 'mine') {
-    return sortedMineKbs.value
-  }
-  return []
-})
+const filteredKnowledgeBases = computed<KB[]>(() => sortedMineKbs.value)
 
 const showKbListEmpty = computed(() => {
   if (loading.value) return false
   if (!canCreateKb) return false
-  if (spaceSelection.value === 'all' && filteredKnowledgeBases.value.length === 0) return true
-  if (spaceSelection.value === 'mine' && kbs.value.length === 0) return true
-  return false
+  return filteredKnowledgeBases.value.length === 0
 })
 
 const showKbListContextualGuide = computed(
@@ -432,25 +370,10 @@ const applyKbListData = (data: any[]) => {
 const fetchList = (force = false) => {
   loading.value = true
   return chatResources
-    .fetchKnowledgeBasesForList({
-      creator: creatorFilter.value,
-    }, force)
+    .fetchKnowledgeBasesForList(force)
     .then(applyKbListData)
     .finally(() => { loading.value = false })
 }
-
-// 个人版只有「全部 / 我的 / 最近」三种视图；其他 scope 统一回到「全部」。
-watch(spaceSelection, (val) => {
-  if (val !== 'all' && val !== 'mine' && val !== 'recents' && val) {
-    spaceSelection.value = 'all'
-  }
-}, { immediate: true })
-
-// Refetch when the creator filter flips. We re-pull the whole list rather
-// than filtering in-memory so the server stays the single source of truth.
-watch(creatorFilter, () => {
-  fetchList(true)
-})
 
 onMounted(() => {
   fetchList().then(() => {
@@ -458,8 +381,7 @@ onMounted(() => {
     const highlightKbId = route.query.highlightKbId as string
     if (highlightKbId) {
       triggerHighlightFlash(highlightKbId)
-      // Drop the transient highlight param but preserve other state
-      // (scope / creator / q) so refreshing doesn't reset the user's view.
+      // Drop the transient highlight param while preserving other query state.
       const { highlightKbId: _drop, ...rest } = route.query
       router.replace({ query: rest })
     }
@@ -1306,10 +1228,6 @@ const handleUploadFinishedEvent = (event: Event) => {
       background: var(--td-bg-color-container-hover);
       color: var(--td-text-color-secondary);
     }
-  }
-
-  .permission-tag {
-    flex-shrink: 0;
   }
 }
 
