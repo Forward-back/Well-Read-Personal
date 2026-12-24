@@ -40,9 +40,6 @@ type KnowledgeBaseHandler struct {
 	agentService       interfaces.CustomAgentService
 	asynqClient        interfaces.TaskEnqueuer
 	vectorStoreService interfaces.VectorStoreService // enriches KB responses with bound store display
-	// userService 仅在 list 类接口里用于批量回填 creator_name；
-	// 真正的鉴权由 RBAC 中间件 + Lookup 完成，这里不参与决策。
-	userService interfaces.UserService
 	// fileService and storageResolver back the optional `resource_urls=public`
 	// mode on hybrid-search. Both may be nil in tests, in which case only the
 	// default handle mode is available.
@@ -61,7 +58,6 @@ func NewKnowledgeBaseHandler(
 	agentService interfaces.CustomAgentService,
 	asynqClient interfaces.TaskEnqueuer,
 	vectorStoreService interfaces.VectorStoreService,
-	userService interfaces.UserService,
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	ragEngine engine.RAGEngine,
@@ -73,7 +69,6 @@ func NewKnowledgeBaseHandler(
 		agentService:       agentService,
 		asynqClient:        asynqClient,
 		vectorStoreService: vectorStoreService,
-		userService:        userService,
 		fileService:        fileService,
 		storageResolver:    storageResolver,
 		ragEngine:          ragEngine,
@@ -98,15 +93,8 @@ func (h *KnowledgeBaseHandler) resolveResourceRewriter(c *gin.Context) (*storage
 }
 
 // buildKBResponse turns a knowledge base into a JSON-ready response shape,
-// merging the bound vector store's display metadata and any caller-supplied
-// extras (e.g., my_permission for shared KBs). Returns the kb pointer
+// merging the bound vector store's display metadata. Returns the kb pointer
 // unchanged on serialization failure so the request still succeeds.
-//
-// The map-merge approach (rather than a wrapper struct embedding the kb)
-// is deliberate: KnowledgeBase has a custom MarshalJSON, and embedding
-// would promote it to any wrapper struct and silently swallow the extra
-// fields. The same pattern is already used by GetKnowledgeBase to add the
-// my_permission field for shared knowledge bases.
 //
 // Shared-KB suppression: when storeView.Source == StoreSourceShared (the
 // caller is not the KB owner), the raw vector_store_id UUID is stripped
@@ -117,7 +105,6 @@ func (h *KnowledgeBaseHandler) resolveResourceRewriter(c *gin.Context) (*storage
 func buildKBResponse(
 	kb *types.KnowledgeBase,
 	storeView types.StoreDisplay,
-	extras map[string]interface{},
 ) interface{} {
 	b, err := json.Marshal(kb)
 	if err != nil {
@@ -141,9 +128,6 @@ func buildKBResponse(
 	}
 	if storeView.Status != "" {
 		m["vector_store_status"] = storeView.Status
-	}
-	for k, v := range extras {
-		m[k] = v
 	}
 	return m
 }
@@ -183,7 +167,7 @@ func (h *KnowledgeBaseHandler) buildKBListResponse(
 				view = v
 			}
 		}
-		out = append(out, buildKBResponse(kb, view, nil))
+		out = append(out, buildKBResponse(kb, view))
 	}
 	return out
 }
@@ -429,7 +413,7 @@ func (h *KnowledgeBaseHandler) CreateKnowledgeBase(c *gin.Context) {
 	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusCreated, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID)),
 	})
 }
 
@@ -484,8 +468,7 @@ func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 	}
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
 	storeView := h.resolveKBStoreView(c.Request.Context(), kb, tenantID)
-	var extras map[string]interface{}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": buildKBResponse(kb, storeView, extras)})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": buildKBResponse(kb, storeView)})
 }
 
 // ListKnowledgeBases godoc
@@ -623,37 +606,7 @@ func (h *KnowledgeBaseHandler) ListKnowledgeBases(c *gin.Context) {
 		return
 	}
 
-	// Optional creator filter — drives the [All | Mine | Others] segmented
-	// control on the list page. We filter in-process rather than pushing
-	// down into SQL because the tenant-bounded KB list is small (typically
-	// <100 rows) and adding a creator predicate to ListKnowledgeBases would
-	// ripple through every other caller (chat pipeline, agent editor, …).
-	// Rows with empty CreatorID predate the RBAC migration (PR 5); we treat
-	// them as "not anyone in particular" so they never appear under "mine"
-	// or "others" — they fall out of both filters cleanly.
-	creatorFilter := strings.ToLower(strings.TrimSpace(c.Query("creator")))
-	if creatorFilter == "mine" || creatorFilter == "others" {
-		callerUserID, _ := c.Get(types.UserIDContextKey.String())
-		callerUserIDStr, _ := callerUserID.(string)
-		filtered := make([]*types.KnowledgeBase, 0, len(kbs))
-		for _, kb := range kbs {
-			if kb.CreatorID == "" {
-				continue
-			}
-			if creatorFilter == "mine" && kb.CreatorID == callerUserIDStr {
-				filtered = append(filtered, kb)
-			} else if creatorFilter == "others" && kb.CreatorID != callerUserIDStr {
-				filtered = append(filtered, kb)
-			}
-		}
-		kbs = filtered
-	}
 	kbs = filterKnowledgeBasesForAPIKeyScope(ctx, kbs)
-
-	// 批量回填 creator_name，让前端列表能区分「我创建」与「同空间其他成员创建」。
-	// 仅在 list 接口里回填，详情 / 编辑场景不依赖这个字段；解析失败（用户已删除、
-	// CreatorID 为空的老数据）就让字段为空，前端按 fallback 渲染。
-	enrichKBCreatorNames(ctx, h.userService, kbs)
 
 	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusOK, gin.H{
@@ -674,56 +627,6 @@ func filterKnowledgeBasesForAPIKeyScope(ctx context.Context, kbs []*types.Knowle
 		}
 	}
 	return filtered
-}
-
-// enrichKBCreatorNames 把 KB 列表里的 CreatorID 批量解析成展示名（username
-// 优先，退化到 email）。任意一步失败都吞掉错误：creator_name 缺失只会影响
-// 卡片右下角的徽章展示，不该影响列表本身可用。
-func enrichKBCreatorNames(ctx context.Context, userSvc interfaces.UserService, kbs []*types.KnowledgeBase) {
-	if userSvc == nil || len(kbs) == 0 {
-		return
-	}
-	idSet := make(map[string]struct{}, len(kbs))
-	for _, kb := range kbs {
-		if kb.CreatorID != "" {
-			idSet[kb.CreatorID] = struct{}{}
-		}
-	}
-	if len(idSet) == 0 {
-		return
-	}
-	ids := make([]string, 0, len(idSet))
-	for id := range idSet {
-		ids = append(ids, id)
-	}
-	users, err := userSvc.GetUsersByIDs(ctx, ids)
-	if err != nil {
-		logger.Warnf(ctx, "Failed to resolve KB creator names: %v", err)
-		return
-	}
-	for _, kb := range kbs {
-		if kb.CreatorID == "" {
-			continue
-		}
-		u, ok := users[kb.CreatorID]
-		if !ok || u == nil {
-			continue
-		}
-		kb.CreatorName = pickUserDisplayName(u)
-	}
-}
-
-// pickUserDisplayName picks the field most users will recognise: Username
-// if present (it's required at registration), Email as a fallback. Used by
-// both KB and Agent list enrichment so the badge text stays consistent.
-func pickUserDisplayName(u *types.User) string {
-	if u == nil {
-		return ""
-	}
-	if u.Username != "" {
-		return u.Username
-	}
-	return u.Email
 }
 
 // TogglePinKnowledgeBase godoc
@@ -760,7 +663,7 @@ func (h *KnowledgeBaseHandler) TogglePinKnowledgeBase(c *gin.Context) {
 	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID)),
 	})
 }
 
@@ -830,7 +733,7 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID)),
 	})
 }
 
@@ -1128,7 +1031,7 @@ func (h *KnowledgeBaseHandler) DuplicateKnowledgeBase(c *gin.Context) {
 			SourceID:      sourceID,
 			TargetID:      targetKB.ID,
 			Message:       "Knowledge base duplicate created",
-			KnowledgeBase: buildKBResponse(targetKB, h.resolveKBStoreView(ctx, targetKB, callerTenantID), nil),
+			KnowledgeBase: buildKBResponse(targetKB, h.resolveKBStoreView(ctx, targetKB, callerTenantID)),
 		},
 	})
 }

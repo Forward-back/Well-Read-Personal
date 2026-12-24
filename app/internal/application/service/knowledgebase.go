@@ -1302,8 +1302,6 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 		targetKB.ChunkCount = 0
 		targetKB.IsProcessing = false
 		targetKB.ProcessingCount = 0
-		targetKB.ShareCount = 0
-		targetKB.CreatorName = ""
 		// The clone is owned by the caller, not the original creator —
 		// otherwise a Contributor copying someone else's KB would still
 		// not be able to edit the result. Skip synthetic API-key users
@@ -1362,8 +1360,6 @@ func (s *knowledgeBaseService) DuplicateKnowledgeBase(
 	targetKB.ChunkCount = 0
 	targetKB.IsProcessing = false
 	targetKB.ProcessingCount = 0
-	targetKB.ShareCount = 0
-	targetKB.CreatorName = ""
 	targetKB.EnsureDefaults()
 	targetKB.Normalize()
 
