@@ -7,7 +7,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts/core'
-import { BarChart, LineChart, PieChart } from 'echarts/charts'
+import { LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -25,9 +25,9 @@ const emit = defineEmits<{
   (e: 'review-group', groupId: string): void
 }>()
 
-echarts.use([BarChart, LineChart, PieChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
+echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const stats = ref<ReviewStats | null>(null)
 const sessions = ref<ReviewSession[]>([])
@@ -35,9 +35,6 @@ const days = ref(30)
 const loading = ref(false)
 const error = ref('')
 
-const distributionEl = ref<HTMLDivElement | null>(null)
-const trendEl = ref<HTMLDivElement | null>(null)
-const dueEl = ref<HTMLDivElement | null>(null)
 const curveEl = ref<HTMLDivElement | null>(null)
 const charts: echarts.ECharts[] = []
 let resizeObserver: ResizeObserver | null = null
@@ -85,7 +82,7 @@ const distributionSummary = computed(() => {
 const dueForecast = computed(() =>
   (stats.value?.due_forecast ?? []).map((point, index) => ({
     ...point,
-    weekday: new Date(point.date).toLocaleDateString('zh-CN', { weekday: 'short' }),
+    weekday: new Date(point.date).toLocaleDateString(locale.value, { weekday: 'short' }),
     isToday: index === 0,
   })),
 )
@@ -108,7 +105,7 @@ const activeCalendarCell = ref<{ date: string; total: number; level: number } | 
 function formatCalendarDate(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' })
+  return date.toLocaleDateString(locale.value, { month: 'long', day: 'numeric', weekday: 'short' })
 }
 
 function cssVar(name: string, fallback: string) {
@@ -192,77 +189,6 @@ function renderCharts() {
   if (!data) return
   const c = palette()
 
-  if (distributionEl.value && hasDistribution.value) {
-    const chart = mount(distributionEl.value)
-    chart?.setOption({
-      ...baseOption(),
-      tooltip: {
-        trigger: 'item',
-        backgroundColor: c.background,
-        borderColor: c.border,
-        textStyle: { color: c.primary, fontSize: 14 },
-      },
-      series: [{
-        type: 'pie',
-        radius: ['48%', '68%'],
-        center: ['50%', '42%'],
-        label: { show: false },
-        itemStyle: { borderColor: c.background, borderWidth: 2 },
-        data: [
-          { name: t('review.v3.rating.easy'), value: data.rating_distribution.easy, itemStyle: { color: c.info } },
-          { name: t('review.v3.rating.remembered'), value: data.rating_distribution.remembered, itemStyle: { color: c.success } },
-          { name: t('review.v3.rating.fuzzy'), value: data.rating_distribution.fuzzy, itemStyle: { color: c.warning } },
-          { name: t('review.v3.rating.forgot'), value: data.rating_distribution.forgot, itemStyle: { color: c.error } },
-        ],
-      }],
-    }, true)
-  }
-
-  if (trendEl.value && hasTrend.value) {
-    const chart = mount(trendEl.value)
-    const option = baseOption()
-    option.grid = { left: 8, right: 8, top: 28, bottom: 44, containLabel: true }
-    chart?.setOption({
-      ...option,
-      xAxis: categoryAxis(c, data.rating_trend.map(point => point.date.slice(5))),
-      yAxis: [
-        valueAxis(c),
-        valueAxis(c, {
-          min: 0,
-          max: 1,
-          axisLabel: { color: c.text, fontSize: 14, formatter: (value: number) => `${Math.round(value * 100)}%` },
-          splitLine: { show: false },
-        }),
-      ],
-      series: [
-        { name: t('review.v3.rating.easy'), type: 'bar', stack: 'rating', barMaxWidth: 18, data: data.rating_trend.map(point => point.easy), itemStyle: { color: c.info } },
-        { name: t('review.v3.rating.remembered'), type: 'bar', stack: 'rating', barMaxWidth: 18, data: data.rating_trend.map(point => point.remembered), itemStyle: { color: c.success } },
-        { name: t('review.v3.rating.fuzzy'), type: 'bar', stack: 'rating', barMaxWidth: 18, data: data.rating_trend.map(point => point.fuzzy), itemStyle: { color: c.warning } },
-        { name: t('review.v3.rating.forgot'), type: 'bar', stack: 'rating', barMaxWidth: 18, data: data.rating_trend.map(point => point.forgot), itemStyle: { color: c.error } },
-        { name: t('review.stats.retention'), type: 'line', yAxisIndex: 1, smooth: true, symbolSize: 5, data: data.rating_trend.map(point => (point.total ? point.retention : null)), itemStyle: { color: c.info }, lineStyle: { width: 2 } },
-      ],
-    }, true)
-  }
-
-  if (dueEl.value && hasDueForecast.value) {
-    const chart = mount(dueEl.value)
-    const option = baseOption()
-    option.grid = { left: 8, right: 12, top: 24, bottom: 24, containLabel: true }
-    chart?.setOption({
-      ...option,
-      legend: { show: false },
-      xAxis: categoryAxis(c, data.due_forecast.map(point => point.date.slice(5))),
-      yAxis: valueAxis(c, { minInterval: 1 }),
-      series: [{
-        type: 'bar',
-        data: data.due_forecast.map(point => point.count),
-        barMaxWidth: 24,
-        label: { show: true, position: 'top', color: c.text, fontSize: 14, formatter: (params: { value: number }) => (params.value > 0 ? String(params.value) : '') },
-        itemStyle: { color: c.error, borderRadius: [3, 3, 0, 0] },
-      }],
-    }, true)
-  }
-
   if (curveEl.value && hasCurve.value) {
     const chart = mount(curveEl.value)
     const option = baseOption()
@@ -318,7 +244,7 @@ function changeDays(value: number) {
 
 function formatTime(value?: string | null) {
   if (!value) return '—'
-  return new Date(value).toLocaleString('zh-CN', {
+  return new Date(value).toLocaleString(locale.value, {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -373,7 +299,7 @@ onMounted(() => {
 })
 
 watch(stats, () => {
-  const elements = [distributionEl.value, trendEl.value, dueEl.value, curveEl.value].filter(Boolean) as HTMLDivElement[]
+  const elements = [curveEl.value].filter(Boolean) as HTMLDivElement[]
   if (resizeObserver) {
     resizeObserver.disconnect()
     elements.forEach(element => resizeObserver?.observe(element))
@@ -417,12 +343,10 @@ onBeforeUnmount(() => {
         <div class="stat-kpi">
           <div class="stat-kpi__label">{{ t('review.v3.statsPage.todayReviewed') }}</div>
           <div class="stat-kpi__value">{{ todayCompleted }}</div>
-          <div class="stat-kpi__hint">{{ t('review.v3.statsPage.todayReviewedHint') }}</div>
         </div>
         <div class="stat-kpi">
           <div class="stat-kpi__label">{{ t('review.v3.statsPage.rangeReviewed', { days }) }}</div>
           <div class="stat-kpi__value">{{ stats?.reviewed ?? 0 }}</div>
-          <div class="stat-kpi__hint">{{ t('review.v3.statsPage.rangeReviewedHint') }}</div>
         </div>
         <div class="stat-kpi">
           <div class="stat-kpi__label">{{ t('review.stats.retention') }}</div>
@@ -432,7 +356,6 @@ onBeforeUnmount(() => {
         <div class="stat-kpi">
           <div class="stat-kpi__label">{{ t('review.stats.streak') }}</div>
           <div class="stat-kpi__value">{{ stats?.streak_days ?? 0 }}</div>
-          <div class="stat-kpi__hint">{{ t('review.v3.statsPage.sessionTotal', { count: sessions.length }) }}</div>
         </div>
       </div>
 
@@ -468,7 +391,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <p v-else class="stat-empty">{{ t('review.v3.statsPage.emptyForecast') }}</p>
-          <p class="stat-note">{{ t('review.v3.statsPage.forecastHint') }}</p>
         </div>
       </div>
 
@@ -476,7 +398,7 @@ onBeforeUnmount(() => {
         <div class="stat-card stat-card--wide">
           <div class="stat-card__title">
             {{ t('review.stats.forgettingCurve') }}
-            <span class="rv-note">· {{ t('review.v3.statsPage.curveSub') }}</span>
+            <span class="rv-note">· {{ t('review.v3.statsPage.curveSub', { days }) }}</span>
           </div>
           <div class="chart-wrap">
             <div ref="curveEl" class="chart" />
@@ -914,7 +836,7 @@ onBeforeUnmount(() => {
     cursor: pointer;
     background: transparent;
     border: 1px solid var(--rvn-line);
-    border-radius: 6px;
+    border-radius: 0;
 
     &:hover {
       background: var(--rvn-surface);

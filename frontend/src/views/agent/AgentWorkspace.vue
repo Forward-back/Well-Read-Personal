@@ -109,7 +109,12 @@
               <AddIcon />
             </button>
           </div>
-          <p v-if="!workspaces.length" class="agent-hint">{{ $t('agentWorkspace.noWorkspaces') }}</p>
+          <div v-if="!workspaces.length" class="agent-workspaces__empty">
+            <p class="agent-hint">{{ $t('agentWorkspace.noWorkspaces') }}</p>
+            <button type="button" class="agent-btn is-primary" @click="openWorkspaceDialog()">
+              {{ $t('agentWorkspace.newWorkspace') }}
+            </button>
+          </div>
           <div v-for="ws in workspaces" :key="ws.id" class="agent-workspace">
             <div class="agent-workspace__row" :class="{ 'is-active': ws.id === highlightedWorkspaceId }">
               <button type="button" class="agent-workspace__main" @click="toggleWorkspace(ws.id)">
@@ -133,10 +138,19 @@
                 :class="{ 'is-active': session.id === activeSession?.id, 'is-pinned': session.is_pinned }"
                 @contextmenu.prevent="openSessionMenu($event, session)"
               >
-                <button type="button" class="agent-session-item__main" @click="selectSession(session)">
+                <button type="button" class="agent-session-item__main" @click="requestSelectSession(session)">
                   <span class="agent-session-item__title">{{ session.title || $t('agentWorkspace.untitledSession') }}</span>
                 </button>
                 <PinIcon v-if="session.is_pinned" class="agent-session-item__pin" />
+                <button
+                  type="button"
+                  class="agent-icon-btn agent-session-item__more"
+                  :aria-label="$t('agentWorkspace.moreActions')"
+                  :title="$t('agentWorkspace.moreActions')"
+                  @click.stop="openSessionMenu($event, session)"
+                >
+                  <t-icon name="ellipsis" size="15px" />
+                </button>
               </div>
             </template>
           </div>
@@ -161,36 +175,48 @@
       <section v-show="!editorCollapsed" class="agent-pane agent-editor" :aria-label="$t('agentWorkspace.editorAria')">
         <div class="agent-tabs">
           <div ref="tabsScrollRef" class="agent-tabs__scroll" @wheel="onTabsWheel">
-            <button
+            <div
               v-for="tab in docTabs"
               :key="tab.id"
-              type="button"
               class="agent-tab"
               :class="{ 'is-active': tab.id === currentDocId }"
+              role="tab"
+              :aria-selected="tab.id === currentDocId"
+              tabindex="0"
               :title="tab.title"
               @click="activateTab(tab.id)"
+              @keydown.enter.prevent="activateTab(tab.id)"
             >
               <FileIcon />
               <span class="agent-tab__label">{{ tab.title }}</span>
               <i v-if="tab.dirty || (tab.id === currentDocId && syncStatus === 'pending')" class="agent-tab__dirty" />
-              <span class="agent-tab__close" role="button" :aria-label="$t('common.close')" @click.stop="closeTab(tab.id)">✕</span>
-            </button>
-            <button v-if="!docTabs.length" type="button" class="agent-tab is-placeholder" tabindex="-1">
-              <FileIcon />
-              <span class="agent-tab__label">{{ $t('agentWorkspace.selectDoc') }}</span>
-            </button>
-            <button
+              <button
+                type="button"
+                class="agent-tab__close"
+                :aria-label="$t('common.close')"
+                @click.stop="closeTab(tab.id)"
+              >✕</button>
+            </div>
+            <div
               v-if="activePlan"
-              type="button"
               class="agent-tab is-plan"
               :class="{ 'is-active': planTabActive }"
+              role="tab"
+              :aria-selected="planTabActive"
+              tabindex="0"
               :title="activePlan.title"
               @click="openPlanTab()"
+              @keydown.enter.prevent="openPlanTab()"
             >
               <GitBranchIcon />
               <span class="agent-tab__label">{{ $t('agentWorkspace.planTab') }}</span>
-              <span class="agent-tab__close" role="button" :aria-label="$t('common.close')" @click.stop="planTabActive = false">✕</span>
-            </button>
+              <button
+                type="button"
+                class="agent-tab__close"
+                :aria-label="$t('common.close')"
+                @click.stop="planTabActive = false"
+              >✕</button>
+            </div>
           </div>
           <span class="agent-tabs__spacer" />
           <button
@@ -319,7 +345,9 @@
           />
         </div>
         <div v-else-if="!currentDocId" class="agent-editor__empty">
+          <FileIcon class="agent-editor__empty-icon" />
           <p>{{ $t('agentWorkspace.selectDoc') }}</p>
+          <span>{{ $t('agentWorkspace.selectDocHint') }}</span>
         </div>
         <MarkdownEditorAsync
           v-else
@@ -358,6 +386,9 @@
           <TraceSourceIcon class="agent-chat__icon" name="robot" :size="26" />
           <div class="agent-chat__identity">
             <strong>{{ agentName }}</strong>
+            <span v-if="activeSession" class="agent-chat__session">
+              {{ activeSession.title || $t('agentWorkspace.untitledSession') }}
+            </span>
           </div>
           <div class="agent-chat__actions">
             <t-tooltip :content="$t('agentWorkspace.newSession')" placement="bottom">
@@ -374,7 +405,30 @@
         </header>
 
         <div ref="chatBodyRef" class="agent-chat__body">
-          <div v-if="!activeSession" class="agent-chat__empty">{{ $t('agentWorkspace.chatEmpty', { name: agentName }) }}</div>
+          <div v-if="!activeSession" class="agent-chat__empty">
+            <span class="agent-chat__empty-icon"><ChatIcon /></span>
+            <strong>{{ $t('agentWorkspace.emptyTitle') }}</strong>
+            <p>{{ $t('agentWorkspace.chatEmpty', { name: agentName }) }}</p>
+            <div class="agent-chat__empty-actions">
+              <button
+                v-if="workspaces.length"
+                type="button"
+                class="agent-btn is-primary"
+                @click="openNewSessionFromTopbar"
+              >
+                <AddIcon />
+                {{ $t('agentWorkspace.newSession') }}
+              </button>
+              <button v-else type="button" class="agent-btn is-primary" @click="openWorkspaceDialog()">
+                <AddIcon />
+                {{ $t('agentWorkspace.newWorkspace') }}
+              </button>
+              <button v-if="workspaces.length" type="button" class="agent-btn" @click="historyDialogVisible = true">
+                <HistoryIcon />
+                {{ $t('agentWorkspace.history') }}
+              </button>
+            </div>
+          </div>
           <div v-else class="agent-timeline">
             <template v-for="message in visibleHistoryMessages" :key="message.id">
               <section v-if="message.role === 'user'" class="agent-turn is-user">
@@ -425,7 +479,7 @@
                       <article class="agent-pending-box" :class="{ 'is-confirmed': pending.status === 'applied' }">
                         <header>
                           <strong>{{ toolLabel(pending.tool_name) }}</strong>
-                          <span class="agent-risk-badge" :class="`is-${pending.risk_level.toLowerCase()}`">{{ pending.risk_level }}</span>
+                          <span class="agent-risk-badge" :class="`is-${pending.risk_level.toLowerCase()}`" :title="pending.risk_level">{{ riskLabel(pending.risk_level) }}</span>
                           <span class="agent-state" :class="pendingStateClass(pending.status)">
                             {{ pendingStatusLabel(pending.status) }}
                           </span>
@@ -551,7 +605,7 @@
                 >
                   <header>
                     <strong>{{ toolLabel(pending.tool_name) }}</strong>
-                    <span class="agent-risk-badge" :class="`is-${pending.risk_level.toLowerCase()}`">{{ pending.risk_level }}</span>
+                    <span class="agent-risk-badge" :class="`is-${pending.risk_level.toLowerCase()}`" :title="pending.risk_level">{{ riskLabel(pending.risk_level) }}</span>
                     <span class="agent-state" :class="pendingStateClass(pending.status)">
                       {{ pendingStatusLabel(pending.status) }}
                     </span>
@@ -617,7 +671,7 @@
             <textarea
               ref="composerInputRef"
               v-model="draft"
-              :placeholder="$t('agentWorkspace.composerPlaceholder')"
+              :placeholder="composerPlaceholder"
               :disabled="!activeSession"
               @focus="closeSkillMenu()"
               @keydown="onComposerKeydown"
@@ -628,7 +682,8 @@
                 class="agent-composer__skill"
                 :class="{ 'is-on': skillMenuOpen, 'has-skill': !!activeSession?.skill_id }"
                 :disabled="!activeSession"
-                :aria-label="$t('agentWorkspace.skills')"
+                :aria-label="skillButtonLabel"
+                :title="skillButtonLabel"
                 @click="toggleSkillMenu"
               >
                 <StarIcon />
@@ -659,7 +714,7 @@
                 </button>
                 <div v-if="modeMenuOpen" class="agent-mode-popover" role="menu">
                   <header class="agent-mode-popover__head">
-                    <span>Modes</span>
+                    <span>{{ $t('agentWorkspace.modeMenuTitle') }}</span>
                   </header>
                   <button
                     v-for="option in writeModeOptions"
@@ -1185,6 +1240,15 @@ const workspaceSessions = ref<Record<string, AgentWorkspaceSession[]>>({})
 const expandedWorkspaces = ref<string[]>([])
 const selectedWorkspaceId = ref('')
 const activeSession = ref<AgentWorkspaceSession | null>(null)
+const composerPlaceholder = computed(() =>
+  activeSession.value
+    ? t('agentWorkspace.composerPlaceholder')
+    : t('agentWorkspace.composerPlaceholderInactive'),
+)
+const skillButtonLabel = computed(() => {
+  const name = activeSession.value?.skill_name?.trim()
+  return name ? `${t('agentWorkspace.skills')}：${name}` : t('agentWorkspace.skills')
+})
 const knowledgeBases = ref<KnowledgeBaseOption[]>([])
 const documents = ref<DocRow[]>([])
 const currentDocId = ref('')
@@ -1932,7 +1996,26 @@ async function selectSession(session: AgentWorkspaceSession) {
 
 async function openSessionFromHistory(session: AgentWorkspaceSession) {
   historyDialogVisible.value = false
-  await selectSession(session)
+  await requestSelectSession(session)
+}
+
+async function requestSelectSession(session: AgentWorkspaceSession) {
+  if (activeSession.value?.id === session.id) return
+  if (!streaming.value) {
+    await selectSession(session)
+    return
+  }
+  const dialog = DialogPlugin.confirm({
+    header: t('agentWorkspace.switchWhileStreamingTitle'),
+    body: t('agentWorkspace.switchWhileStreamingBody'),
+    theme: 'warning',
+    confirmBtn: t('agentWorkspace.switchWhileStreamingConfirm'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      dialog.hide()
+      await selectSession(session)
+    },
+  })
 }
 
 async function selectDoc(docId: string) {
@@ -2014,15 +2097,7 @@ function toggleWorkspace(workspaceID: string) {
   expandedWorkspaces.value = expandedWorkspaces.value.includes(workspaceID)
     ? expandedWorkspaces.value.filter((item) => item !== workspaceID)
     : [...expandedWorkspaces.value, workspaceID]
-  selectedWorkspaceId.value = workspaceID
-  if (activeSession.value) {
-    activeSession.value = null
-    historyMessages.value = []
-    messageEvents.value = new Map()
-    currentDocId.value = ''
-    currentDoc.value = null
-    void loadDocuments()
-  }
+  if (!activeSession.value) selectedWorkspaceId.value = workspaceID
 }
 
 function openWorkspaceDialog(workspace?: AgentWorkspace) {
@@ -2088,7 +2163,7 @@ async function submitWorkspace() {
 function removeWorkspace(workspace: AgentWorkspace) {
   const dialog = DialogPlugin.confirm({
     header: t('agentWorkspace.deleteWorkspace'),
-    body: t('agentWorkspace.deleteWorkspaceConfirm'),
+    body: t('agentWorkspace.deleteWorkspaceConfirm', { name: workspace.title }),
     theme: 'warning',
     confirmBtn: t('common.delete'),
     cancelBtn: t('common.cancel'),
@@ -2116,7 +2191,7 @@ function openNewSessionFromTopbar() {
   const workspace =
     workspaces.value.find((item) => item.id === activeWorkspaceId.value) || workspaces.value[0]
   if (!workspace) {
-    MessagePlugin.warning(t('agentWorkspace.selectWorkspaceFirst'))
+    openWorkspaceDialog()
     return
   }
   selectedWorkspaceId.value = workspace.id
@@ -2147,7 +2222,7 @@ async function submitNewSession() {
     })
     newSessionDialogVisible.value = false
     await loadWorkspaces()
-    await selectSession(response.data)
+    await requestSelectSession(response.data)
   } catch (error: unknown) {
     MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.createFailed'))
   } finally {
@@ -2463,28 +2538,28 @@ watch(
 // ---- slash skill menu -----------------------------------------------------
 const modeMenuRef = ref<HTMLElement | null>(null)
 const modeMenuOpen = ref(false)
-const writeModeOptions = [
+const writeModeOptions = computed(() => [
   {
     value: 'approve',
     title: 'Ask before edits',
-    description: 'Gaze asks for approval before making each edit',
+    description: t('agentWorkspace.modeAskDesc'),
     icon: GesturePressIcon,
   },
   {
     value: 'full',
     title: 'Edit automatically',
-    description: 'Gaze edits the document directly and keeps a version',
+    description: t('agentWorkspace.modeFullDesc'),
     icon: CodeIcon,
   },
   {
     value: 'plan',
     title: 'Plan mode',
-    description: 'Gaze explores the docs and presents a plan before editing',
+    description: t('agentWorkspace.modePlanDesc'),
     icon: TaskIcon,
   },
-]
+])
 const currentModeOption = computed(
-  () => writeModeOptions.find((option) => option.value === effectiveWriteMode.value) || writeModeOptions[0],
+  () => writeModeOptions.value.find((option) => option.value === effectiveWriteMode.value) || writeModeOptions.value[0],
 )
 
 function closeModeMenu() {
@@ -2502,7 +2577,7 @@ async function selectWriteMode(value: string) {
 }
 
 function cycleWriteMode() {
-  const order = writeModeOptions.map((option) => option.value)
+  const order = writeModeOptions.value.map((option) => option.value)
   const index = order.indexOf(effectiveWriteMode.value)
   const next = order[(index + 1) % order.length]
   void changeSessionWriteMode(next)
@@ -2687,11 +2762,20 @@ function undoEdit(documentId: string, previousVersionId: string) {
     MessagePlugin.warning(t('agentWorkspace.noPreviousVersion'))
     return
   }
-  if (documentId !== currentDocId.value) {
-    void selectDoc(documentId).then(() => doRollback(previousVersionId))
-    return
-  }
-  void doRollback(previousVersionId)
+  const dialog = DialogPlugin.confirm({
+    header: t('agentWorkspace.undoEdit'),
+    body: t('agentWorkspace.undoEditConfirmBody'),
+    theme: 'warning',
+    confirmBtn: t('agentWorkspace.versionRollback'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      dialog.hide()
+      if (documentId !== currentDocId.value) {
+        await selectDoc(documentId)
+      }
+      await doRollback(previousVersionId)
+    },
+  })
 }
 
 async function syncPendingStatuses(ids: string[]) {
@@ -2731,6 +2815,12 @@ function pendingStatusLabel(status: string): string {
   return map[status] || status
 }
 
+function riskLabel(level: string): string {
+  const key = `agentWorkspace.risk${String(level || '').toUpperCase()}`
+  const label = t(key)
+  return label === key ? level : label
+}
+
 function pendingStateClass(status: string): string {
   if (status === 'applied') return 'is-done'
   if (status === 'failed' || status === 'expired' || status === 'rejected') return 'is-warn'
@@ -2745,8 +2835,9 @@ function pendingExpiresLabel(expiresAt: string): string {
   if (remaining <= 0) return t('agentWorkspace.pendingExpired')
   const hours = Math.floor(remaining / 3600000)
   const minutes = Math.max(1, Math.floor((remaining % 3600000) / 60000))
-  const label = hours > 0 ? `${hours} 小时 ${minutes} 分` : `${minutes} 分`
-  return t('agentWorkspace.pendingExpiresIn', { time: label })
+  return hours > 0
+    ? t('agentWorkspace.pendingExpiresHoursMinutes', { hours, minutes })
+    : t('agentWorkspace.pendingExpiresMinutes', { minutes })
 }
 
 function showPendingDiff(pending: { id: string; tool_name: string; planTitle: string; diffLines: LineDiffRow[] | null }) {
@@ -2770,7 +2861,7 @@ async function refreshAfterPendingChange() {
 function confirmPending(card: { id: string; tool_name: string; risk_level: string; diff: string }) {
   const dialog = DialogPlugin.confirm({
     header: t('agentWorkspace.confirmExecute'),
-    body: t('agentWorkspace.confirmExecuteBody', { risk: card.risk_level, diff: card.diff }),
+    body: t('agentWorkspace.confirmExecuteBody', { risk: riskLabel(card.risk_level), diff: card.diff }),
     theme: card.risk_level === 'L3' ? 'danger' : 'warning',
     confirmBtn: t('agentWorkspace.confirmExecute'),
     cancelBtn: t('common.cancel'),
@@ -3572,10 +3663,10 @@ html[theme-mode="dark"] .agent-page {
   display: inline-grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--ag-border);
-  border-radius: 3px;
-  background: var(--ag-paper);
-  color: var(--ag-ink);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ag-body);
   font-size: 16px;
   cursor: pointer;
 }
@@ -3586,8 +3677,14 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-bar-btn.is-on {
+  border-color: var(--ag-border-soft);
   background: var(--ag-selection);
   color: var(--ag-accent);
+}
+
+.agent-bar-btn:focus-visible {
+  outline: 2px solid var(--ag-focus);
+  outline-offset: 1px;
 }
 
 .agent-bar-btn.is-primary {
@@ -3709,7 +3806,7 @@ html[theme-mode="dark"] .agent-page {
   justify-content: space-between;
   padding: 0 6px 6px;
   color: var(--ag-ink);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.03em;
 }
@@ -3777,21 +3874,41 @@ html[theme-mode="dark"] .agent-page {
   border: 0;
   background: transparent;
   color: var(--ag-body);
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
 
 .agent-session-item.is-pinned .agent-session-item__main {
-  color: var(--ag-accent);
-  background: var(--ag-selection);
-  box-shadow: inset 3px 0 0 var(--ag-accent);
+  color: var(--ag-ink);
+}
+
+.agent-session-item.is-pinned .agent-session-item__title {
+  font-weight: 600;
 }
 
 .agent-session-item.is-active .agent-session-item__main {
   color: var(--ag-accent);
   background: color-mix(in srgb, var(--ag-accent) 16%, var(--ag-paper));
   box-shadow: inset 3px 0 0 var(--ag-accent);
+}
+
+.agent-session-item__more {
+  width: 22px;
+  height: 22px;
+  margin-right: 2px;
+  opacity: 0;
+}
+
+.agent-session-item:hover .agent-session-item__more,
+.agent-session-item:focus-within .agent-session-item__more {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .agent-session-item__more {
+    opacity: 1;
+  }
 }
 
 .agent-session-item__pin {
@@ -3826,7 +3943,7 @@ html[theme-mode="dark"] .agent-page {
   border-radius: 3px;
   background: var(--ag-paper);
   color: var(--ag-body);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -3848,7 +3965,7 @@ html[theme-mode="dark"] .agent-page {
   justify-content: space-between;
   padding: 0 6px 8px;
   color: var(--ag-ink);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.03em;
 }
@@ -3863,7 +3980,7 @@ html[theme-mode="dark"] .agent-page {
   background: var(--ag-paper);
   color: var(--ag-ink);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .agent-tree__search:focus {
@@ -3975,7 +4092,7 @@ html[theme-mode="dark"] .agent-page {
   display: flex;
   align-items: stretch;
   box-sizing: border-box;
-  border-bottom: 1px solid var(--ag-border);
+  border-bottom: 1px solid var(--ag-border-soft);
   background: var(--ag-paper);
 }
 
@@ -4029,10 +4146,17 @@ html[theme-mode="dark"] .agent-page {
   border-right: 1px solid var(--ag-border-soft);
   background: transparent;
   color: var(--ag-body);
+  font-family: inherit;
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+  user-select: none;
+}
+
+.agent-tab:focus-visible {
+  outline: 2px solid var(--ag-focus);
+  outline-offset: -2px;
 }
 
 .agent-tab__label {
@@ -4059,10 +4183,15 @@ html[theme-mode="dark"] .agent-page {
   display: inline-grid;
   place-items: center;
   margin-left: 2px;
+  padding: 0;
+  border: 0;
   border-radius: 2px;
+  background: transparent;
   color: var(--ag-muted);
-  font-size: 10px;
+  font-family: inherit;
+  font-size: 12px;
   line-height: 1;
+  cursor: pointer;
   opacity: 0;
   transition: opacity 0.1s ease, background 0.1s ease;
 }
@@ -4111,7 +4240,7 @@ html[theme-mode="dark"] .agent-page {
   border-radius: 3px;
   background: var(--ag-accent);
   color: var(--ag-accent-ink, #ffffff);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .agent-submit-btn:disabled {
@@ -4126,7 +4255,7 @@ html[theme-mode="dark"] .agent-page {
   padding: 16px 0 40px;
   color: var(--ag-ink);
   font-family: var(--app-font-family-mono, monospace);
-  font-size: 13.2px;
+  font-size: 13px;
   line-height: 1.8;
 }
 
@@ -4210,7 +4339,7 @@ html[theme-mode="dark"] .agent-page {
   border-radius: 2px;
   background: var(--ag-paper);
   color: var(--ag-accent);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -4241,7 +4370,7 @@ html[theme-mode="dark"] .agent-page {
   bottom: 0;
   left: 0;
   width: 1px;
-  background: var(--ag-border);
+  background: var(--ag-border-soft);
 }
 
 .agent-divider:hover::after,
@@ -4266,7 +4395,7 @@ html[theme-mode="dark"] .agent-page {
   align-items: center;
   gap: 9px;
   padding: 0 14px;
-  border-bottom: 1px solid var(--ag-border);
+  border-bottom: 1px solid var(--ag-border-soft);
 }
 
 .agent-chat__icon {
@@ -4291,6 +4420,17 @@ html[theme-mode="dark"] .agent-page {
 .agent-chat__identity strong {
   color: var(--ag-ink);
   font-size: 14px;
+  line-height: 18px;
+}
+
+.agent-chat__session {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ag-muted);
+  font-size: 12px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .agent-chat__actions {
@@ -4381,7 +4521,7 @@ html[theme-mode="dark"] .agent-page {
   gap: 6px;
   margin-bottom: 5px;
   color: var(--ag-body);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .agent-turn.is-user .agent-turn__meta {
@@ -4433,7 +4573,7 @@ html[theme-mode="dark"] .agent-page {
   margin-left: auto;
   color: var(--ag-body);
   font-family: var(--app-font-family-mono, monospace);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -4480,7 +4620,7 @@ html[theme-mode="dark"] .agent-page {
   border: 0;
   background: none;
   color: var(--ag-accent);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -4614,7 +4754,6 @@ html[theme-mode="dark"] .agent-page {
 .agent-composer {
   flex: none;
   padding: 10px 10% 12px;
-  border-top: 1px solid var(--ag-border);
   background: var(--ag-raised);
 }
 
@@ -4677,6 +4816,7 @@ html[theme-mode="dark"] .agent-page {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   margin: 0 8px;
   padding: 5px 0 6px;
   border-top: 1px solid var(--ag-border-soft);
@@ -4688,6 +4828,7 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-composer__skill {
   position: relative;
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4731,14 +4872,28 @@ html[theme-mode="dark"] .agent-page {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   height: 26px;
   padding: 0 6px;
   color: var(--ag-body);
   font-size: 12px;
+  white-space: nowrap;
   background: transparent;
   border: 0;
   border-radius: 4px;
   cursor: pointer;
+}
+
+.agent-mode-trigger > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-foot-mode {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .agent-mode-trigger:hover {
@@ -4825,7 +4980,7 @@ html[theme-mode="dark"] .agent-page {
   display: block;
   margin-top: 2px;
   color: var(--ag-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -4836,7 +4991,13 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-foot-model {
-  width: 220px;
+  flex: 1 1 0;
+  min-width: 80px;
+  max-width: 220px;
+}
+
+.agent-foot-model :deep(.selected-model__raw) {
+  font-size: 12px;
 }
 
 .agent-foot-model :deep(.t-input) {
@@ -4851,6 +5012,7 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-send {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5051,7 +5213,7 @@ html[theme-mode="dark"] .agent-page {
   justify-content: center;
   border: 1px solid var(--ag-border-soft);
   border-radius: 3px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .agent-plan-step.is-done .agent-plan-step__mark {
@@ -5105,7 +5267,7 @@ html[theme-mode="dark"] .agent-page {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ag-body);
 }
 
@@ -5198,7 +5360,7 @@ html[theme-mode="dark"] .agent-page {
 .agent-hint {
   margin: 8px 6px;
   color: var(--ag-muted);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .agent-tree__empty {
@@ -5217,22 +5379,80 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-editor__empty {
   flex: 1;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
   color: var(--ag-muted);
-  font-size: 13px;
+  font-size: 12px;
+  text-align: center;
+}
+
+.agent-editor__empty-icon {
+  color: var(--ag-muted);
+}
+
+.agent-editor__empty p {
+  margin: 0;
+  color: var(--ag-ink);
+  font-size: 14px;
 }
 
 .agent-chat__empty {
-  padding: 24px 16px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
   color: var(--ag-muted);
   font-size: 13px;
+  text-align: center;
+}
+
+.agent-chat__empty-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ag-border-soft);
+  border-radius: 8px;
+  color: var(--ag-accent);
+}
+
+.agent-chat__empty strong {
+  color: var(--ag-ink);
+  font-size: 14px;
+}
+
+.agent-chat__empty p {
+  margin: 0;
+}
+
+.agent-chat__empty-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 220px;
+  margin-top: 8px;
+}
+
+.agent-workspaces__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px;
 }
 
 .agent-thinking {
   margin: 0 0 10px;
   color: var(--ag-body);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .agent-thinking summary {
@@ -5247,7 +5467,7 @@ html[theme-mode="dark"] .agent-page {
   overflow: auto;
   color: inherit;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
   background: transparent;
@@ -5281,7 +5501,7 @@ html[theme-mode="dark"] .agent-page {
   margin: 6px 0 0;
   overflow: auto;
   color: var(--ag-body);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -5289,20 +5509,20 @@ html[theme-mode="dark"] .agent-page {
 .agent-tool-error {
   margin: 6px 0 0;
   color: var(--ag-danger);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: pre-wrap;
 }
 
 .agent-tool-count {
   margin-left: 4px;
   color: var(--ag-body);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .agent-tool-group__outputs {
   margin-top: 6px;
   color: var(--ag-body);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .agent-tool-group__outputs summary {
@@ -5397,7 +5617,7 @@ html[theme-mode="dark"] .agent-page {
   align-items: center;
   gap: 8px;
   color: var(--ag-ink);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .agent-edit-row svg {
@@ -5493,7 +5713,7 @@ html[theme-mode="dark"] .agent-page {
   flex-direction: column;
   gap: 6px;
   color: var(--ag-body);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .agent-field.is-inline {
@@ -5910,7 +6130,7 @@ html[theme-mode="dark"] .agent-page {
   background: transparent;
   color: var(--w-detail-text-primary, #292929);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }

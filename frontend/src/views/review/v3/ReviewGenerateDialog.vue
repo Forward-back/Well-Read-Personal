@@ -12,6 +12,7 @@ import {
 } from '@/api/review'
 import { listKnowledgeBases, listKnowledgeFiles } from '@/api/knowledge-base'
 import ReviewIcon from './ReviewIcon.vue'
+import PageTopbar from '@/components/layout/PageTopbar.vue'
 import type { ReviewFlatGroup } from './types'
 
 const props = defineProps<{
@@ -230,24 +231,14 @@ async function importSelected() {
 
 <template>
   <section class="gen-page">
-    <header class="gen-page__head">
-      <h1>{{ t('review.generateTitle') }}</h1>
-      <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" @click="dialogVisible = false">
-        <ReviewIcon name="arrow-left" :size="13" />
-        {{ t('review.v3.cardsPage.back') }}
-      </button>
-    </header>
-
-    <div class="rv-props">
-      <div class="rv-prop">
-        <span class="rv-prop__key">流程</span>
-        <span class="rv-tag rv-tag--blue">{{ t('review.v3.generateStepSelect') }}</span>
-        <span class="rv-note">→</span>
-        <span class="rv-tag rv-tag--green">{{ t('review.v3.generateStepPreview') }}</span>
-        <span class="rv-note">→</span>
-        <span class="rv-tag rv-tag--gray">{{ t('review.v3.generateStepImport') }}</span>
-      </div>
-    </div>
+    <PageTopbar :title="t('review.generateTitle')">
+      <template #actions>
+        <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" @click="dialogVisible = false">
+          <ReviewIcon name="arrow-left" :size="13" />
+          {{ t('review.v3.cardsPage.back') }}
+        </button>
+      </template>
+    </PageTopbar>
 
     <div class="gen-toolbar">
       <label class="gen-field">
@@ -291,6 +282,7 @@ async function importSelected() {
           {{ t('review.v3.generateSelectContent') }}
           <span class="rv-note">{{ t('review.v3.generateSelectedDocs', { count: docIds.length }) }}</span>
         </div>
+        <p class="rv-note gen-scope-hint">{{ t('review.v3.generateScopeHint') }}</p>
         <t-loading :loading="docsLoading" size="small">
           <div class="gen-doclist rv-block rv-wob-sm">
             <label
@@ -373,7 +365,6 @@ async function importSelected() {
                   <div class="gen-item__meta">
                     <span v-if="card.source_title" class="rv-note">{{ card.source_title }}</span>
                     <span v-if="card.duplicate" class="rv-tag rv-tag--orange">{{ t('review.duplicate') }}</span>
-                    <span v-else class="rv-tag rv-tag--green">{{ t('review.v3.generateRecommended') }}</span>
                     <button
                       type="button"
                       class="rv-btn rv-btn--text rv-btn--sm gen-item__edit"
@@ -395,8 +386,6 @@ async function importSelected() {
       </div>
     </div>
 
-    <p class="rv-note gen-scope-hint">{{ t('review.v3.generateScopeHint') }}</p>
-
     <div class="gen-footer">
       <button type="button" class="rv-btn rv-btn--primary" :disabled="!selected.length || generating || importing" data-testid="review-v3-generate-import" @click="importSelected">
         {{ t('review.importSelected') }} ({{ selected.length }})
@@ -412,6 +401,10 @@ async function importSelected() {
   flex-direction: column;
   gap: 16px;
   padding: 4px 0 24px;
+}
+
+.gen-page :deep(.page-topbar) {
+  margin-bottom: 0;
 }
 
 .gen-page__head {
@@ -679,7 +672,7 @@ async function importSelected() {
 }
 
 .gen-scope-hint {
-  margin: 12px 0 0;
+  margin: 2px 0 10px;
 }
 
 .gen-list {

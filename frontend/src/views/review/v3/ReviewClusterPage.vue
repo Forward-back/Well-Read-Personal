@@ -68,7 +68,7 @@ const reasons = computed(() =>
 const suggestions = computed(() => aiRootCause.value?.focus_suggestions ?? [])
 const rootCauseSummary = computed(() => {
   if (aiRootCause.value?.summary) return aiRootCause.value.summary
-  if (detail.value?.reasons?.length) return detail.value.reasons.join('；')
+  if (detail.value?.reasons?.length) return ''
   return t('review.v3.clusterPage.noReasons')
 })
 const rootCauseSource = computed(() => {
@@ -249,7 +249,7 @@ function onAIDialogApplied() {
     <div class="cluster-page__inner">
       <div class="cluster-page__topbar">
         <div class="rv-crumb">
-          <span>复习 / 漏洞热力图 /</span>
+          <span>{{ t('review.v3.clusterPage.breadcrumb') }}</span>
           <b>{{ detail?.column.title || t('review.v3.clusterPage.vulnerabilityCluster') }}</b>
         </div>
         <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" data-testid="review-v3-cluster-back" @click="goBack">
@@ -279,9 +279,6 @@ function onAIDialogApplied() {
                 <div class="rv-prop">
                   <span class="rv-prop__key">{{ t('review.v3.clusterPage.formula') }}</span>
                   <strong>{{ formatIntensity(detail.cell.intensity) }}</strong>
-                  <span class="rv-note">
-                    ({{ detail.cell.severe }}×1 + {{ detail.cell.warning }}×0.5 + {{ detail.cell.observe }}×0.25) ÷ {{ detail.cell.total }}
-                  </span>
                 </div>
                 <div class="rv-prop">
                   <span class="rv-prop__key">{{ t('review.v3.clusterPage.scope') }}</span>
@@ -290,22 +287,7 @@ function onAIDialogApplied() {
               </div>
               <div class="cluster-bar"><i :style="{ width: `${intensityPercent}%` }" /></div>
             </div>
-            <button
-              type="button"
-              class="rv-btn rv-btn--primary cluster-hero__cta"
-              :disabled="!relearnCards.length || conflictBusy"
-              data-testid="review-v3-cluster-relearn"
-              @click="startRelearn"
-            >
-              {{ t('review.v3.relearnCount', { count: relearnCards.length }) }}
-              <ReviewIcon name="arrow-right" :size="13" />
-            </button>
           </section>
-
-          <div v-if="detail.reasons.length" class="cluster-reasons" data-testid="review-v3-cluster-reasons">
-            <span class="cluster-reasons__label">{{ t('review.v3.clusterPage.reasonsTitle') }}</span>
-            <span v-for="reason in detail.reasons" :key="reason" class="cluster-reason">{{ reason }}</span>
-          </div>
 
           <section class="cluster-panel">
             <div v-if="!abnormalCards.length" class="cluster-empty">
@@ -398,7 +380,7 @@ function onAIDialogApplied() {
                 {{ aiLoading ? t('review.v3.clusterPage.analyzing') : t('review.v3.clusterPage.analyze') }}
               </button>
             </div>
-            <p class="cluster-root-cause__summary">{{ rootCauseSummary }}</p>
+            <p v-if="rootCauseSummary" class="cluster-root-cause__summary">{{ rootCauseSummary }}</p>
             <div v-if="reasons.length" class="cluster-root-cause__chips">
               <span v-for="reason in reasons" :key="reason">{{ reason }}</span>
             </div>
@@ -428,18 +410,6 @@ function onAIDialogApplied() {
               <ReviewIcon name="arrow-right" :size="18" />
               <strong>{{ t('review.v3.actions.relearn', { count: relearnCards.length }) }}</strong>
               <span>{{ t('review.v3.actions.relearnHint') }}</span>
-            </button>
-            <button
-              type="button"
-              class="cluster-action cluster-action--source"
-              :disabled="!selectedTarget"
-              :title="selectedTarget ? undefined : t('review.v3.clusterPage.noSource')"
-              data-testid="review-v3-action-source"
-              @click="openSource(selectedTarget)"
-            >
-              <ReviewIcon name="book" :size="18" />
-              <strong>{{ t('review.v3.actions.openSource') }}</strong>
-              <span>{{ t('review.v3.actions.openSourceHint') }}</span>
             </button>
             <button
               type="button"
@@ -1009,7 +979,7 @@ function onAIDialogApplied() {
 .cluster-page__inner {
   max-width: none;
   margin: 0;
-  padding: 0 0 48px;
+  padding: 18px 0 48px;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -1196,7 +1166,7 @@ function onAIDialogApplied() {
 
 .cluster-actions {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin-top: 26px;
 }

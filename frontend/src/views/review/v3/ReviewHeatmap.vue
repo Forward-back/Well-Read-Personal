@@ -255,7 +255,6 @@ function resetRows() {
             <i class="heatmap__legend-swatch" :class="levelClass(level)" />
             {{ t(vulnerabilityLabelKey(level)) }}
           </span>
-          <span class="heatmap__legend-note">{{ t('review.v3.heatmapLegendNote') }}</span>
         </div>
       </template>
     </t-loading>

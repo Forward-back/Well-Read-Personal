@@ -3515,6 +3515,7 @@ export default {
     noAnswerContent: '(No answer content)',
     noMatchFound: 'No matching content found',
     deleteSessionFailed: 'Delete failed, please try again later!',
+    sessionUnavailable: 'This conversation no longer exists. Returned to a new chat.',
     imageTooMany: 'Maximum 5 images allowed',
     imageTypeSizeError: 'Only JPG/PNG/GIF/WEBP under 10MB supported',
     imageUploadTooltip: 'Upload image (paste/drop supported)',

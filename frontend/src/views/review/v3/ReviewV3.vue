@@ -38,16 +38,10 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
-const activeView = ref<'today' | 'cards' | 'stats'>('today')
-const viewMeta = computed(() => {
-  if (activeView.value === 'cards') {
-    return { label: t('review.v3.cardsPageTitle'), subtitle: t('review.v3.cardsPage.subtitle') }
-  }
-  if (activeView.value === 'stats') {
-    return { label: t('review.v3.statsTab'), subtitle: t('review.v3.statsSubtitle') }
-  }
-  return { label: t('review.v3.todayTab'), subtitle: t('review.subtitle') }
-})
+const activeView = ref<'today' | 'cards' | 'stats'>(viewFromQuery(route.query.tab))
+function viewFromQuery(value: unknown): 'today' | 'cards' | 'stats' {
+  return value === 'cards' || value === 'stats' ? value : 'today'
+}
 const pageRoot = ref<HTMLElement | null>(null)
 const groups = ref<ReviewGroupNode[]>([])
 const flatGroups = ref<ReviewFlatGroup[]>([])
@@ -83,6 +77,9 @@ const groupDeleteCards = ref(false)
 const pendingCardReview = ref<ReviewCard | null>(null)
 const cardConflictVisible = ref(false)
 const cardConflictBusy = ref(false)
+const statsConflictVisible = ref(false)
+const statsConflictBusy = ref(false)
+const statsPendingGroupId = ref('')
 
 const generateVisible = ref(false)
 const cardsDetail = ref(false)
@@ -227,9 +224,12 @@ function selectHeatmapRows(ids: string[]) {
 }
 
 function selectView(view: string) {
-  if (view === 'today' || view === 'cards' || view === 'stats') {
-    activeView.value = view
-  }
+  if (view !== 'today' && view !== 'cards' && view !== 'stats') return
+  activeView.value = view
+  const query = { ...route.query }
+  if (view === 'today') delete query.tab
+  else query.tab = view
+  void router.replace({ query })
 }
 
 function sessionLabel(state: ReviewSessionState) {
@@ -357,9 +357,47 @@ async function handleStatsReview(groupId: string) {
   if (reviewStarting.value || reviewVisible.value) return
   reviewStarting.value = true
   try {
+    const active = await getActiveReviewSession()
+    if (active.data) {
+      activeSession.value = active.data
+      statsPendingGroupId.value = groupId
+      statsConflictVisible.value = true
+      return
+    }
+    reviewStarting.value = false
     await beginSession({ mode: 'daily', group_id: groupId }, t('review.v3.dailyQueue'))
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || t('review.loadFailed'))
   } finally {
     reviewStarting.value = false
+  }
+}
+
+function continueCurrentStatsReview() {
+  statsConflictVisible.value = false
+  statsPendingGroupId.value = ''
+  if (activeSession.value) {
+    openReview(activeSession.value, sessionLabel(activeSession.value))
+  } else {
+    void loadActiveSession()
+  }
+}
+
+async function abandonAndStartStatsReview() {
+  if (statsConflictBusy.value) return
+  statsConflictBusy.value = true
+  try {
+    const groupId = statsPendingGroupId.value
+    await beginSession(
+      { mode: 'daily', group_id: groupId || undefined, force_new: true },
+      t('review.v3.dailyQueue'),
+    )
+    statsConflictVisible.value = false
+    statsPendingGroupId.value = ''
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || t('review.loadFailed'))
+  } finally {
+    statsConflictBusy.value = false
   }
 }
 
@@ -475,6 +513,10 @@ watch(activeView, () => {
   void nextTick(() => pageRoot.value?.scrollTo({ top: 0 }))
 })
 
+watch(() => route.query.tab, (tab) => {
+  activeView.value = viewFromQuery(tab)
+})
+
 onMounted(() => {
   void refresh().then(() => {
     maybeResumeFromQuery()
@@ -487,7 +529,7 @@ onMounted(() => {
     <div class="review-v3__inner">
       <PageTopbar
         v-if="!generateVisible && !reviewVisible && !cardsDetail"
-        :title="viewMeta.label"
+        :title="t('menu.review')"
       >
         <template #nav>
           <nav class="review-v3__nav">
@@ -617,6 +659,23 @@ onMounted(() => {
         </t-button>
         <t-button theme="danger" :loading="cardConflictBusy" @click="abandonAndReviewCard">
           {{ t('review.v3.abandonAndReviewCard') }}
+        </t-button>
+      </div>
+    </t-dialog>
+
+    <t-dialog
+      v-model:visible="statsConflictVisible"
+      :header="t('review.v3.sessionConflictTitle')"
+      :footer="false"
+      width="460px"
+    >
+      <p class="review-v3__dialog-text">{{ t('review.v3.sessionConflictHint') }}</p>
+      <div class="review-v3__dialog-actions">
+        <t-button variant="outline" :disabled="statsConflictBusy" @click="continueCurrentStatsReview">
+          {{ t('review.v3.continueCurrent') }}
+        </t-button>
+        <t-button theme="danger" :loading="statsConflictBusy" @click="abandonAndStartStatsReview">
+          {{ t('review.v3.sessionConflictAbandonStart') }}
         </t-button>
       </div>
     </t-dialog>

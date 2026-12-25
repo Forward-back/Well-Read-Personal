@@ -29,12 +29,11 @@
     <t-popup
       v-if="!titleEditing"
       v-model:visible="menuVisible"
-      :overlay-class-name="menuOverlayClass"
+      overlay-class-name="chat-header-menu-popup"
       trigger="click"
       destroy-on-close
       placement="bottom-left"
       :disabled="!session || Boolean(busyAction)"
-      @visible-change="onMenuVisibleChange"
     >
       <button
         type="button"
@@ -49,64 +48,40 @@
       </button>
       <template #content>
         <div class="chat-header-menu" @click.stop>
-          <template v-if="menuMode === 'menu'">
-            <button type="button" class="chat-header-menu__item" @click="onMenuAction(session?.is_pinned ? 'unpin' : 'pin')">
-              <t-icon class="chat-header-menu__icon" :name="session?.is_pinned ? 'pin-filled' : 'pin'" />
-              <span>{{ session?.is_pinned ? t('menu.unpin') : t('menu.pin') }}</span>
-            </button>
-            <button type="button" class="chat-header-menu__item" @click="onMenuAction('rename')">
-              <t-icon class="chat-header-menu__icon" name="edit-1" />
-              <span>{{ t('menu.renameSession') }}</span>
-            </button>
-            <div class="chat-header-menu__divider" />
-            <button type="button" class="chat-header-menu__item" @click="onMenuAction('copyId')">
-              <t-icon class="chat-header-menu__icon" name="copy" />
-              <span>{{ t('chatHeader.copySessionId') }}</span>
-            </button>
-            <button type="button" class="chat-header-menu__item" @click="onMenuAction('copyLink')">
-              <t-icon class="chat-header-menu__icon" name="link" />
-              <span>{{ t('chatHeader.copyLink') }}</span>
-            </button>
-            <button type="button" class="chat-header-menu__item" @click="onMenuAction('copyMarkdown')">
-              <t-icon class="chat-header-menu__icon" name="file-copy" />
-              <span>{{ t('chatHeader.copyMarkdown') }}</span>
-            </button>
-            <button type="button" class="chat-header-menu__item" @click="onMenuAction('openNewWindow')">
-              <t-icon class="chat-header-menu__icon" name="browse" />
-              <span>{{ t('chatHeader.openNewWindow') }}</span>
-            </button>
-            <div class="chat-header-menu__divider" />
-            <button type="button" class="chat-header-menu__item" @click="enterConfirmMode('clear')">
-              <t-icon class="chat-header-menu__icon" name="clear" />
-              <span>{{ t('menu.clearMessages') }}</span>
-            </button>
-            <button type="button" class="chat-header-menu__item is-danger" @click="enterConfirmMode('delete')">
-              <t-icon class="chat-header-menu__icon" name="delete" />
-              <span>{{ t('chatHeader.deleteSession') }}</span>
-            </button>
-          </template>
-
-          <div v-else class="chat-header-confirm">
-            <div class="chat-header-confirm__title">
-              {{ menuMode === 'clear' ? t('chatHeader.clearConfirmTitle') : t('chatHeader.deleteConfirmTitle') }}
-            </div>
-            <div class="chat-header-confirm__body">
-              {{ menuMode === 'clear' ? t('chatHeader.clearConfirmBody') : t('chatHeader.deleteConfirmBody') }}
-            </div>
-            <div class="chat-header-confirm__footer">
-              <button type="button" class="chat-header-confirm__btn" :disabled="Boolean(busyAction)" @click="backToMenu">
-                {{ t('common.cancel') }}
-              </button>
-              <button
-                type="button"
-                class="chat-header-confirm__btn is-danger"
-                :disabled="Boolean(busyAction)"
-                @click="menuMode === 'clear' ? submitClearMessages() : submitDeleteSession()"
-              >
-                {{ menuMode === 'clear' ? t('common.clear') : t('common.delete') }}
-              </button>
-            </div>
-          </div>
+          <button type="button" class="chat-header-menu__item" @click="onMenuAction(session?.is_pinned ? 'unpin' : 'pin')">
+            <t-icon class="chat-header-menu__icon" :name="session?.is_pinned ? 'pin-filled' : 'pin'" />
+            <span>{{ session?.is_pinned ? t('menu.unpin') : t('menu.pin') }}</span>
+          </button>
+          <button type="button" class="chat-header-menu__item" @click="onMenuAction('rename')">
+            <t-icon class="chat-header-menu__icon" name="edit-1" />
+            <span>{{ t('menu.renameSession') }}</span>
+          </button>
+          <div class="chat-header-menu__divider" />
+          <button type="button" class="chat-header-menu__item" @click="onMenuAction('copyId')">
+            <t-icon class="chat-header-menu__icon" name="copy" />
+            <span>{{ t('chatHeader.copySessionId') }}</span>
+          </button>
+          <button type="button" class="chat-header-menu__item" @click="onMenuAction('copyLink')">
+            <t-icon class="chat-header-menu__icon" name="link" />
+            <span>{{ t('chatHeader.copyLink') }}</span>
+          </button>
+          <button type="button" class="chat-header-menu__item" @click="onMenuAction('copyMarkdown')">
+            <t-icon class="chat-header-menu__icon" name="file-copy" />
+            <span>{{ t('chatHeader.copyMarkdown') }}</span>
+          </button>
+          <button type="button" class="chat-header-menu__item" @click="onMenuAction('openNewWindow')">
+            <t-icon class="chat-header-menu__icon" name="browse" />
+            <span>{{ t('chatHeader.openNewWindow') }}</span>
+          </button>
+          <div class="chat-header-menu__divider" />
+          <button type="button" class="chat-header-menu__item" @click="confirmClearMessages">
+            <t-icon class="chat-header-menu__icon" name="clear" />
+            <span>{{ t('menu.clearMessages') }}</span>
+          </button>
+          <button type="button" class="chat-header-menu__item is-danger" @click="confirmDeleteSession">
+            <t-icon class="chat-header-menu__icon" name="delete" />
+            <span>{{ t('chatHeader.deleteSession') }}</span>
+          </button>
         </div>
       </template>
     </t-popup>
@@ -115,8 +90,9 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import { copyToClipboard } from '@/utils/clipboard'
 import { getMessageList } from '@/api/chat'
 import {
@@ -136,37 +112,19 @@ interface ChatHeaderSession {
   is_pinned?: boolean
 }
 
-type MenuMode = 'menu' | 'clear' | 'delete'
-
 const props = defineProps<{
   session: ChatHeaderSession | null
 }>()
 
+const router = useRouter()
 const { t } = useI18n()
 const busyAction = ref('')
 const menuVisible = ref(false)
-const menuMode = ref<MenuMode>('menu')
 const titleEditing = ref(false)
 const titleDraft = ref('')
 const titleInputRef = ref<HTMLInputElement | null>(null)
 
 const displayTitle = computed(() => props.session?.title?.trim() || t('menu.newSession'))
-const menuOverlayClass = computed(() => (
-  menuMode.value === 'menu' ? 'chat-header-menu-popup' : 'chat-header-menu-popup is-confirm'
-))
-
-function onMenuVisibleChange(visible: boolean): void {
-  if (!visible) menuMode.value = 'menu'
-}
-
-function enterConfirmMode(mode: 'clear' | 'delete'): void {
-  menuMode.value = mode
-}
-
-function backToMenu(): void {
-  if (busyAction.value) return
-  menuMode.value = 'menu'
-}
 
 function onMenuAction(value: string): void {
   if (value === 'rename') {
@@ -303,36 +261,63 @@ async function copyMarkdown(): Promise<void> {
   }
 }
 
-async function submitClearMessages(): Promise<void> {
+function confirmClearMessages(): void {
   const session = props.session
   if (!session || busyAction.value) return
-  busyAction.value = 'clear'
-  try {
-    await clearSession(session.id)
-    menuVisible.value = false
-    menuMode.value = 'menu'
-    MessagePlugin.success(t('menu.clearMessagesSuccess'))
-  } catch {
-    MessagePlugin.error(t('menu.clearMessagesFailed'))
-  } finally {
-    busyAction.value = ''
-  }
+  menuVisible.value = false
+  const dialog = DialogPlugin.confirm({
+    header: t('chatHeader.clearConfirmTitle'),
+    body: t('chatHeader.clearConfirmBody'),
+    theme: 'warning',
+    confirmBtn: t('common.clear'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      if (busyAction.value) {
+        dialog.destroy()
+        return
+      }
+      busyAction.value = 'clear'
+      try {
+        await clearSession(session.id)
+        MessagePlugin.success(t('menu.clearMessagesSuccess'))
+      } catch {
+        MessagePlugin.error(t('menu.clearMessagesFailed'))
+      } finally {
+        busyAction.value = ''
+        dialog.destroy()
+      }
+    },
+  })
 }
 
-async function submitDeleteSession(): Promise<void> {
+function confirmDeleteSession(): void {
   const session = props.session
   if (!session || busyAction.value) return
-  busyAction.value = 'delete'
-  try {
-    await removeSession(session.id)
-    menuVisible.value = false
-    menuMode.value = 'menu'
-    MessagePlugin.success(t('chatHeader.deleteSuccess'))
-  } catch {
-    MessagePlugin.error(t('chat.deleteSessionFailed'))
-  } finally {
-    busyAction.value = ''
-  }
+  menuVisible.value = false
+  const dialog = DialogPlugin.confirm({
+    header: t('chatHeader.deleteConfirmTitle'),
+    body: t('chatHeader.deleteConfirmBody'),
+    theme: 'danger',
+    confirmBtn: t('common.delete'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      if (busyAction.value) {
+        dialog.destroy()
+        return
+      }
+      busyAction.value = 'delete'
+      try {
+        await removeSession(session.id)
+        MessagePlugin.success(t('chatHeader.deleteSuccess'))
+        void router.push('/platform/creatChat')
+      } catch {
+        MessagePlugin.error(t('chat.deleteSessionFailed'))
+      } finally {
+        busyAction.value = ''
+        dialog.destroy()
+      }
+    },
+  })
 }
 
 function handleMenuClick(data: { value: string }): void {
@@ -485,12 +470,6 @@ function handleMenuClick(data: { value: string }): void {
       0 2px 6px rgba(0, 0, 0, 0.08) !important;
     overflow: hidden;
   }
-
-  &.is-confirm .t-popup__content {
-    padding: 12px !important;
-    width: 260px !important;
-    min-width: 260px !important;
-  }
 }
 
 .chat-header-menu {
@@ -498,68 +477,6 @@ function handleMenuClick(data: { value: string }): void {
   flex-direction: column;
   gap: 1px;
   min-width: 160px;
-}
-
-.chat-header-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 236px;
-}
-
-.chat-header-confirm__title {
-  margin: 0;
-  color: var(--td-text-color-primary);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.chat-header-confirm__body {
-  color: var(--td-text-color-secondary);
-  font-size: 14px;
-  line-height: 1.5;
-  word-break: break-word;
-}
-
-.chat-header-confirm__footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.chat-header-confirm__btn {
-  min-width: 60px;
-  height: 30px;
-  padding: 0 12px;
-  border: 0.5px solid var(--td-component-stroke);
-  border-radius: 6px;
-  color: var(--td-text-color-primary);
-  background: var(--td-bg-color-container);
-  font-size: 14px;
-  line-height: 28px;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-
-  &:hover:not(:disabled) {
-    background: var(--td-bg-color-container-hover);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.55;
-  }
-
-  &.is-danger {
-    border-color: transparent;
-    color: #fff;
-    background: var(--td-error-color-6);
-
-    &:hover:not(:disabled) {
-      background: var(--td-error-color-5);
-    }
-  }
 }
 
 .chat-header-menu__item {

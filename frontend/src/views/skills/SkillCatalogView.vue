@@ -2,7 +2,7 @@
   <section class="skp-view">
     <PageTopbar
       :title="$t('skillCatalog.pageTitle')"
-      :meta="$t('skillCatalog.pageSubtitle', { count: catalog.length, enabled: enabledCount })"
+      :meta="$t('skillCatalog.pageSubtitle')"
     >
       <template #actions>
         <button type="button" class="skp-btn pri" @click="$emit('create')">
@@ -39,74 +39,68 @@
       </div>
     </div>
 
-    <div v-if="loading" class="skp-state">
-      <t-loading size="small" />
-    </div>
-    <div v-else-if="!catalog.length" class="skp-state">{{ $t('skillCatalog.empty') }}</div>
-    <div v-else-if="!filtered.length" class="skp-state">{{ $t('skillCatalog.filteredEmpty') }}</div>
+    <div class="skp-catalog-body">
+      <div v-if="loading" class="skp-state">
+        <t-loading size="small" />
+      </div>
+      <div v-else-if="!catalog.length" class="skp-state">{{ $t('skillCatalog.empty') }}</div>
+      <div v-else-if="!filtered.length" class="skp-state">{{ $t('skillCatalog.filteredEmpty') }}</div>
 
-    <template v-else-if="view === 'list'">
-      <article
-        v-for="item in filtered"
-        :key="item.id"
-        class="skp-skill-row"
-        :class="{ 'is-off': item.enabled === false }"
-      >
-        <div class="skp-monogram">{{ monogram(item.name) }}</div>
-        <div class="skp-skill-main">
-          <div class="skp-skill-name">
-            <span class="skp-name">{{ item.name }}</span>
-            <span v-if="item.version" class="skp-tag ver">{{ item.version }}</span>
-            <span class="skp-tag" :class="item.enabled === false ? 'off' : 'on'">
-              <span v-if="item.enabled !== false" class="skp-dot" />{{ item.enabled === false ? $t('skillCatalog.disabled') : $t('skillCatalog.enabled') }}
-            </span>
+      <template v-else-if="view === 'list'">
+        <article
+          v-for="item in filtered"
+          :key="item.id"
+          class="skp-skill-row"
+          :class="{ 'is-off': item.enabled === false }"
+        >
+          <div class="skp-monogram">{{ monogram(item.name) }}</div>
+          <div class="skp-skill-main">
+            <div class="skp-skill-name">
+              <span class="skp-name">{{ item.name }}</span>
+              <span v-if="item.version" class="skp-tag ver">{{ item.version }}</span>
+              <span class="skp-tag" :class="item.enabled === false ? 'off' : 'on'">
+                <span v-if="item.enabled !== false" class="skp-dot" />{{ item.enabled === false ? $t('skillCatalog.disabled') : $t('skillCatalog.enabled') }}
+              </span>
+            </div>
+            <p class="skp-skill-desc">{{ item.description || '—' }}</p>
+            <div class="skp-skill-meta">
+              <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeAll') }) }}</span>
+              <span>{{ $t('skillCatalog.updatedAt', { date: formatDate(item.updated_at) }) }}</span>
+            </div>
           </div>
+          <div class="skp-skill-actions">
+            <button type="button" class="skp-btn sm" @click="$emit('detail', item)">{{ $t('skillCatalog.detail') }}</button>
+            <button type="button" class="skp-btn sm" @click="$emit('edit', item)">{{ $t('common.edit') }}</button>
+          </div>
+        </article>
+      </template>
+
+      <div v-else class="skp-grid">
+        <article
+          v-for="item in filtered"
+          :key="item.id"
+          class="skp-skill-cell"
+          :class="{ 'is-off': item.enabled === false }"
+        >
+          <div class="skp-cell-top">
+            <div class="skp-monogram">{{ monogram(item.name) }}</div>
+            <div class="skp-cell-badges">
+              <span v-if="item.version" class="skp-tag ver">{{ item.version }}</span>
+              <span class="skp-tag" :class="item.enabled === false ? 'off' : 'on'">{{ item.enabled === false ? $t('skillCatalog.disabled') : $t('skillCatalog.enabled') }}</span>
+            </div>
+          </div>
+          <div class="skp-name">{{ item.name }}</div>
           <p class="skp-skill-desc">{{ item.description || '—' }}</p>
           <div class="skp-skill-meta">
             <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeAll') }) }}</span>
             <span>{{ $t('skillCatalog.updatedAt', { date: formatDate(item.updated_at) }) }}</span>
           </div>
-        </div>
-        <div class="skp-skill-actions">
-          <button type="button" class="skp-btn sm" @click="$emit('detail', item)">{{ $t('skillCatalog.detail') }}</button>
-          <button type="button" class="skp-btn sm" @click="$emit('edit', item)">{{ $t('common.edit') }}</button>
-          <button type="button" class="skp-btn sm" @click="$emit('toggle', item)">
-            {{ item.enabled === false ? $t('skillCatalog.enable') : $t('skillCatalog.disable') }}
-          </button>
-          <button type="button" class="skp-btn sm danger" @click="$emit('delete', item)">{{ $t('common.delete') }}</button>
-        </div>
-      </article>
-    </template>
-
-    <div v-else class="skp-grid">
-      <article
-        v-for="item in filtered"
-        :key="item.id"
-        class="skp-skill-cell"
-        :class="{ 'is-off': item.enabled === false }"
-      >
-        <div class="skp-cell-top">
-          <div class="skp-monogram">{{ monogram(item.name) }}</div>
-          <div class="skp-cell-badges">
-            <span v-if="item.version" class="skp-tag ver">{{ item.version }}</span>
-            <span class="skp-tag" :class="item.enabled === false ? 'off' : 'on'">{{ item.enabled === false ? $t('skillCatalog.disabled') : $t('skillCatalog.enabled') }}</span>
+          <div class="skp-skill-actions">
+            <button type="button" class="skp-btn sm" @click="$emit('detail', item)">{{ $t('skillCatalog.detail') }}</button>
+            <button type="button" class="skp-btn sm" @click="$emit('edit', item)">{{ $t('common.edit') }}</button>
           </div>
-        </div>
-        <div class="skp-name">{{ item.name }}</div>
-        <p class="skp-skill-desc">{{ item.description || '—' }}</p>
-        <div class="skp-skill-meta">
-          <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeAll') }) }}</span>
-          <span>{{ $t('skillCatalog.updatedAt', { date: formatDate(item.updated_at) }) }}</span>
-        </div>
-        <div class="skp-skill-actions">
-          <button type="button" class="skp-btn sm" @click="$emit('detail', item)">{{ $t('skillCatalog.detail') }}</button>
-          <button type="button" class="skp-btn sm" @click="$emit('edit', item)">{{ $t('common.edit') }}</button>
-          <button type="button" class="skp-btn sm" @click="$emit('toggle', item)">
-            {{ item.enabled === false ? $t('skillCatalog.enable') : $t('skillCatalog.disable') }}
-          </button>
-          <button type="button" class="skp-btn sm danger" @click="$emit('delete', item)">{{ $t('common.delete') }}</button>
-        </div>
-      </article>
+        </article>
+      </div>
     </div>
   </section>
 </template>
@@ -125,8 +119,6 @@ defineEmits<{
   (e: 'create'): void
   (e: 'detail', item: SkillCatalogItem): void
   (e: 'edit', item: SkillCatalogItem): void
-  (e: 'toggle', item: SkillCatalogItem): void
-  (e: 'delete', item: SkillCatalogItem): void
 }>()
 
 const { t } = useI18n()

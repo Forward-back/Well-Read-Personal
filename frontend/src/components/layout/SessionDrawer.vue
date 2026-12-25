@@ -43,10 +43,9 @@
           <t-loading size="small" />
           <span>{{ t('settingsPages.sessionDrawer.loading') }}</span>
         </div>
-        <button v-else-if="!sessions.length" type="button" class="session-drawer__empty" @click="newChat">
+        <div v-else-if="!sessions.length" class="session-drawer__empty">
           {{ t('menu.noSessions') }}
-          <span>{{ t('settingsPages.sessionDrawer.newChat') }}</span>
-        </button>
+        </div>
 
         <template v-else>
           <div v-for="row in sessions" :key="row.id" class="session-row" :class="{ 'is-active': isActiveSession(row) }">
@@ -90,7 +89,7 @@
                 <t-icon name="clear" /> {{ t('menu.clearMessages') }}
               </button>
               <button type="button" class="is-danger" @click="confirmDelete(row)">
-                <t-icon name="delete" /> {{ t('upload.deleteRecord') }}
+                <t-icon name="delete" /> {{ t('chatHeader.deleteSession') }}
               </button>
             </div>
           </div>
@@ -284,7 +283,7 @@ function confirmClear(row: SessionRow) {
     header: t('chatHeader.clearConfirmTitle'),
     body: t('chatHeader.clearConfirmBody'),
     theme: 'warning',
-    confirmBtn: t('settingsPages.sessionDrawer.clearConfirm'),
+    confirmBtn: t('common.clear'),
     cancelBtn: t('common.cancel'),
     onConfirm: async () => {
       try {
@@ -310,8 +309,10 @@ function confirmDelete(row: SessionRow) {
     onConfirm: async () => {
       try {
         await removeSession(row.id)
-        sessions.value = sessions.value.filter(item => item.id !== row.id)
-        total.value = Math.max(0, total.value - 1)
+        MessagePlugin.success(t('chatHeader.deleteSuccess'))
+        if (route.name === 'chat' && String(route.params.chatid || '') === row.id) {
+          void router.push('/platform/creatChat')
+        }
       } catch {
         MessagePlugin.error(t('chat.deleteSessionFailed'))
       } finally {
@@ -472,12 +473,6 @@ onUnmounted(() => {
   border: 1px dashed var(--w-line);
   border-radius: 8px;
   background: transparent;
-  cursor: pointer;
-
-  span {
-    color: var(--w-green-dark);
-    font-weight: 600;
-  }
 }
 
 .session-row {

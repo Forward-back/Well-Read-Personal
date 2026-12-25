@@ -1,19 +1,21 @@
 <template>
   <section class="skp-view">
+    <PageTopbar :title="item ? $t('skillCatalog.editTitle') : $t('skillCatalog.newTitle')" :meta="item?.version || ''">
+      <template #actions>
+        <button type="button" class="skp-btn sm" @click="cancelEditor">{{ $t('common.cancel') }}</button>
+        <button type="button" class="skp-btn pri sm" :disabled="saving" :aria-busy="saving" @click="submit">
+          {{ item ? $t('skillCatalog.saveEdit') : $t('skillCatalog.register') }}
+        </button>
+      </template>
+    </PageTopbar>
+
     <div class="skp-editor-card">
-      <header class="skp-editor-head">
-        <h2>{{ item ? $t('skillCatalog.editTitle') : $t('skillCatalog.newTitle') }}</h2>
-        <span v-if="item?.version" class="skp-tag ver">{{ item.version }}</span>
-        <span v-if="item" class="skp-tag" :class="item.enabled === false ? 'off' : 'on'">
-          <span v-if="item.enabled !== false" class="skp-dot" />{{ item.enabled === false ? $t('skillCatalog.disabled') : $t('skillCatalog.enabled') }}
-        </span>
-        <div class="skp-spacer" />
+      <div v-if="!item" class="skp-editor-bar">
         <div class="skp-tabs" role="tablist">
           <button
             type="button"
             role="tab"
             :aria-selected="tab === 'file'"
-            :disabled="Boolean(item)"
             @click="switchTab('file')"
           >
             {{ $t('skillCatalog.tabUpload') }}
@@ -25,12 +27,7 @@
         <span v-if="autosavedAt" class="skp-autosave" aria-live="polite">
           <t-icon name="check-circle" />{{ $t('skillCatalog.autosaved', { time: autosavedAt }) }}
         </span>
-        <button type="button" class="skp-btn sm" @click="cancelEditor">{{ $t('common.cancel') }}</button>
-        <button type="button" class="skp-btn pri sm" :disabled="saving" :aria-busy="saving" @click="submit">
-          {{ item ? $t('skillCatalog.saveEdit') : $t('skillCatalog.register') }}
-        </button>
-      </header>
-      <p class="skp-faint">{{ tab === 'file' ? $t('skillCatalog.editorHint') : $t('skillCatalog.editorHintWrite') }}</p>
+      </div>
       <p v-if="draftRestored" class="skp-draft-note" aria-live="polite">{{ $t('skillCatalog.draftRestored') }}</p>
 
       <div v-if="tab === 'file'" class="skp-upload-panel">
@@ -46,47 +43,40 @@
       <div v-else class="skp-editor-layout">
         <div class="skp-form">
           <div class="skp-form-card">
-            <label class="skp-field" :class="{ 'has-error': errors.name }" for="skill-name">
-              <span class="skp-field-label">{{ $t('skillCatalog.nameLabel') }}<span class="skp-required" aria-hidden="true">*</span></span>
-              <p id="skill-name-help" class="skp-field-help">{{ $t('skillCatalog.nameHint') }}</p>
-              <input
-                id="skill-name"
-                v-model="form.name"
-                type="text"
-                maxlength="100"
-                required
-                :aria-invalid="Boolean(errors.name)"
-                aria-describedby="skill-name-help skill-name-count skill-name-error"
-                :placeholder="$t('skillCatalog.namePlaceholder')"
-              />
-              <div class="skp-field-meta">
-                <small id="skill-name-count" aria-live="polite">{{ form.name.length }} / 100 {{ $t('skillCatalog.charUnit') }}</small>
-              </div>
-              <p v-if="errors.name" id="skill-name-error" class="skp-field-error">{{ errors.name }}</p>
-            </label>
+            <div class="skp-form-row">
+              <label class="skp-field" :class="{ 'has-error': errors.name }" for="skill-name">
+                <span class="skp-field-label">{{ $t('skillCatalog.nameLabel') }}<span class="skp-required" aria-hidden="true">*</span></span>
+                <input
+                  id="skill-name"
+                  v-model="form.name"
+                  type="text"
+                  maxlength="100"
+                  required
+                  :aria-invalid="Boolean(errors.name)"
+                  aria-describedby="skill-name-error"
+                  :placeholder="$t('skillCatalog.namePlaceholder')"
+                />
+                <p v-if="errors.name" id="skill-name-error" class="skp-field-error">{{ errors.name }}</p>
+              </label>
 
-            <label class="skp-field" :class="{ 'has-error': errors.version }" for="skill-version">
-              <span class="skp-field-label">
-                {{ $t('skillCatalog.versionLabel') }}<span class="skp-optional">({{ $t('skillCatalog.optional') }})</span>
-              </span>
-              <p id="skill-version-help" class="skp-field-help">{{ $t('skillCatalog.versionHint') }}</p>
-              <input
-                id="skill-version"
-                v-model="form.version"
-                type="text"
-                maxlength="64"
-                aria-describedby="skill-version-help skill-version-count"
-                :placeholder="$t('skillCatalog.versionPlaceholder')"
-              />
-              <div class="skp-field-meta">
-                <small id="skill-version-count" aria-live="polite">{{ form.version.length }} / 64 {{ $t('skillCatalog.charUnit') }}</small>
-              </div>
-            </label>
+              <label class="skp-field" :class="{ 'has-error': errors.version }" for="skill-version">
+                <span class="skp-field-label">
+                  {{ $t('skillCatalog.versionLabel') }}<span class="skp-optional">({{ $t('skillCatalog.optional') }})</span>
+                </span>
+                <input
+                  id="skill-version"
+                  v-model="form.version"
+                  type="text"
+                  maxlength="64"
+                  :placeholder="$t('skillCatalog.versionPlaceholder')"
+                />
+              </label>
+            </div>
 
             <label class="skp-field" :class="{ 'has-error': errors.description }" for="skill-description">
               <span class="skp-field-label">
                 {{ $t('skillCatalog.descriptionLabel') }}<span class="skp-required" aria-hidden="true">*</span>
-                <small id="skill-description-count" class="skp-field-inline-count" aria-live="polite">{{ form.description.length }} / 500 {{ $t('skillCatalog.charUnit') }}</small>
+                <small id="skill-description-count" class="skp-field-inline-count" aria-live="polite">{{ form.description.length }} / 500</small>
               </span>
               <p id="skill-description-help" class="skp-field-help">{{ $t('skillCatalog.descriptionHint') }}</p>
               <textarea
@@ -102,7 +92,6 @@
               <p v-if="errors.description" id="skill-description-error" class="skp-field-error">{{ errors.description }}</p>
             </label>
           </div>
-
         </div>
 
         <div class="skp-markdown" :class="{ 'is-fullscreen': markdownFullscreen }">
@@ -148,6 +137,7 @@ import {
   type SkillCatalogItem,
 } from '@/api/skill'
 import MarkdownEditorAsync from '@/components/markdown/MarkdownEditorAsync'
+import PageTopbar from '@/components/layout/PageTopbar.vue'
 
 const props = defineProps<{ item: SkillCatalogItem | null }>()
 const emit = defineEmits<{

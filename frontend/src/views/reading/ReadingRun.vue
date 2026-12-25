@@ -55,9 +55,6 @@
 
     <div v-if="showConfigView" class="rv-config">
       <div class="rv-config__inner">
-        <h1>{{ $t('reading.createTitle') }}</h1>
-        <p class="rv-config__sub">{{ $t('reading.createSub') }}</p>
-
         <section class="rv-section">
           <div class="rv-section__label">{{ $t('reading.documentPicker') }}</div>
           <input v-model="docSearch" class="rv-field" :placeholder="$t('reading.searchDocsAll')" />
@@ -177,7 +174,6 @@
           <button type="button" class="rv-text-btn" :disabled="!documentIds.length" @click="saveDraft">
             {{ $t('reading.saveDraft') }}
           </button>
-          <span class="rv-config__note">{{ $t('reading.modelNote') }}</span>
         </div>
 
         <section v-if="drafts.length" class="rv-drafts">
@@ -231,9 +227,6 @@
           <span>{{ $t('reading.outline') }}</span>
           <button type="button" @click="mobileLeftOpen = false">×</button>
         </div>
-        <div class="rv-left__head">
-          <p>{{ depthLabel }} · {{ $t('reading.policyTag') }}</p>
-        </div>
         <div class="rv-left__label">{{ $t('reading.chapters') }}</div>
         <button
           v-for="row in outlineRows"
@@ -258,12 +251,6 @@
           <span class="rv-toc-row__text">{{ row.label }}</span>
           <span v-if="row.current" class="rv-toc-row__mark">{{ $t('reading.currentTag') }}</span>
         </button>
-        <div class="rv-left__label">{{ $t('reading.sessionStats') }}</div>
-        <div class="rv-session-stats">
-          <p>{{ $t('reading.sessionRead', { read: readSectionCount, total: totalSectionCount }) }}</p>
-          <p>{{ $t('reading.sessionNotes', { count: noteTotalCount }) }}</p>
-          <p>{{ $t('reading.sessionSkipped', { count: skippedQuestionCount }) }}</p>
-        </div>
         <div v-if="canAddDocs" class="rv-left__add">
           <button type="button" class="rv-text-btn" @click="openAddDocs">{{ $t('reading.addDocuments') }}</button>
         </div>
@@ -319,14 +306,12 @@
               <div class="rv-plan-card__meta">
                 <span>{{ $t('reading.reportGoal') }}：{{ run.plan.goal || '—' }}</span>
                 <span>{{ $t('reading.reportDepth') }}：{{ depthLabel }}</span>
-                <span>{{ $t('reading.reportPolicy') }}：{{ run.plan.policy || 'grill-with-docs' }}</span>
               </div>
               <div v-if="planStructure.length" class="rv-plan-structure">
                 <div class="rv-block-label">{{ $t('reading.structureTitle') }}</div>
                 <div v-for="entry in planStructure" :key="entry.section_id" class="rv-plan-structure__row">
                   <div class="rv-plan-structure__head">
                     <span class="rv-plan-structure__section">{{ sectionTitleByID(entry.section_id) }}</span>
-                    <span class="rv-plan-structure__type">{{ entry.knowledge_type || 'unknown' }}</span>
                   </div>
                   <p>{{ entry.thesis || '—' }}</p>
                 </div>
@@ -443,13 +428,10 @@
                 </label>
               </template>
             </div>
-            <button type="button" class="rv-primary" @click="switchView('config')">
-              {{ $t('reading.newReading') }}
-            </button>
           </div>
 
           <div v-else-if="run.status === 'stopped' || run.status === 'failed' || run.status === 'abandoned'" class="rv-idle">
-            <p>{{ run.status === 'abandoned' ? $t('reading.abandonedHint') : $t('reading.pausedHint') }}</p>
+            <p>{{ idleStateHint }}</p>
             <button
               v-if="run.status !== 'abandoned'"
               type="button"
@@ -457,9 +439,8 @@
               :disabled="acting"
               @click="resumeOrAdvance"
             >
-              {{ run.status === 'stopped' ? $t('reading.resume') : $t('reading.continueReading') }}
+              {{ $t('reading.continueReading') }}
             </button>
-            <p v-if="run.status === 'stopped'" class="rv-hint">{{ $t('reading.stoppedHint') }}</p>
           </div>
 
           <div v-else-if="previewSectionId && previewSectionId !== run.current_section_id" class="rv-preview">
@@ -550,7 +531,6 @@
                   @click="enableCustomAnswer"
                 >
                   <span class="rv-option__label">{{ $t('reading.customAnswer') }}</span>
-                  <span class="rv-option__text">{{ $t('reading.customAnswerHint') }}</span>
                 </button>
                 <textarea
                   v-if="customAnswerMode"
@@ -583,7 +563,7 @@
                 <span v-if="questionCard?.judgment_reason" class="rv-verdict__reason">
                   {{ questionCard.judgment_reason }}
                 </span>
-                <span v-else>{{ $t('reading.answerPendingEvaluation') }}</span>
+                <span v-else-if="!questionCard?.judgment">{{ $t('reading.answerPendingEvaluation') }}</span>
                 <button
                   v-if="!questionCard?.judgment"
                   type="button"
@@ -620,9 +600,6 @@
                 <span v-if="stageDecision === 'confirmed'">{{ $t('reading.stageConfirmed') }}</span>
                 <span v-else-if="stageDecision === 'skipped'">{{ $t('reading.stageSkipped') }}</span>
                 <span v-else>{{ $t('reading.stageCorrected') }}</span>
-                <button type="button" class="rv-text-btn" @click="resetStageDecision">
-                  {{ $t('reading.undo') }}
-                </button>
               </div>
               <textarea
                 v-if="stageCorrecting"
@@ -673,7 +650,7 @@
                 <button type="button" class="rv-primary rv-primary--small" :disabled="resolvingId === item.id" @click="resolveContradiction(item, 'b')">
                   {{ $t('reading.resolveWithB') }}
                 </button>
-                <button type="button" class="rv-text-btn" @click="markContradictionUncertain(item)">
+                <button type="button" class="rv-text-btn" :disabled="resolvingId === item.id" @click="markContradictionUncertain(item)">
                   {{ $t('reading.markUncertain') }}
                 </button>
                 <button type="button" class="rv-text-btn" @click="toggleCustomResolution(item)">
@@ -702,7 +679,6 @@
               <button type="button" class="rv-primary" :disabled="acting" @click="resumeOrAdvance">
                 {{ $t('reading.continueReading') }}
               </button>
-              <p class="rv-hint">{{ $t('reading.roundReviewHint') }}</p>
             </div>
           </template>
         </div>
@@ -728,7 +704,6 @@
           </div>
           <div class="rv-notes__head">
             <span>{{ $t('reading.notes') }}</span>
-            <span class="rv-notes__count">{{ noteTotalCount }} {{ $t('reading.noteCountUnit') }}</span>
           </div>
           <div class="rv-annotations">
             <div class="rv-annotations__head">
@@ -767,7 +742,7 @@
             </button>
           </div>
           <div class="rv-notes__list">
-            <p v-if="!visibleNotes.length" class="rv-empty">{{ $t('reading.notesEmpty') }}</p>
+            <p v-if="!visibleNotes.length" class="rv-empty">{{ notesEmptyText }}</p>
             <article
               v-for="note in visibleNotes"
               :key="note.key"
@@ -974,7 +949,7 @@
               class="rv-textarea"
               rows="2"
               maxlength="2000"
-              :placeholder="angle.prompt"
+              :placeholder="$t('reading.answerPlaceholder')"
             />
           </label>
           <label class="rv-feynman__angle rv-feynman__freeform">
@@ -987,7 +962,7 @@
               class="rv-textarea"
               rows="3"
               maxlength="2000"
-              :placeholder="$t('reading.feynmanFreeformHint')"
+              :placeholder="$t('reading.answerPlaceholder')"
             />
           </label>
         </div>
@@ -999,7 +974,7 @@
           </button>
         </div>
         <div class="rv-feynman__history">
-          <p v-if="feynmanHistoryLoading" class="rv-hint">{{ $t('reading.loadingDocument') }}</p>
+          <p v-if="feynmanHistoryLoading" class="rv-hint">{{ $t('common.loading') }}</p>
           <p v-else-if="!feynmanAttempts.length" class="rv-hint">{{ $t('reading.feynmanEmpty') }}</p>
           <article v-for="entry in feynmanHistory" :key="entry.attempt.id" class="rv-feynman__result">
             <div class="rv-feynman__score">
@@ -1087,7 +1062,6 @@
         <span v-for="(part, index) in evidenceFloatParts" :key="index"
           :class="{ 'is-hit': part.hit }">{{ part.text }}</span>
       </div>
-      <div class="rv-evidence-float__hint">{{ $t('reading.clickToOpen') }}</div>
     </div>
   </div>
 </template>
@@ -1963,6 +1937,20 @@ const noteTabs = computed(() => [
   { key: 'open' as const, label: t('reading.tabs.open'), count: openQuestions.value.length },
   { key: 'contradictions' as const, label: t('reading.tabs.contradictions'), count: structuredContradictions.value.length },
 ])
+const notesEmptyText = computed(() => {
+  switch (activeTab.value) {
+    case 'terms': return t('reading.emptyTerms')
+    case 'conclusions': return t('reading.emptyConclusions')
+    case 'open': return t('reading.emptyOpen')
+    case 'contradictions': return t('reading.emptyContradictions')
+    default: return t('reading.notesEmpty')
+  }
+})
+const idleStateHint = computed(() => {
+  if (run.value?.status === 'abandoned') return t('reading.abandonedHint')
+  if (run.value?.status === 'failed') return t('reading.failedHint')
+  return t('reading.pausedHint')
+})
 const visibleNotes = computed<NoteItem[]>(() => {
   const notes: NoteItem[] = []
   for (const term of structuredTerms.value) {
@@ -2894,7 +2882,11 @@ async function reloadReportAfterConflict() {
 }
 
 const saveReportDraft = async () => {
-  if (!run.value || !reportDraft.value.trim()) return
+  if (!run.value) return
+  if (!reportDraft.value.trim()) {
+    MessagePlugin.warning(t('reading.reportEmpty'))
+    return
+  }
   reportSaving.value = true
   try {
     const response = await saveReadingReport(
@@ -2915,7 +2907,23 @@ const saveReportDraft = async () => {
   }
 }
 
-const resetReportDraft = async () => {
+const resetReportDraft = () => {
+  if (!run.value || reportSaving.value) return
+  const dialog = DialogPlugin.confirm({
+    header: t('reading.resetReport'),
+    body: t('reading.resetReportConfirm'),
+    theme: 'warning',
+    confirmBtn: t('reading.resetReport'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      dialog.hide()
+      await performResetReportDraft()
+    },
+    onClose: () => dialog.hide(),
+  })
+}
+
+const performResetReportDraft = async () => {
   if (!run.value) return
   reportSaving.value = true
   try {
@@ -3354,7 +3362,7 @@ const saveAnnotation = async () => {
   annotationSaving.value = true
   try {
     const response = await createReadingAnnotation(run.value.id, {
-      section_id: previewSectionData.value?.id || run.value.current_section_id,
+      section_id: originalTargetSection.value?.id || run.value.current_section_id,
       quote: annotationQuote.value,
       comment: annotationComment.value.trim(),
     })
@@ -3907,15 +3915,14 @@ function switchView(view: 'workbench' | 'config') {
 }
 
 
-const openHistoryRun = async (item: ReadingHistoryItem) => {
+const loadHistoryRun = async (item: ReadingHistoryItem) => {
   try {
     const response = await getReadingRun(item.id)
-    run.value = response.data
+    await persistRun(response.data)
     configView.value = false
     previewSectionId.value = ''
     feedback.value = ''
     selectedTraceRound.value = 0
-    localStorage.setItem(storageKey, response.data.id)
     const query: Record<string, string> = {}
     for (const [key, value] of Object.entries(route.query)) {
       if (typeof value === 'string' && value) query[key] = value
@@ -3928,6 +3935,33 @@ const openHistoryRun = async (item: ReadingHistoryItem) => {
   } catch (err: any) {
     MessagePlugin.error(err?.message || t('reading.historyOpenFailed'))
   }
+}
+
+const openHistoryRun = async (item: ReadingHistoryItem) => {
+  if (!run.value || !canPauseRun.value) {
+    await loadHistoryRun(item)
+    return
+  }
+  const current = run.value
+  const dialog = DialogPlugin.confirm({
+    header: t('reading.replaceRunTitle'),
+    body: t('reading.replaceRunBody'),
+    theme: 'warning',
+    confirmBtn: t('common.confirm'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      dialog.hide()
+      try {
+        const stopped = await stopReadingRun(current.id)
+        await persistRun(stopped.data)
+      } catch (err: any) {
+        MessagePlugin.error(err?.message || t('reading.stopFailed'))
+        return
+      }
+      await loadHistoryRun(item)
+    },
+    onClose: () => dialog.hide(),
+  })
 }
 
 const workbenchVisible = computed(() => Boolean(run.value) && !showConfigView.value)
@@ -3965,6 +3999,7 @@ watch(
     stageCorrecting.value = false
     stageCorrection.value = record?.correction || ''
   },
+  { immediate: true },
 )
 
 function toggleDocument(id: string) {
@@ -4356,12 +4391,6 @@ async function decideStage(decision: 'confirmed' | 'corrected' | 'skipped') {
   }
 }
 
-function resetStageDecision() {
-  stageDecision.value = ''
-  stageCorrecting.value = false
-  stageCorrection.value = ''
-}
-
 async function submitStageCorrection() {
   if (!run.value || !stageCorrection.value.trim()) return
   try {
@@ -4383,9 +4412,21 @@ function cancelStageCorrection() {
   stageCorrection.value = ''
 }
 
-function markContradictionUncertain(item: ReadingContradiction) {
-  ;(item as unknown as Record<string, any>).resolution = t('reading.uncertainResolution')
-  MessagePlugin.info(t('reading.markedUncertain'))
+async function markContradictionUncertain(item: ReadingContradiction) {
+  if (!run.value || resolvingId.value) return
+  resolvingId.value = item.id
+  try {
+    const response = await resolveReadingContradiction(run.value.id, item.id, {
+      choice: 'custom',
+      resolution: t('reading.uncertainResolution'),
+    })
+    await persistRun(response.data)
+    MessagePlugin.info(t('reading.markedUncertain'))
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || t('reading.resolveFailed'))
+  } finally {
+    resolvingId.value = ''
+  }
 }
 
 async function updateNoteStatus(note: NoteItem, status: 'candidate' | 'confirmed' | 'rejected') {

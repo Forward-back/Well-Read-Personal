@@ -40,7 +40,7 @@ const emit = defineEmits<{
   'update:groupId': [groupId: string]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const dueCount = computed(() => props.queue?.due.length ?? 0)
 const newCount = computed(() => props.queue?.new.length ?? 0)
@@ -50,10 +50,10 @@ const hasActiveSession = computed(() => Boolean(props.activeSession))
 
 const todayLabel = computed(() => {
   const now = new Date()
-  return `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日`
+  return new Intl.DateTimeFormat(locale.value, { year: 'numeric', month: 'long', day: 'numeric' }).format(now)
 })
 const weekdayLabel = computed(() =>
-  new Date().toLocaleDateString('zh-CN', { weekday: 'short' }),
+  new Date().toLocaleDateString(locale.value, { weekday: 'short' }),
 )
 
 const estimatedMinutes = computed(() => {
@@ -131,7 +131,6 @@ function onGroupChange(value: string | number | Array<string | number>) {
     <t-loading :loading="loading" size="small" class="today-view__loading">
       <div class="rv-props">
         <div class="rv-prop">
-          <span class="rv-prop__key">{{ t('review.v3.todayDate') }}</span>
           <b>{{ todayLabel }}</b>
           <span class="rv-note">{{ weekdayLabel }}</span>
         </div>
@@ -202,11 +201,6 @@ function onGroupChange(value: string | number | Array<string | number>) {
           <p class="rv-note today-view__estimate">
             {{ estimatedMinutes ? t('review.v3.estimatedValue', { count: estimatedMinutes }) : '—' }}
             · {{ t('review.v3.estimatedHint') }}
-          </p>
-
-          <div class="rv-h3">{{ t('review.v3.masteryLegend') }}</div>
-          <p class="rv-note">
-            {{ t('review.v3.masteryLegendHint') }}
           </p>
         </div>
       </div>

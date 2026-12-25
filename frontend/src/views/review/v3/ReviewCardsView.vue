@@ -30,6 +30,7 @@ import { listKnowledgeBases, listKnowledgeFiles } from '@/api/knowledge-base'
 import ReviewLevelTag from './ReviewLevelTag.vue'
 import ReviewIcon from './ReviewIcon.vue'
 import ReviewCardAIDialog from './ReviewCardAIDialog.vue'
+import PageTopbar from '@/components/layout/PageTopbar.vue'
 import type { ReviewFlatGroup } from './types'
 import { holdDays, normalizeVulnerability } from './vulnerability'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
@@ -227,6 +228,13 @@ function cardTags(card: ReviewCard): string[] {
 
 function groupName(card: ReviewCard) {
   return groupNameByID.value.get(card.group_id) || '—'
+}
+
+function cardStatusLabel(card: ReviewCard) {
+  if (card.status === 'suspended') return suspendLabel(card)
+  if (card.status === 'orphaned') return t('review.status.orphaned')
+  if (card.status === 'deleted') return t('review.status.deleted')
+  return t('review.v3.cardsPage.learning')
 }
 
 function levelOf(card: ReviewCard) {
@@ -835,13 +843,14 @@ watch(
 
 <template>
   <section v-if="performanceVisible" class="cards-subpage" data-testid="review-v3-card-performance">
-    <header class="cards-subpage__head">
-      <h1>{{ t('review.v3.cardsPage.performance') }}</h1>
-      <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" @click="performanceVisible = false">
-        <ReviewIcon name="arrow-left" :size="13" />
-        {{ t('review.v3.cardsPage.back') }}
-      </button>
-    </header>
+    <PageTopbar :title="t('review.v3.cardsPage.performance')">
+      <template #actions>
+        <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" @click="performanceVisible = false">
+          <ReviewIcon name="arrow-left" :size="13" />
+          {{ t('review.v3.cardsPage.back') }}
+        </button>
+      </template>
+    </PageTopbar>
     <div class="cards-subpage__body performance-page">
       <t-loading :loading="performanceLoading" size="small">
         <template v-if="performance">
@@ -849,7 +858,9 @@ watch(
             <div class="rv-prop">
               <span class="rv-prop__key">{{ t('review.v3.cardsPage.card') }}</span>
               <b>{{ performance.card.question }}</b>
-              <span class="rv-tag rv-tag--gray">{{ t('review.v3.cardsPage.learning') }}</span>
+              <span class="rv-tag" :class="performance.card.status === 'orphaned' ? 'rv-tag--red' : 'rv-tag--gray'">
+                {{ cardStatusLabel(performance.card) }}
+              </span>
             </div>
             <div class="rv-prop">
               <span class="rv-prop__key">{{ t('review.groupName') }}</span>
@@ -880,7 +891,7 @@ watch(
             <div class="perf-kpi">
               <div class="perf-kpi__label">{{ t('review.v3.cardsPage.currentInterval') }}</div>
               <div class="perf-kpi__value">{{ t('review.v3.cardsPage.holdDays', { count: holdDays(performance.card.stability) }) }}</div>
-              <div class="perf-kpi__hint is-down">{{ t('review.v3.cardsPage.intervalHint') }}</div>
+              <div class="perf-kpi__hint">{{ t('review.v3.cardsPage.intervalHint') }}</div>
             </div>
             <div class="perf-kpi">
               <div class="perf-kpi__label">{{ t('review.forgetStreak') }}</div>
@@ -917,19 +928,6 @@ watch(
             </div>
           </div>
 
-          <div class="rv-callout rv-callout--yellow perf-split">
-            <ReviewIcon name="scissors" :size="20" :tilt="1" />
-            <div>
-              <strong>{{ t('review.v3.cardsPage.splitSuggestion') }}</strong>
-              {{ t('review.v3.cardsPage.splitSuggestionHint') }}
-            </div>
-            <span class="rv-callout__act">
-              <button type="button" class="rv-btn rv-btn--primary rv-btn--sm" @click="openPerformanceSplit">
-                {{ t('review.v3.cardsPage.oneClickSplit') }}
-              </button>
-            </span>
-          </div>
-
           <div class="perf-actions">
             <button
               type="button"
@@ -946,6 +944,14 @@ watch(
             <button type="button" class="rv-btn rv-btn--ghost" data-testid="review-v3-card-reset" @click="resetCard(performance.card)">
               {{ t('review.v3.cardsPage.reset') }}
             </button>
+            <button
+              type="button"
+              class="rv-btn rv-btn--ghost"
+              :title="t('review.v3.cardsPage.splitSuggestionHint')"
+              @click="openPerformanceSplit"
+            >
+              {{ t('review.v3.actions.split') }}
+            </button>
           </div>
         </template>
       </t-loading>
@@ -960,13 +966,14 @@ watch(
   </section>
 
   <section v-else-if="editVisible" class="cards-subpage" data-testid="review-v3-card-edit-page">
-    <header class="cards-subpage__head">
-      <h1>{{ t('review.v3.cardsPage.edit') }}</h1>
-      <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" @click="editVisible = false">
-        <ReviewIcon name="arrow-left" :size="13" />
-        {{ t('review.v3.cardsPage.back') }}
-      </button>
-    </header>
+    <PageTopbar :title="t('review.v3.cardsPage.edit')">
+      <template #actions>
+        <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" @click="editVisible = false">
+          <ReviewIcon name="arrow-left" :size="13" />
+          {{ t('review.v3.cardsPage.back') }}
+        </button>
+      </template>
+    </PageTopbar>
     <div class="cards-subpage__body card-form">
       <div class="form-stack">
         <label class="form-field">
@@ -974,7 +981,7 @@ watch(
           <t-textarea v-model="editForm.question" data-testid="review-v3-card-edit-question" :autosize="{ minRows: 3, maxRows: 5 }" />
         </label>
         <label class="form-field">
-          <span>{{ t('review.v3.cardsPage.createAnswer') }}<em>{{ t('review.v3.cardsPage.answerHint') }}</em></span>
+          <span>{{ t('review.v3.cardsPage.createAnswer') }}</span>
           <t-textarea v-model="editForm.answer" data-testid="review-v3-card-edit-answer" :autosize="{ minRows: 3, maxRows: 5 }" />
         </label>
         <label class="form-field">
@@ -982,7 +989,7 @@ watch(
           <t-textarea v-model="editForm.explanation" data-testid="review-v3-card-edit-explanation" :autosize="{ minRows: 2, maxRows: 4 }" />
         </label>
         <div class="form-field">
-          <span>{{ t('review.v3.cardsPage.tags') }}<em>{{ t('review.v3.cardsPage.tagsHint') }}</em></span>
+          <span>{{ t('review.v3.cardsPage.tags') }}</span>
           <div class="tag-editor" data-testid="review-v3-card-edit-tags">
             <span v-for="tag in editForm.tags" :key="tag" class="rv-tag rv-tag--blue">
               {{ tag }}<button type="button" @click="removeTag('edit', tag)">×</button>
@@ -993,15 +1000,6 @@ watch(
               :placeholder="t('review.v3.cardsPage.tagsPlaceholder')"
               @keyup.enter="addTag('edit')"
             />
-          </div>
-        </div>
-        <div class="form-field">
-          <span>{{ t('review.v3.cardsPage.memoryParams') }}</span>
-          <div class="memory-params">
-            <span class="toggle-demo"><i />{{ t('review.v3.cardsPage.bidirectional') }}</span>
-            <span class="radio-demo is-on"><i />FSRS</span>
-            <span class="radio-demo"><i />SM-2</span>
-            <em>{{ t('review.v3.cardsPage.memoryParamsHint') }}</em>
           </div>
         </div>
       </div>
@@ -1015,13 +1013,14 @@ watch(
   </section>
 
   <section v-else-if="createVisible" class="cards-subpage" data-testid="review-v3-card-create-page">
-    <header class="cards-subpage__head">
-      <h1>{{ t('review.v3.cardsPage.createTitle') }}</h1>
-      <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" @click="createVisible = false">
-        <ReviewIcon name="arrow-left" :size="13" />
-        {{ t('review.v3.cardsPage.back') }}
-      </button>
-    </header>
+    <PageTopbar :title="t('review.v3.cardsPage.createTitle')">
+      <template #actions>
+        <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" @click="createVisible = false">
+          <ReviewIcon name="arrow-left" :size="13" />
+          {{ t('review.v3.cardsPage.back') }}
+        </button>
+      </template>
+    </PageTopbar>
     <div class="cards-subpage__body card-form">
       <div class="form-stack">
         <div class="form-field">
@@ -1039,7 +1038,7 @@ watch(
           <t-textarea v-model="createForm.question" data-testid="review-v3-card-create-question" :autosize="{ minRows: 3, maxRows: 5 }" />
         </label>
         <label class="form-field">
-          <span>{{ t('review.v3.cardsPage.createAnswer') }}<em>{{ t('review.v3.cardsPage.answerHint') }}</em></span>
+          <span>{{ t('review.v3.cardsPage.createAnswer') }}</span>
           <t-textarea v-model="createForm.answer" data-testid="review-v3-card-create-answer" :autosize="{ minRows: 3, maxRows: 5 }" />
         </label>
         <label class="form-field">
@@ -1047,7 +1046,7 @@ watch(
           <t-textarea v-model="createForm.explanation" data-testid="review-v3-card-create-explanation" :autosize="{ minRows: 2, maxRows: 4 }" />
         </label>
         <div class="form-field">
-          <span>{{ t('review.v3.cardsPage.tags') }}<em>{{ t('review.v3.cardsPage.tagsHint') }}</em></span>
+          <span>{{ t('review.v3.cardsPage.tags') }}</span>
           <div class="tag-editor" data-testid="review-v3-card-create-tags">
             <span v-for="tag in createForm.tags" :key="tag" class="rv-tag rv-tag--blue">
               {{ tag }}<button type="button" @click="removeTag('create', tag)">×</button>
@@ -1061,7 +1060,7 @@ watch(
           </div>
         </div>
         <div class="form-field">
-          <span>{{ t('review.v3.cardsPage.source') }}<em>{{ t('review.v3.cardsPage.sourceHint') }}</em></span>
+          <span>{{ t('review.v3.cardsPage.source') }}<em>{{ t('review.v3.cardsPage.required') }}</em></span>
           <div class="source-card">
             <ReviewIcon name="file" :size="16" :tilt="1" />
             <b>{{ createSourceLabel }}</b>
@@ -1088,15 +1087,6 @@ watch(
             />
           </div>
         </div>
-        <div class="form-field">
-          <span>{{ t('review.v3.cardsPage.memoryParams') }}</span>
-          <div class="memory-params">
-            <span class="toggle-demo"><i />{{ t('review.v3.cardsPage.bidirectional') }}</span>
-            <span class="radio-demo is-on"><i />FSRS</span>
-            <span class="radio-demo"><i />SM-2</span>
-            <em>{{ t('review.v3.cardsPage.memoryParamsHint') }}</em>
-          </div>
-        </div>
       </div>
     </div>
     <footer class="cards-subpage__foot">
@@ -1106,7 +1096,6 @@ watch(
       <button type="button" class="rv-btn rv-btn--ghost" :disabled="createSaving" @click="saveCreate(true)">
         {{ t('review.v3.cardsPage.saveAndClose') }}
       </button>
-      <span class="rv-note cards-subpage__shortcut">⌘ + Enter {{ t('review.v3.cardsPage.quickSave') }}</span>
     </footer>
   </section>
 
@@ -1486,19 +1475,19 @@ watch(
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-top: 14px;
-  padding-top: 14px;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
   border-top: 1px solid var(--td-component-stroke);
 
-  &__search { width: 260px; }
-  &__select { width: 148px; }
+  &__search { width: 220px; }
+  &__select { width: 132px; }
   &__group-trigger {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    width: 168px;
+    width: 152px;
     height: 32px;
     padding: 0 10px;
     overflow: hidden;
@@ -1521,7 +1510,7 @@ watch(
       border-color: var(--td-brand-color);
     }
   }
-  &__tag { width: 160px; }
+  &__tag { width: 148px; }
 }
 
 .group-filter {

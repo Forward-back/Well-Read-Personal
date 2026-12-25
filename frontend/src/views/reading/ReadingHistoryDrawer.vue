@@ -22,7 +22,7 @@
           <div v-if="loading" class="rv-history__state"><t-loading size="small" /></div>
           <div v-else-if="error" class="rv-history__state is-error">
             <span>{{ $t('reading.historyLoadFailed') }}</span>
-            <button type="button" @click="load">{{ $t('reading.resume') }}</button>
+            <button type="button" @click="load">{{ $t('reading.retry') }}</button>
           </div>
           <div v-else-if="!items.length" class="rv-history__state">{{ $t('reading.historyEmpty') }}</div>
 
@@ -42,7 +42,7 @@
                   <div class="rv-history-card__meta">
                     <span>{{ formatDate(item.updated_at || item.created_at) }}</span>
                     <span>{{ $t('reading.historyProgress', { read: item.read_sections, total: item.total_sections }) }}</span>
-                    <span>{{ item.documents.length }} · {{ $t('reading.historyDocuments') }}</span>
+                    <span>{{ $t('reading.historyDocuments') }} {{ item.documents.length }}</span>
                   </div>
                 </div>
                 <span class="rv-history-card__chevron">{{ expandedId === item.id ? '⌃' : '⌄' }}</span>

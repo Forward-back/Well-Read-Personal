@@ -626,7 +626,9 @@ const selectedModelId = computed({
 const modelsLoading = ref(false);
 const showModelSelector = ref(false);
 const modelButtonRef = ref<HTMLElement>();
+const modelDropdownRef = ref<HTMLElement>();
 const modelDropdownStyle = ref<Record<string, string>>({});
+const modelOptionIndex = ref(-1);
 
 // 显示的知识库标签（最多显示2个）
 const displayedKbs = computed(() => selectedKbs.value.slice(0, 2));
@@ -1039,10 +1041,10 @@ const updateModelDropdownPosition = () => {
   const anchor = modelButtonRef.value;
   if (!anchor) {
     modelDropdownStyle.value = {
-      position: 'fixed',
-      top: '50%',
-      left: '50%',
-      transform: 'translate(-50%, -50%)',
+      width: '280px',
+      left: '16px',
+      top: '80px',
+      maxHeight: '320px',
     };
     return;
   }
@@ -1051,97 +1053,64 @@ const updateModelDropdownPosition = () => {
   // the browser will render them under the root `zoom` (see utils/zoom.ts).
   const zoom = getRootZoom();
   const rect = rectToCssPx(anchor.getBoundingClientRect(), zoom);
-  console.log('[Model Dropdown] Button rect:', {
-    top: rect.top,
-    bottom: rect.bottom,
-    left: rect.left,
-    right: rect.right,
-    width: rect.width,
-    height: rect.height
-  });
-
-  const dropdownWidth = 280;
-  const offsetY = 8;
   const { width: vw, height: vh } = cssViewportSize(zoom);
 
-  // 左对齐到触发元素的左边缘
-  // 使用 Math.floor 而不是 Math.round，避免像素对齐问题
-  let left = Math.floor(rect.left);
+  // Clamp to the central app window rather than the browser viewport so the
+  // popup never spills past the window edge; fall back to the viewport when
+  // the anchor is not rendered inside a shell window.
+  const windowEl = anchor.closest('.app-window') as HTMLElement | null;
+  let bounds = { left: 0, top: 0, right: vw, bottom: vh };
+  if (windowEl) {
+    const windowRect = rectToCssPx(windowEl.getBoundingClientRect(), zoom);
+    bounds = {
+      left: windowRect.left,
+      top: windowRect.top,
+      right: windowRect.right,
+      bottom: windowRect.bottom,
+    };
+  }
 
-  // 边界处理：不超出视口左右（留 16px margin）
-  const minLeft = 16;
-  const maxLeft = Math.max(16, vw - dropdownWidth - 16);
+  const margin = 8;
+  const offsetY = 8;
+  const preferredWidth = 280;
+  const preferredHeight = 280;
+  const maxHeightCap = 360;
+
+  const width = Math.max(
+    200,
+    Math.min(preferredWidth, Math.floor(bounds.right - bounds.left - margin * 2)),
+  );
+
+  // Right-align to the trigger (it sits at the end of the input bar), then
+  // clamp inside the window horizontally.
+  let left = Math.floor(rect.right - width);
+  const minLeft = Math.floor(bounds.left + margin);
+  const maxLeft = Math.floor(bounds.right - margin - width);
   left = Math.max(minLeft, Math.min(maxLeft, left));
 
-  // 垂直定位：紧贴按钮，使用合理的高度避免空白
-  const preferredDropdownHeight = 280; // 优选高度（紧凑且够用）
-  const maxDropdownHeight = 360; // 最大高度
-  const minDropdownHeight = 200; // 最小高度
-  const topMargin = 20; // 顶部留白
-  const spaceBelow = vh - rect.bottom; // 下方剩余空间
-  const spaceAbove = rect.top; // 上方剩余空间
+  const spaceAbove = Math.floor(rect.top - bounds.top - offsetY - margin);
+  const spaceBelow = Math.floor(bounds.bottom - rect.bottom - offsetY - margin);
+  const openAbove = spaceAbove >= spaceBelow;
+  const available = openAbove ? spaceAbove : spaceBelow;
+  const maxHeight = Math.max(120, Math.min(maxHeightCap, available));
 
-  console.log('[Model Dropdown] Space check:', {
-    spaceBelow,
-    spaceAbove,
-    windowHeight: vh
-  });
-
-  let actualHeight: number;
-  let shouldOpenBelow: boolean;
-
-  // 优先考虑下方空间
-  if (spaceBelow >= minDropdownHeight + offsetY) {
-    // 下方有足够空间，向下弹出
-    actualHeight = Math.min(preferredDropdownHeight, spaceBelow - offsetY - 16);
-    shouldOpenBelow = true;
-    console.log('[Model Dropdown] Position: below button', { actualHeight });
-  } else {
-    // 向上弹出，优先使用 preferredHeight，必要时才扩展到 maxHeight
-    const availableHeight = spaceAbove - offsetY - topMargin;
-    if (availableHeight >= preferredDropdownHeight) {
-      // 有足够空间显示优选高度
-      actualHeight = preferredDropdownHeight;
-    } else {
-      // 空间不够，使用可用空间（但不小于最小高度）
-      actualHeight = Math.max(minDropdownHeight, availableHeight);
-    }
-    shouldOpenBelow = false;
-    console.log('[Model Dropdown] Position: above button', { actualHeight });
-  }
-
-  // 根据弹出方向使用不同的定位方式
-  if (shouldOpenBelow) {
-    // 向下弹出：使用 top 定位，左对齐
-    const top = Math.floor(rect.bottom + offsetY);
-    console.log('[Model Dropdown] Opening below, top:', top);
+  if (openAbove) {
+    const bottom = Math.floor(vh - rect.top + offsetY);
     modelDropdownStyle.value = {
-      position: 'fixed !important',
-      width: `${dropdownWidth}px`,
-      left: `${left}px`,
-      top: `${top}px`,
-      maxHeight: `${actualHeight}px`,
-      transform: 'none !important',
-      margin: '0 !important',
-      padding: '0 !important'
-    };
-  } else {
-    // 向上弹出：使用 bottom 定位，左对齐
-    const bottom = vh - rect.top + offsetY;
-    console.log('[Model Dropdown] Opening above, bottom:', bottom);
-    modelDropdownStyle.value = {
-      position: 'fixed !important',
-      width: `${dropdownWidth}px`,
+      width: `${width}px`,
       left: `${left}px`,
       bottom: `${bottom}px`,
-      maxHeight: `${actualHeight}px`,
-      transform: 'none !important',
-      margin: '0 !important',
-      padding: '0 !important'
+      maxHeight: `${maxHeight}px`,
+    };
+  } else {
+    const top = Math.floor(rect.bottom + offsetY);
+    modelDropdownStyle.value = {
+      width: `${width}px`,
+      left: `${left}px`,
+      top: `${top}px`,
+      maxHeight: `${maxHeight}px`,
     };
   }
-
-  console.log('[Model Dropdown] Applied style:', modelDropdownStyle.value);
 };
 
 // Mention Logic
@@ -1655,9 +1624,12 @@ const toggleModelSelector = () => {
     if (!availableModels.value.length) {
       loadChatModels();
     }
+    const selectedIndex = availableModels.value.findIndex(model => model.id === selectedModelId.value);
+    modelOptionIndex.value = selectedIndex >= 0 ? selectedIndex : 0;
     // 多次更新位置确保准确
     nextTick(() => {
       updateModelDropdownPosition();
+      modelDropdownRef.value?.focus({ preventScroll: true });
       requestAnimationFrame(() => {
         updateModelDropdownPosition();
         setTimeout(() => {
@@ -1665,11 +1637,44 @@ const toggleModelSelector = () => {
         }, 50);
       });
     });
+  } else {
+    modelOptionIndex.value = -1;
   }
 };
 
 const closeModelSelector = () => {
   showModelSelector.value = false;
+  modelOptionIndex.value = -1;
+};
+
+const handleModelDropdownKeydown = (event: KeyboardEvent) => {
+  const models = availableModels.value;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeModelSelector();
+    return;
+  }
+  if (!models.length) return;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const delta = event.key === 'ArrowDown' ? 1 : -1;
+    const current = modelOptionIndex.value;
+    const next = current < 0
+      ? (delta > 0 ? 0 : models.length - 1)
+      : (current + delta + models.length) % models.length;
+    modelOptionIndex.value = next;
+    nextTick(() => {
+      const options = modelDropdownRef.value?.querySelectorAll<HTMLElement>('.model-option');
+      options?.[next]?.scrollIntoView({ block: 'nearest' });
+    });
+    return;
+  }
+  if (event.key === 'Enter') {
+    const model = models[modelOptionIndex.value];
+    if (!model) return;
+    event.preventDefault();
+    handleModelChange(model.id || '');
+  }
 };
 
 // 关闭 Agent 模式选择器（点击外部）
@@ -2693,7 +2698,9 @@ defineExpose({
 
         <Teleport to="body">
           <div v-if="showModelSelector" class="model-selector-overlay" @click="closeModelSelector">
-            <div class="model-selector-dropdown" :style="modelDropdownStyle" @click.stop>
+            <div ref="modelDropdownRef" class="model-selector-dropdown" role="listbox"
+              :aria-label="$t('conversationSettings.models.chatGroupLabel')" tabindex="-1"
+              :style="modelDropdownStyle" @click.stop @keydown="handleModelDropdownKeydown">
               <div class="model-selector-header">
                 <span>{{ $t('conversationSettings.models.chatGroupLabel') }}</span>
                 <button class="model-selector-add" type="button" @click="handleModelChange('__add_model__')">
@@ -2702,8 +2709,11 @@ defineExpose({
                 </button>
               </div>
               <div class="model-selector-content">
-                <div v-for="model in availableModels" :key="model.id" class="model-option"
-                  :class="{ selected: model.id === selectedModelId }" @click="handleModelChange(model.id || '')">
+                <div v-for="(model, index) in availableModels" :key="model.id" class="model-option"
+                  :class="{ selected: model.id === selectedModelId, 'is-active': index === modelOptionIndex }"
+                  role="option" :aria-selected="model.id === selectedModelId"
+                  @mouseenter="modelOptionIndex = index"
+                  @click="handleModelChange(model.id || '')">
                   <div class="model-option-left">
                     <div class="model-option-icon">
                       <t-icon name="chat" size="14px" />
@@ -3590,6 +3600,10 @@ const getImgSrc = (url: string) => {
   transform: none !important;
   transform-origin: top left;
   animation: modelSelectorFadeIn 0.15s ease-out;
+
+  &:focus {
+    outline: none;
+  }
 }
 
 @keyframes modelSelectorFadeIn {
@@ -3668,6 +3682,7 @@ const getImgSrc = (url: string) => {
   }
 
   &:hover,
+  &.is-active,
   &.selected {
     background: var(--td-bg-color-secondarycontainer);
   }

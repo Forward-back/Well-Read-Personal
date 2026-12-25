@@ -308,9 +308,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <div class="review-mode__bar">
           <i :style="{ width: `${total ? Math.min(100, Math.round((ratedCount / total) * 100)) : 0}%` }" />
         </div>
-        <span class="rv-note">{{ t('review.v3.streakDays', { count: streakDays }) }}</span>
-        <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" data-testid="review-v3-suspend" @click="suspend">
-          <ReviewIcon name="arrow-left" :size="13" />
+        <span v-if="streakDays > 0" class="rv-note">{{ t('review.v3.streakDays', { count: streakDays }) }}</span>
+        <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" data-testid="review-v3-suspend" @click="suspend">          <ReviewIcon name="arrow-left" :size="13" />
           {{ t('review.v3.suspendExit') }}
         </button>
       </header>
@@ -342,7 +341,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <div class="review-mode__done-meta">
           <div>
             <span>{{ t('review.stats.streak') }}</span>
-            <strong>{{ t('review.v3.streakDays', { count: streakDays }) }}</strong>
+            <strong>{{ streakDays }} {{ t('review.stats.daysUnit') }}</strong>
           </div>
           <div>
             <span>{{ t('review.v3.modeNextDue') }}</span>
@@ -457,7 +456,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               @click="rate('forgot')"
             >
               <span class="rate__name"><i class="rate__dot" />{{ t('review.v3.rating.forgot') }}</span>
-              <span class="rate__interval">{{ t('review.v3.intervalForgot') }}</span>
               <span class="rate__key">1</span>
             </button>
             <button
@@ -468,7 +466,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               @click="rate('fuzzy')"
             >
               <span class="rate__name"><i class="rate__dot" />{{ t('review.v3.rating.fuzzy') }}</span>
-              <span class="rate__interval">{{ t('review.v3.intervalFuzzy') }}</span>
               <span class="rate__key">2</span>
             </button>
             <button
@@ -479,7 +476,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               @click="rate('remembered')"
             >
               <span class="rate__name"><i class="rate__dot" />{{ t('review.v3.rating.remembered') }}</span>
-              <span class="rate__interval">{{ t('review.v3.intervalRemembered') }}</span>
               <span class="rate__key">3</span>
             </button>
             <button
@@ -490,7 +486,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               @click="rate('easy')"
             >
               <span class="rate__name"><i class="rate__dot" />{{ t('review.v3.rating.easy') }}</span>
-              <span class="rate__interval">{{ t('review.v3.intervalEasy') }}</span>
               <span class="rate__key">4</span>
             </button>
           </div>

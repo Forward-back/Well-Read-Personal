@@ -118,7 +118,7 @@
 import { makeSteerClientId } from '@/utils/steerId';
 import { storeToRefs } from 'pinia';
 import { ref, onMounted, onBeforeMount, onUnmounted, nextTick, watch, reactive, computed } from 'vue';
-import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import InputField from '../../components/Input-field.vue';
 import botmsg from './components/botmsg.vue';
 import usermsg from './components/usermsg.vue';
@@ -212,27 +212,46 @@ const attachStreamDebugToMessage = (message) => {
     message.debugRequest = payload;
 };
 const route = useRoute();
+const router = useRouter();
 const session_id = ref(props.session_id || route.params.chatid);
 const currentSession = ref(null);
+const sessionMissing = ref(false);
+
+const redirectMissingSession = () => {
+    sessionMissing.value = true;
+    if (props.embeddedMode) return;
+    if (route.name === 'chat' && String(route.params.chatid || '') === String(session_id.value)) {
+        MessagePlugin.info(t('chat.sessionUnavailable'));
+        void router.replace('/platform/creatChat');
+    }
+};
 
 // 拉 session 详情，并按其 last_request_state 把输入栏状态恢复到当时的发起态。
 // 嵌入式（embeddedMode）由宿主页面注入 agent/KB，所以跳过整套恢复逻辑，
 // 避免污染宿主的 settings store。
 const loadSessionAndHydrate = async (sid) => {
     if (!sid || props.embeddedMode) return;
+    sessionMissing.value = false;
     try {
         const sessionRes = await getSession(sid);
-        if (sessionRes?.data && sid === session_id.value) {
-            currentSession.value = sessionRes.data;
-            const lastState = sessionRes.data.last_request_state;
-            if (lastState) {
-                // 先把当前的"全局默认"快照下来，再用 session 状态覆盖；
-                // 离开会话时会从快照还原，避免本会话的状态污染新建对话。
-                useSettingsStoreInstance.snapshotAsDefaultsIfNeeded();
-                useSettingsStoreInstance.applyLastRequestState(lastState);
-            }
+        if (sid !== session_id.value) return;
+        if (sessionRes?.success === false || !sessionRes?.data) {
+            redirectMissingSession();
+            return;
+        }
+        currentSession.value = sessionRes.data;
+        const lastState = sessionRes.data.last_request_state;
+        if (lastState) {
+            // 先把当前的"全局默认"快照下来，再用 session 状态覆盖；
+            // 离开会话时会从快照还原，避免本会话的状态污染新建对话。
+            useSettingsStoreInstance.snapshotAsDefaultsIfNeeded();
+            useSettingsStoreInstance.applyLastRequestState(lastState);
         }
     } catch (error) {
+        if (error?.status === 404 || error?.$httpStatus === 404) {
+            if (sid === session_id.value) redirectMissingSession();
+            return;
+        }
         console.error('Failed to load session data:', error);
     }
 };
@@ -404,6 +423,7 @@ watch([() => route.params], async (newvalue) => {
         useSettingsStoreInstance.restoreDefaultsIfSnapshotted();
 
         await loadSessionAndHydrate(session_id.value);
+        if (sessionMissing.value) return;
         let data = {
             session_id: session_id.value,
             created_at: '',
@@ -628,6 +648,10 @@ const getmsgList = (data, isScrollType = false, scrollHeight) => {
         created_at.value = nextCursor;
         await handleMsgList(batch, isScrollType, scrollHeight);
     }).catch((err) => {
+        if (err?.status === 404 || err?.$httpStatus === 404) {
+            redirectMissingSession();
+            return;
+        }
         console.error('Failed to load messages:', err);
         if (isScrollType) {
             hasMoreHistory.value = false;
@@ -1348,6 +1372,7 @@ onBeforeMount(async () => {
 
 onMounted(async () => {
     window.addEventListener(SESSION_MUTATION_EVENT, handleSessionMutation);
+    if (sessionMissing.value) return;
     messagesList.splice(0);
     steerQueue.value = [];
 

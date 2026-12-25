@@ -46,7 +46,6 @@ function nameOf(cell: ReviewHeatmapCell) {
   <section class="priorities" data-testid="review-v3-priorities">
     <div class="rv-h2">
       {{ t('review.v3.prioritiesTitle') }}
-      <span class="rv-note">{{ t('review.v3.prioritiesSubtitle') }}</span>
     </div>
     <div v-if="priorities.length" class="priorities__list">
       <button

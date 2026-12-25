@@ -17,7 +17,6 @@
 
       <div class="rtc__chain-head">
         <span class="rtc__title">{{ t('reading.thoughtChain') }}</span>
-        <span class="rtc__meta">{{ livePhaseLabel }}</span>
       </div>
       <p
         v-for="(search, index) in live?.searches || []"
@@ -42,10 +41,9 @@
       <button type="button" class="rtc__toggle" @click="expanded = !expanded">
         <span class="rtc__title">{{ t('reading.thoughtChain') }}</span>
         <span class="rtc__meta">
-          {{ t('reading.thoughtMeta', {
+          {{ t('reading.traceMeta', {
             searches: searches.length,
             questions: questions.length,
-            duration: durationLabel || '—',
           }) }}
         </span>
         <span class="rtc__caret">{{ expanded ? '▾' : '▸' }}</span>
