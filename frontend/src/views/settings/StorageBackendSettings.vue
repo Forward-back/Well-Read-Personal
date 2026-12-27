@@ -1,20 +1,7 @@
 <template>
   <div class="storage-backend-settings">
-    <div class="section-header">
-      <div class="section-header__top">
-        <div>
-          <h2>{{ t('settings.storage.title') }}</h2>
-          <p class="section-description">{{ t('settings.storageBackend.description') }}</p>
-        </div>
-      </div>
-    </div>
-
     <t-loading :loading="loading" size="small" class="backend-list-loading">
-      <t-empty
-        v-if="!loading && backends.length === 0 && !canManageInfra"
-        :description="t('settings.storageBackend.empty')"
-      />
-      <div v-else-if="!loading" class="backend-grid">
+      <div v-if="!loading" class="backend-grid">
         <div
           v-for="backend in backends"
           :key="backend.id"
@@ -71,7 +58,6 @@
         </div>
 
         <button
-          v-if="canManageInfra"
           type="button"
           class="backend-card backend-card--add"
           @click="openCreate"
@@ -258,7 +244,6 @@ import {
 } from '@/api/storage-backend'
 
 const { t } = useI18n()
-const canManageInfra = computed(() => true)
 const loading = ref(false), saving = ref(false), testing = ref(false), visible = ref(false)
 const backends = ref<StorageBackend[]>([]), providers = ref<string[]>([]), defaultID = ref('')
 const editing = ref<StorageBackend | null>(null)
@@ -295,9 +280,9 @@ function backendMeta(backend: StorageBackend): string {
   return backend.config.endpoint || backend.config.bucket_name || backend.config.path_prefix || t('settings.storageBackend.localStorage')
 }
 
-const canEdit = (backend: StorageBackend) => canManageInfra.value && backend.source !== 'env'
-const canDelete = (backend: StorageBackend) => canManageInfra.value && backend.source !== 'env' && !backend.legacy_alias
-const canSetDefault = (backend: StorageBackend) => backend.id !== defaultID.value && canManageInfra.value
+const canEdit = (backend: StorageBackend) => backend.source !== 'env'
+const canDelete = (backend: StorageBackend) => backend.source !== 'env' && !backend.legacy_alias
+const canSetDefault = (backend: StorageBackend) => backend.id !== defaultID.value
 // 测试连接对所有可见用户开放，因此每张卡至少有一个动作。
 const hasActions = (_backend: StorageBackend) => true
 
@@ -412,14 +397,14 @@ onMounted(load)
   gap: 12px;
   padding: 14px 16px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 10px;
-  background: var(--td-bg-color-container);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  border-radius: 6px;
+  background: transparent;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
   min-width: 0;
 
   &:hover {
-    border-color: var(--td-brand-color-3, var(--td-brand-color));
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+    border-color: var(--td-component-border);
+    background: var(--td-bg-color-container-hover);
   }
 
   &--clickable {
@@ -481,7 +466,7 @@ onMounted(load)
   flex-shrink: 0;
   width: 36px;
   height: 36px;
-  border-radius: 9px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -489,8 +474,8 @@ onMounted(load)
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  background: rgba(0, 82, 217, 0.1);
-  color: #0052D9;
+  background: var(--td-bg-color-secondarycontainer);
+  color: var(--td-text-color-secondary);
 }
 
 .backend-card .backend-card__badge--logo {

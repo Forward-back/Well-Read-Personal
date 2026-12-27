@@ -92,7 +92,6 @@ import { useI18n } from 'vue-i18n'
 interface ModelConfig {
   llmModelId?: string
   embeddingModelId?: string
-  vllmModelId?: string
   gazeSynthesisModelId?: string
 }
 

@@ -26,3 +26,14 @@ test('counts skipped stages in the completed stage total', () => {
   assert.match(stagesStatDisplay, /status === 'done' \|\| s\.status === 'skipped'/)
   assert.match(stagesStatDisplay, /value: `\$\{completedCount\}\/\$\{total\}`/)
 })
+
+test('row labels and kinds resolve through the shared trace presentation map', () => {
+  const presenters = source.slice(
+    source.indexOf('function presentRow'),
+    source.indexOf('function jsonExpandKey'),
+  )
+
+  assert.match(presenters, /describeTraceNode\(/)
+  assert.match(presenters, /traceKindLabelKey\(/)
+  assert.doesNotMatch(presenters, /postprocess\./)
+})

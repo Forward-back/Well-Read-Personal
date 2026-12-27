@@ -372,8 +372,11 @@ func (s *agentWorkspaceService) UpdateSession(
 		}
 		writeMode = &value
 	}
-	if _, err := s.sessionRepo.UpdateAgentWorkspace(ctx, tenantID, userID, id, title, modelID, skillID, writeMode, state); err != nil {
-		return nil, err
+	hasFieldUpdates := req.Title != nil || req.ModelID != nil || req.SkillID != nil || req.WriteMode != nil
+	if hasFieldUpdates {
+		if _, err := s.sessionRepo.UpdateAgentWorkspace(ctx, tenantID, userID, id, title, modelID, skillID, writeMode, state); err != nil {
+			return nil, err
+		}
 	}
 	if req.IsPinned != nil {
 		if _, err := s.sessionRepo.SetPinned(ctx, tenantID, userID, id, *req.IsPinned); err != nil {
@@ -426,6 +429,9 @@ func (s *agentWorkspaceService) RunTurn(
 ) error {
 	if session == nil || session.Surface != types.AgentWorkspaceSurface {
 		return werrors.NewNotFoundError("会话不存在")
+	}
+	if _, err := s.sessionRepo.TouchActivity(ctx, session.TenantID, session.UserID, session.ID); err != nil {
+		logger.Warnf(ctx, "touch agent session activity failed: %v", err)
 	}
 	if strings.TrimSpace(query) == "" {
 		return werrors.NewValidationError("问题不能为空")

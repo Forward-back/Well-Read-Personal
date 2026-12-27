@@ -1,0 +1,64 @@
+// Shared settings surface: flat dividers, compact section headings, neutral
+// controls first and one brand accent only for primary / selected / progress.
+.settings-container {
+  --settings-divider: var(--td-component-stroke);
+  --settings-selected-bg: var(--td-brand-color-light);
+  --settings-selected-border: var(--td-brand-color);
+}
+
+.settings-container .settings-content {
+  .section-header {
+    margin-bottom: 16px;
+  }
+
+  .section-header h2 {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--td-text-color-primary);
+  }
+
+  .section-header .section-description,
+  .block__header p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--td-text-color-secondary);
+  }
+
+  .block__header {
+    margin-bottom: 14px;
+  }
+
+  .block__header h3 {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--td-text-color-primary);
+  }
+
+  .hint {
+    color: var(--td-text-color-secondary);
+  }
+
+  // Selected option tiles: neutral hairline by default; the selected tile is
+  // the only one that gets a brand tint + border.
+  .mode-card,
+  .provider-card {
+    border-color: var(--settings-divider);
+    border-radius: 6px;
+    background: transparent;
+
+    &:hover {
+      border-color: var(--td-component-border);
+      background: var(--td-bg-color-container-hover);
+    }
+
+    &.active {
+      border-color: var(--settings-selected-border);
+      background: var(--settings-selected-bg);
+    }
+  }
+}

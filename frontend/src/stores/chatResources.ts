@@ -3,7 +3,6 @@ import { ref, computed, watch } from 'vue'
 import { listKnowledgeBases, getKnowledgeBaseById } from '@/api/knowledge-base'
 import { listAgents, type CustomAgent } from '@/api/agent'
 import { listModels, type ModelConfig } from '@/api/model'
-import { listWebSearchProviders, type WebSearchProviderEntity } from '@/api/web-search-provider'
 import { isNamedSandboxBackend, listSandboxConfigs, type SandboxConfigRecord } from '@/api/system'
 import { getCurrentLanguage } from '@/utils/request'
 import {
@@ -15,7 +14,7 @@ import {
 /** 空间级资源缓存 TTL */
 const CACHE_TTL_MS = 60_000
 
-type ResourceKey = 'knowledgeBases' | 'agents' | 'models' | 'webSearchProviders' | 'sandboxConfigs'
+type ResourceKey = 'knowledgeBases' | 'agents' | 'models' | 'sandboxConfigs'
 
 function isKbModelReady(kb: any): boolean {
   if (!kb.summary_model_id || kb.summary_model_id === '') return false
@@ -30,7 +29,6 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
   const agents = ref<CustomAgent[]>([])
   const disabledOwnAgentIds = ref<string[]>([])
   const allModels = ref<ModelConfig[]>([])
-  const webSearchProviders = ref<WebSearchProviderEntity[]>([])
   const sandboxConfigs = ref<SandboxConfigRecord[]>([])
 
   const loadedAt = ref<Partial<Record<ResourceKey, number>>>({})
@@ -157,21 +155,6 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
     return ensureModels(force)
   }
 
-  async function ensureWebSearchProviders(force = false): Promise<void> {
-    return runOnce('webSearchProviders', force, async () => {
-      try {
-        const response = await listWebSearchProviders()
-        const providers = (response as any)?.data
-        webSearchProviders.value = Array.isArray(providers) ? providers : []
-      } catch {
-        // Web-search management is retired in this deployment; treating it as
-        // an optional resource keeps chat prefetch from failing as a whole.
-        webSearchProviders.value = []
-      }
-      loadedAt.value.webSearchProviders = Date.now()
-    })
-  }
-
   /**
    * 沙箱后端配置，供智能体编辑器的后端选择器使用。
    *
@@ -202,7 +185,6 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
       ensureKnowledgeBases(force),
       ensureAgents(force),
       ensureModels(force),
-      ensureWebSearchProviders(force),
     ])
   }
 
@@ -277,7 +259,6 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
       agents.value = []
       disabledOwnAgentIds.value = []
       allModels.value = []
-      webSearchProviders.value = []
       sandboxConfigs.value = []
       agentKbCache.clear()
       // 同时丢弃所有 inflight 句柄，否则失效后仍在飞行的请求会把旧数据写回缓存。
@@ -316,7 +297,6 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
     disabledOwnAgentIds,
     allModels,
     chatModels,
-    webSearchProviders,
     sandboxConfigs,
     isFresh,
     fetchKnowledgeBasesForList,
@@ -326,7 +306,6 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
     ensureModels,
     replaceModels,
     ensureChatModels,
-    ensureWebSearchProviders,
     ensureSandboxConfigs,
     ensureAgentKnowledgeBases,
     prefetchChatInput,

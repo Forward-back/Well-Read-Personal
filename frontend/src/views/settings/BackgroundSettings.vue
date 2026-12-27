@@ -209,10 +209,9 @@ const handleDelete = (id: string, label: string) => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 2px solid transparent;
-  border-radius: 10px;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: 6px;
   background: var(--td-bg-color-container);
-  box-shadow: 0 0 0 1px var(--td-component-stroke);
   cursor: pointer;
   text-align: left;
   outline: none;
@@ -220,12 +219,12 @@ const handleDelete = (id: string, label: string) => {
 
   &:hover,
   &:focus-visible {
-    border-color: var(--td-brand-color-light-active);
+    border-color: var(--td-component-border);
   }
 
   &.is-selected {
-    border-color: #07c05f;
-    box-shadow: 0 0 0 3px rgba(7, 192, 95, 0.14);
+    border-color: var(--td-brand-color);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-brand-color) 18%, transparent);
   }
 }
 
@@ -258,7 +257,7 @@ const handleDelete = (id: string, label: string) => {
   position: absolute;
   top: 8px;
   right: 8px;
-  color: #07c05f;
+  color: var(--td-brand-color);
   background: #fff;
   border-radius: 50%;
 }
@@ -293,7 +292,7 @@ const handleDelete = (id: string, label: string) => {
   gap: 6px;
   min-height: 148px;
   border: 1px dashed var(--td-component-stroke);
-  border-radius: 10px;
+  border-radius: 6px;
   background: transparent;
   color: var(--td-text-color-secondary);
   font-size: 14px;
@@ -305,8 +304,8 @@ const handleDelete = (id: string, label: string) => {
   }
 
   &:hover:not(:disabled) {
-    border-color: #07c05f;
-    color: #07c05f;
+    border-color: var(--td-brand-color);
+    color: var(--td-brand-color);
   }
 
   &:disabled {

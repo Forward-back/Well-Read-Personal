@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -322,22 +321,6 @@ func (c *Client) TestMultimodalFunction(ctx context.Context, params map[string]s
 	var result struct {
 		Success bool              `json:"success"`
 		Data    *ModelCheckResult `json:"data"`
-	}
-	if err := parseResponse(resp, &result); err != nil {
-		return nil, err
-	}
-	return result.Data, nil
-}
-
-// ExtractTextRelations extracts text relations for knowledge graph
-func (c *Client) ExtractTextRelations(ctx context.Context, params any) (json.RawMessage, error) {
-	resp, err := c.doRequest(ctx, http.MethodPost, "/api/v1/initialization/extract/text-relation", params, nil)
-	if err != nil {
-		return nil, err
-	}
-	var result struct {
-		Success bool            `json:"success"`
-		Data    json.RawMessage `json:"data"`
 	}
 	if err := parseResponse(resp, &result); err != nil {
 		return nil, err

@@ -132,7 +132,7 @@ func TestSQLiteMigrationsCreateBaselineSchema(t *testing.T) {
 
 	db := openSQLiteDB(t, dbPath)
 	version, dirty := sqliteMigrationState(t, db)
-	require.Equal(t, 22, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes, plans, Agent skill usage, knowledge graph, image assets, code source sync tasks and the retired sandbox-skill table drop")
+	require.Equal(t, 23, version, "the personal-edition schema includes review V3, reading workbench/agent contracts, Feynman structure, agent workspaces, drafts, write modes, plans, Agent skill usage, knowledge graph, image assets, code source sync tasks, the retired sandbox-skill table drop and the retired extract_config drop")
 	require.False(t, dirty)
 
 	for _, table := range baselineSQLiteTables {
@@ -155,6 +155,8 @@ func TestSQLiteMigrationsCreateBaselineSchema(t *testing.T) {
 		"SQLite migrations must drop legacy knowledges.tag_id after multi-tag migration")
 	require.False(t, sqliteTableExists(t, db, "gaze_log_entries"),
 		"SQLite migrations must drop the legacy gaze_log_entries table")
+	require.False(t, sqliteColumnExists(t, db, "knowledge_bases", "extract_config"),
+		"SQLite migrations must drop the retired extract_config column")
 }
 
 func sqliteRepoRoot(t *testing.T) string {

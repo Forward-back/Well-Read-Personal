@@ -17,6 +17,7 @@
  *     node scripts/acceptance/browser/shell_auth_acceptance.js
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -71,13 +72,7 @@ async function waitPath(page, pathname, timeout = 20000) {
 
 async function login(page) {
   await page.goto(BASE + '/', { waitUntil: 'networkidle2' })
-  await page.waitForSelector('input[type="password"]', { timeout: 20000 })
-  await setInput(page, 'input[type="text"]', env.OWNER_EMAIL)
-  await setInput(page, 'input[type="password"]', env.OWNER_PASSWORD)
-  await Promise.all([
-    waitPath(page, '/'),
-    clickText(page, 'button', '登录', true),
-  ])
+  await loginViaTerminal(page, env)
 }
 
 async function railLabels(page, ariaLabel) {

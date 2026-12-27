@@ -56,15 +56,16 @@ test('selecting an agent leaves web search off until the user enables it', () =>
   assert.doesNotMatch(handleSelectAgent, /settingsStore\.toggleWebSearch/)
 })
 
-test('shared-agent web search button waits for source readiness metadata', () => {
+test('web search button uses tenant config and respects agent disabled flag', () => {
   const showWebSearchStart = inputField.indexOf('const showWebSearchButton = computed')
   const showWebSearchEnd = inputField.indexOf('const showImageUploadButton', showWebSearchStart)
   const showWebSearchButton = inputField.slice(showWebSearchStart, showWebSearchEnd)
 
   assert.notEqual(showWebSearchStart, -1)
   assert.notEqual(showWebSearchEnd, -1)
-  assert.match(showWebSearchButton, /isWebSearchReadinessKnown/)
-  assert.match(showWebSearchButton, /selectedSharedAgent\.value\?\.web_search_ready/)
+  assert.match(showWebSearchButton, /isTenantDirectWebSearchConfigured/)
+  assert.match(showWebSearchButton, /isWebSearchDisabledByAgent/)
+  assert.doesNotMatch(showWebSearchButton, /webSearchProviders/)
 })
 
 test('one composer action switches between stop and send', () => {

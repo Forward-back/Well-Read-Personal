@@ -5,9 +5,11 @@ import { useI18n } from 'vue-i18n'
 import { copyWithToast } from '@/utils/clipboard'
 import { getKnowledgeSpans, reparseKnowledge, cancelKnowledgeParse, getKnowledgeDetails } from '@/api/knowledge-base/index'
 import {
-  groupPostprocessGraphSpans,
+  CANONICAL_TRACE_STAGES,
+  describeTraceNode,
   knowledgeSpansPayloadHasTrace,
   summarizePostprocessTasks,
+  traceKindLabelKey,
   type KnowledgeTraceNode,
 } from '@/utils/knowledgeTrace'
 import { resolveTimelineHeaderStatus } from '@/utils/knowledgeProcessingStatus'
@@ -81,7 +83,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const STAGES = ['docreader', 'chunking', 'embedding', 'multimodal', 'postprocess'] as const
+const STAGES = CANONICAL_TRACE_STAGES
 const POLL_INTERVAL_MS = 2000
 
 const data = ref<SpansResponse | null>(null)
@@ -152,7 +154,7 @@ const stages = computed<SpanNode[]>(() => {
   const byName = new Map<string, SpanNode>()
   for (const c of children) {
     if (c && c.kind === 'stage' && c.name) {
-      byName.set(c.name, c.name === 'postprocess' ? groupPostprocessGraphSpans(c) : c)
+      byName.set(c.name, c)
     }
   }
   return STAGES.map((n) => byName.get(n) || ({ name: n, kind: 'stage', status: 'pending' } as SpanNode))
@@ -948,19 +950,26 @@ function localizedStatus(status: string): string {
   return localized === key ? status : localized
 }
 
+function presentRow(row: FlatRow) {
+  return describeTraceNode({
+    name: row.node.name,
+    kind: row.node.kind,
+    isRoot: row.isRoot,
+    isStage: row.isStage,
+    hasChildren: row.hasChildren,
+  })
+}
+
 function rowLabel(row: FlatRow): string {
-  if (row.isRoot) return t('knowledgeStages.root')
-  if (row.isStage) return t(`knowledgeStages.stage.${row.node.name}`)
-  if (row.node.name === 'postprocess.graph') return t('knowledgeStages.processConfig.graph')
-  const graphChunk = /^postprocess\.graph\.chunk\[(\d+)\]$/.exec(row.node.name)
-  if (graphChunk) return `${t('knowledgeStages.processConfig.graph')} #${Number(graphChunk[1]) + 1}`
-  return row.node.name
+  const { labelKey, labelParams } = presentRow(row)
+  if (!labelKey) return row.node.name
+  return labelParams ? t(labelKey, labelParams) : t(labelKey)
 }
 
 function rowKindLabel(row: FlatRow): string {
-  if (row.isRoot) return 'root'
-  if (row.isStage) return 'stage'
-  return row.node.kind || 'span'
+  const { kind } = presentRow(row)
+  const key = traceKindLabelKey(kind)
+  return key ? t(key) : kind
 }
 
 function jsonExpandKey(section: string, key: string): string {
@@ -1388,9 +1397,6 @@ const processConfigLines = computed<string[]>(() => {
   if (qg?.enabled != null) {
     lines.push(`${t(k('question'))}: ${qg.enabled ? t(k('questionOn'), { n: qg.question_count ?? 3 }) : t(k('off'))}`)
   }
-
-  const graph = o.graph_enabled ?? o.extract_config?.enabled
-  if (graph != null) lines.push(`${t(k('graph'))}: ${onOff(graph)}`)
 
   return lines.length ? lines : [t('knowledgeStages.processConfig.kbDefault')]
 })

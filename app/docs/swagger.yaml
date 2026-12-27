@@ -617,30 +617,6 @@ definitions:
       enabled:
         type: boolean
     type: object
-  gaze_internal_types.ExtractConfig:
-    properties:
-      custom_instructions:
-        description: |-
-          CustomInstructions adds domain-specific extraction guidance while the
-          system keeps ownership of the structured graph output protocol.
-        type: string
-      enabled:
-        type: boolean
-      nodes:
-        items:
-          $ref: '#/definitions/gaze_internal_types.GraphNode'
-        type: array
-      relations:
-        items:
-          $ref: '#/definitions/gaze_internal_types.GraphRelation'
-        type: array
-      tags:
-        items:
-          type: string
-        type: array
-      text:
-        type: string
-    type: object
   gaze_internal_types.FAQConfig:
     properties:
       index_mode:
@@ -1146,28 +1122,6 @@ definitions:
       total_pages:
         type: integer
     type: object
-  gaze_internal_types.GraphNode:
-    properties:
-      attributes:
-        items:
-          type: string
-        type: array
-      chunks:
-        items:
-          type: string
-        type: array
-      name:
-        type: string
-    type: object
-  gaze_internal_types.GraphRelation:
-    properties:
-      node1:
-        type: string
-      node2:
-        type: string
-      type:
-        type: string
-    type: object
   gaze_internal_types.ImageProcessingConfig:
     properties:
       model_id:
@@ -1178,9 +1132,6 @@ definitions:
     properties:
       gaze_enabled:
         description: GazeEnabled enables automatic gaze page generation from documents
-        type: boolean
-      graph_enabled:
-        description: GraphEnabled enables knowledge graph entity/relation extraction
         type: boolean
       keyword_enabled:
         description: KeywordEnabled enables keyword-based (BM25) search
@@ -1250,12 +1201,6 @@ definitions:
           Nullable for backward compatibility with rows created before the
           RBAC migration backfilled the column to the workspace Owner.
         type: string
-      creator_name:
-        description: |-
-          CreatorName 是 CreatorID 对应用户的展示名（username / email 等），
-          仅在列表场景由 handler 批量回填，不落库；为空表示创建者无法解析（用户已删除、
-          CreatorID 为空的老数据等）。前端用它在卡片来源徽章上做 mine vs workspace 的二分。
-        type: string
       deleted_at:
         allOf:
         - $ref: '#/definitions/gorm.DeletedAt'
@@ -1266,10 +1211,6 @@ definitions:
       embedding_model_id:
         description: ID of the embedding model
         type: string
-      extract_config:
-        allOf:
-        - $ref: '#/definitions/gaze_internal_types.ExtractConfig'
-        description: Extract config
       faq_config:
         allOf:
         - $ref: '#/definitions/gaze_internal_types.FAQConfig'
@@ -1335,10 +1276,6 @@ definitions:
         - $ref: '#/definitions/gaze_internal_types.QuestionGenerationConfig'
         description: QuestionGenerationConfig stores question generation configuration
           for document knowledge bases
-      share_count:
-        description: ShareCount indicates the number of organizations this knowledge
-          base is shared with (not stored in database)
-        type: integer
       storage_backend_id:
         description: |-
           StorageBackendID binds this KB to one concrete storage instance. The
@@ -1459,10 +1396,6 @@ definitions:
       chunking_config:
         $ref: '#/definitions/gaze_internal_types.ChunkingConfig'
       enable_multimodel:
-        type: boolean
-      extract_config:
-        $ref: '#/definitions/gaze_internal_types.ExtractConfig'
-      graph_enabled:
         type: boolean
       parser_engine_overrides:
         additionalProperties:
@@ -3515,17 +3448,6 @@ definitions:
       regenerate:
         type: boolean
     type: object
-  internal_handler.FabriTextRequest:
-    properties:
-      model_id:
-        type: string
-      tags:
-        items:
-          type: string
-        type: array
-    required:
-    - model_id
-    type: object
   internal_handler.GetStorageEngineStatusResponse:
     properties:
       allowed_providers:
@@ -3631,39 +3553,6 @@ definitions:
                 type: string
             type: object
         type: object
-      nodeExtract:
-        properties:
-          enabled:
-            type: boolean
-          nodes:
-            items:
-              properties:
-                attributes:
-                  items:
-                    type: string
-                  type: array
-                name:
-                  type: string
-              type: object
-            type: array
-          relations:
-            items:
-              properties:
-                node1:
-                  type: string
-                node2:
-                  type: string
-                type:
-                  type: string
-              type: object
-            type: array
-          tags:
-            items:
-              type: string
-            type: array
-          text:
-            type: string
-        type: object
       questionGeneration:
         properties:
           enabled:
@@ -3739,28 +3628,6 @@ definitions:
         properties:
           enabled:
             type: boolean
-        type: object
-      nodeExtract:
-        description: 知识图谱配置
-        properties:
-          customInstructions:
-            type: string
-          enabled:
-            type: boolean
-          nodes:
-            items:
-              $ref: '#/definitions/gaze_internal_types.GraphNode'
-            type: array
-          relations:
-            items:
-              $ref: '#/definitions/gaze_internal_types.GraphRelation'
-            type: array
-          tags:
-            items:
-              type: string
-            type: array
-          text:
-            type: string
         type: object
       questionGeneration:
         description: 问题生成配置
@@ -4145,21 +4012,6 @@ definitions:
     required:
     - event_type
     - suggestion_set_id
-    type: object
-  internal_handler.TextRelationExtractionRequest:
-    properties:
-      model_id:
-        type: string
-      tags:
-        items:
-          type: string
-        type: array
-      text:
-        type: string
-    required:
-    - model_id
-    - tags
-    - text
     type: object
   internal_handler.UpdateChunkRequest:
     properties:
@@ -6030,82 +5882,6 @@ paths:
       - Bearer: []
       - ApiKeyAuth: []
       summary: 测试Embedding模型
-      tags:
-      - 初始化
-  /initialization/extract/fabri-tag:
-    post:
-      consumes:
-      - application/json
-      description: 随机生成一组标签
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 生成的标签
-          schema:
-            additionalProperties: true
-            type: object
-      summary: 生成随机标签
-      tags:
-      - 初始化
-  /initialization/extract/fabri-text:
-    post:
-      consumes:
-      - application/json
-      description: 根据标签生成示例文本
-      parameters:
-      - description: 生成请求
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.FabriTextRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 生成的文本
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/gaze_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 生成示例文本
-      tags:
-      - 初始化
-  /initialization/extract/text-relation:
-    post:
-      consumes:
-      - application/json
-      description: 从文本中提取实体和关系
-      parameters:
-      - description: 提取请求
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.TextRelationExtractionRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 提取结果
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/gaze_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 提取文本关系
       tags:
       - 初始化
   /initialization/initialize/{kbId}:
@@ -11302,6 +11078,32 @@ paths:
             additionalProperties: true
             type: object
       summary: Delete a catalog skill
+      tags:
+      - Skills
+  /skills/catalog/{id}/files/content:
+    get:
+      description: Returns the prompt instructions stored for a catalog skill.
+      parameters:
+      - description: Catalog skill ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: File path (SKILL.md)
+        in: query
+        name: path
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: Read a catalog skill file
       tags:
       - Skills
   /skills/catalog/{id}/usage:

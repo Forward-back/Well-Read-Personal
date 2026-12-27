@@ -1,12 +1,5 @@
 <template>
   <div class="reading-model-settings">
-    <header class="block__header">
-      <div>
-        <h3>{{ $t('settingsPages.readingModel.title') }}</h3>
-        <p>{{ $t('settingsPages.readingModel.desc') }}</p>
-      </div>
-    </header>
-
     <div class="form-row">
       <label class="form-label">{{ $t('settingsPages.readingModel.fallbackLabel') }}</label>
       <t-select

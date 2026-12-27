@@ -3,42 +3,51 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 </script>
 <template>
-    <div class="empty">
-        <img class="empty-img" src="@/assets/img/upload.svg" alt="">
-        <span class="empty-txt">{{ $t('knowledgeBase.emptyKnowledgeDragDrop') }}</span>
-        <span class="empty-type-txt">{{ $t('knowledgeBase.pdfDocFormat') }}</span>
-        <span class="empty-type-txt">{{ $t('knowledgeBase.textMarkdownFormat') }}</span>
-    </div>
+  <div class="empty">
+    <span class="empty-icon" aria-hidden="true">
+      <t-icon name="upload" size="22px" />
+    </span>
+    <span class="empty-txt">{{ $t('knowledgeBase.emptyKnowledgeDragDrop') }}</span>
+    <span class="empty-type-txt">{{ $t('knowledgeBase.emptyFormatsHint') }}</span>
+  </div>
 </template>
 <style scoped lang="less">
 .empty {
-    flex: 1;
-    display: flex;
-    flex-flow: column;
-    justify-content: center;
-    align-items: center;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 16px;
+}
+
+.empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--td-bg-color-secondarycontainer);
+  color: var(--td-text-color-secondary);
 }
 
 .empty-txt {
-    color: var(--td-text-color-placeholder);
-    font-family: var(--app-font-family);
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 26px;
-    margin: 12px 0 16px 0;
+  color: var(--td-text-color-primary);
+  font-family: var(--app-font-family);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
 }
 
 .empty-type-txt {
-    color: var(--td-text-color-disabled);
-    text-align: center;
-    font-family: var(--app-font-family);
-    font-size: 12px;
-    font-weight: 400;
-    width: 217px;
-}
-
-.empty-img {
-    width: 162px;
-    height: 162px;
+  color: var(--td-text-color-placeholder);
+  text-align: center;
+  font-family: var(--app-font-family);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
 }
 </style>

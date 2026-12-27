@@ -78,7 +78,7 @@
                       </div>
 
                       <!-- 索引策略 (紧跟类型选择) -->
-                      <div v-if="!isFAQ" class="form-item">
+                      <div class="form-item">
                         <label class="form-label required">{{ $t('knowledgeEditor.indexing.title') }}</label>
                         <p class="form-tip">{{ $t('knowledgeEditor.indexing.description') }}</p>
                         <div class="indexing-checks" :class="{ 'is-locked': isIndexingLocked }"
@@ -118,45 +118,12 @@
                         </p>
                       </div>
 
-                      <!-- Gaze 提取粒度 (仅当 Gaze 启用时显示) -->
-                      <div v-if="!isFAQ && formData.indexingStrategy.gazeEnabled" class="form-item">
-                        <label class="form-label">{{ $t('knowledgeEditor.gaze.extractionGranularityLabel') }}</label>
-                        <p class="form-tip">{{ $t('knowledgeEditor.gaze.extractionGranularityTip') }}</p>
-                        <t-radio-group
-                          :value="resolvedGranularity"
-                          class="granularity-radio-group"
-                          @change="handleGranularityChange"
-                        >
-                          <t-radio-button value="focused">
-                            {{ $t('knowledgeEditor.gaze.granularityFocused') }}
-                          </t-radio-button>
-                          <t-radio-button value="standard">
-                            {{ $t('knowledgeEditor.gaze.granularityStandard') }}
-                          </t-radio-button>
-                          <t-radio-button value="exhaustive">
-                            {{ $t('knowledgeEditor.gaze.granularityExhaustive') }}
-                          </t-radio-button>
-                        </t-radio-group>
-                        <p class="form-tip granularity-hint">{{ granularityHint }}</p>
-                      </div>
-
-                      <div v-if="!isFAQ && formData.indexingStrategy.gazeEnabled" class="form-item">
+                      <div v-if="formData.indexingStrategy.gazeEnabled" class="form-item">
                         <label class="form-label">{{ $t('knowledgeEditor.gaze.contentInstructionsLabel') }}</label>
                         <p class="form-tip">{{ $t('knowledgeEditor.gaze.contentInstructionsTip') }}</p>
                         <t-textarea
                           v-model="formData.gazeConfig.contentInstructions"
                           :placeholder="$t('knowledgeEditor.gaze.contentInstructionsPlaceholder')"
-                          :maxlength="4000"
-                          :autosize="{ minRows: 3, maxRows: 8 }"
-                        />
-                      </div>
-
-                      <div v-if="!isFAQ && formData.indexingStrategy.gazeEnabled" class="form-item">
-                        <label class="form-label">{{ $t('knowledgeEditor.gaze.extractionInstructionsLabel') }}</label>
-                        <p class="form-tip">{{ $t('knowledgeEditor.gaze.extractionInstructionsTip') }}</p>
-                        <t-textarea
-                          v-model="formData.gazeConfig.extractionInstructions"
-                          :placeholder="$t('knowledgeEditor.gaze.extractionInstructionsPlaceholder')"
                           :maxlength="4000"
                           :autosize="{ minRows: 3, maxRows: 8 }"
                         />
@@ -199,43 +166,8 @@
                   />
                 </div>
 
-                <!-- FAQ 配置 -->
-                <div v-if="isFAQ && formData" v-show="currentSection === 'faq'" class="section">
-                  <div class="section-content">
-                    <div class="section-header">
-                      <h3 class="section-title">{{ $t('knowledgeEditor.faq.title') }}</h3>
-                      <p class="section-desc">{{ $t('knowledgeEditor.faq.description') }}</p>
-                    </div>
-                    <div class="section-body">
-                      <div class="form-item">
-                        <label class="form-label required">{{ $t('knowledgeEditor.faq.indexModeLabel') }}</label>
-                        <t-radio-group
-                          v-model="formData.faqConfig.indexMode"
-                        >
-                          <t-radio-button value="question_only">{{ $t('knowledgeEditor.faq.modes.questionOnly') }}</t-radio-button>
-                          <t-radio-button value="question_answer">{{ $t('knowledgeEditor.faq.modes.questionAnswer') }}</t-radio-button>
-                        </t-radio-group>
-                        <p class="form-tip">{{ $t('knowledgeEditor.faq.indexModeDescription') }}</p>
-                      </div>
-                      <div class="form-item">
-                        <label class="form-label required">{{ $t('knowledgeEditor.faq.questionIndexModeLabel') }}</label>
-                        <t-radio-group
-                          v-model="formData.faqConfig.questionIndexMode"
-                        >
-                          <t-radio-button value="combined">{{ $t('knowledgeEditor.faq.modes.combined') }}</t-radio-button>
-                          <t-radio-button value="separate">{{ $t('knowledgeEditor.faq.modes.separate') }}</t-radio-button>
-                        </t-radio-group>
-                        <p class="form-tip">{{ $t('knowledgeEditor.faq.questionIndexModeDescription') }}</p>
-                      </div>
-                      <div class="faq-guide">
-                        <p>{{ $t('knowledgeEditor.faq.entryGuide') }}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
                 <!-- 解析引擎 -->
-                <div v-if="!isFAQ && formData && currentSection === 'parser'" class="section">
+                <div v-if="formData && currentSection === 'parser'" class="section">
                   <KBParserSettings
                     :parser-engine-rules="formData.chunkingConfig.parserEngineRules"
                     @update:parser-engine-rules="handleParserEngineRulesUpdate"
@@ -243,7 +175,7 @@
                 </div>
 
                 <!-- 存储引擎 -->
-                <div v-if="!isFAQ && formData && currentSection === 'storage'" class="section">
+                <div v-if="formData && currentSection === 'storage'" class="section">
                   <KBStorageSettings
                     :storage-backend-id="formData.storageBackendId"
                     :storage-provider="formData.storageProvider"
@@ -254,7 +186,7 @@
                 </div>
 
                 <!-- 分块设置 -->
-                <div v-if="!isFAQ" v-show="currentSection === 'chunking'" class="section">
+                <div v-show="currentSection === 'chunking'" class="section">
                   <KBChunkingSettings
                     v-if="formData"
                     :config="formData.chunkingConfig"
@@ -263,7 +195,7 @@
                 </div>
 
                 <!-- 多模态配置 -->
-                <div v-if="!isFAQ" v-show="currentSection === 'multimodal'" class="section">
+                <div v-show="currentSection === 'multimodal'" class="section">
                   <div v-if="formData" class="kb-multimodal-settings">
                     <div class="section-header">
                       <h2>{{ $t('knowledgeEditor.multimodal.title') }}</h2>
@@ -336,8 +268,18 @@
                   </div>
                 </div>
 
+                <!-- 语音识别 -->
+                <div v-show="currentSection === 'asr'" class="section">
+                  <KBASRSettings
+                    v-if="formData"
+                    :config="formData.asrConfig"
+                    :all-models="allModels"
+                    @update:config="handleASRConfigUpdate"
+                  />
+                </div>
+
                 <!-- 高级设置 -->
-                <div v-if="!isFAQ" v-show="currentSection === 'advanced'" class="section">
+                <div v-show="currentSection === 'advanced'" class="section">
                   <KBAdvancedSettings
                     ref="advancedSettingsRef"
                     v-if="formData"
@@ -350,7 +292,7 @@
                     :table-metadata-instructions="formData.chunkingConfig.tableMetadataInstructions"
                     @update:question-generation="handleQuestionGenerationUpdate"
                     @update:auto-tag="(value) => { if (formData) formData.autoTagConfig = value }"
-                    @update:graph-enabled="(value) => { if (formData) { formData.graphEnabled = value; if (formData.indexingStrategy) formData.indexingStrategy.graphEnabled = value } }"
+                    @update:graph-enabled="(value) => { if (formData) formData.graphEnabled = value }"
                     @update:card-coarse-enabled="(value) => { if (formData) formData.cardCoarseEnabled = value }"
                     @update:table-metadata-instructions="(value: string) => { if (formData) formData.chunkingConfig.tableMetadataInstructions = value }"
                   />
@@ -389,7 +331,7 @@
     </Transition>
   </Teleport>
 
-  <KbCreateContextualGuide :when="visible && editorMode === 'create'" :is-faq="isFAQ"
+  <KbCreateContextualGuide :when="visible && editorMode === 'create'" :is-faq="false"
     :needs-embedding="kbCreateNeedsEmbedding" />
 </template>
 
@@ -410,6 +352,7 @@ import KBParserSettings from './settings/KBParserSettings.vue'
 import KBStorageSettings from './settings/KBStorageSettings.vue'
 import KBChunkingSettings from './settings/KBChunkingSettings.vue'
 import KBAdvancedSettings from './settings/KBAdvancedSettings.vue'
+import KBASRSettings from './settings/KBASRSettings.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
 import DataSourceSettings from './settings/DataSourceSettings.vue'
 import { useI18n } from 'vue-i18n'
@@ -424,7 +367,6 @@ const props = defineProps<{
   visible: boolean
   mode: 'create' | 'edit'
   kbId?: string
-  initialType?: 'document' | 'faq'
   page?: boolean
 }>()
 
@@ -500,20 +442,15 @@ const navItems = computed(() => {
   const items: { key: string; icon: string; label: string; badge?: number }[] = [
     { key: 'basic', icon: 'info-circle', label: t('knowledgeEditor.sidebar.basic') },
     { key: 'models', icon: 'control-platform', label: t('knowledgeEditor.sidebar.models') },
+    { key: 'parser', icon: 'file-search', label: t('settings.parserEngine') },
+    { key: 'multimodal', icon: 'image', label: t('knowledgeEditor.sidebar.multimodal') },
+    { key: 'asr', icon: 'sound', label: t('knowledgeEditor.sidebar.asr') },
+    { key: 'storage', icon: 'cloud', label: t('knowledgeEditor.sidebar.storage') },
+    { key: 'chunking', icon: 'file-copy', label: t('knowledgeEditor.sidebar.chunking') },
+    { key: 'advanced', icon: 'setting', label: t('knowledgeEditor.sidebar.advanced') },
   ]
-  if (formData.value?.type === 'faq') {
-    items.push({ key: 'faq', icon: 'help-circle', label: t('knowledgeEditor.sidebar.faq') })
-  } else {
-    items.push(
-      { key: 'parser', icon: 'file-search', label: t('settings.parserEngine') },
-      { key: 'multimodal', icon: 'image', label: t('knowledgeEditor.sidebar.multimodal') },
-      { key: 'storage', icon: 'cloud', label: t('knowledgeEditor.sidebar.storage') },
-      { key: 'chunking', icon: 'file-copy', label: t('knowledgeEditor.sidebar.chunking') },
-      { key: 'advanced', icon: 'setting', label: t('knowledgeEditor.sidebar.advanced') }
-    )
-    if (editorMode.value === 'edit' && activeKbId.value) {
-      items.push({ key: 'datasource', icon: 'cloud-download', label: t('knowledgeEditor.sidebar.datasource'), badge: dsCount.value || undefined })
-    }
+  if (editorMode.value === 'edit' && activeKbId.value) {
+    items.push({ key: 'datasource', icon: 'cloud-download', label: t('knowledgeEditor.sidebar.datasource'), badge: dsCount.value || undefined })
   }
   return items
 })
@@ -527,12 +464,12 @@ const navGroups = computed(() => {
     {
       key: 'basic',
       label: t('knowledgeEditor.navGroups.basic'),
-      items: pickItems(['basic', 'models', 'faq']),
+      items: pickItems(['basic', 'models']),
     },
     {
       key: 'processing',
       label: t('knowledgeEditor.navGroups.processing'),
-      items: pickItems(['parser', 'chunking', 'multimodal', 'advanced']),
+      items: pickItems(['parser', 'chunking', 'multimodal', 'asr', 'advanced']),
     },
     {
       key: 'data',
@@ -548,10 +485,9 @@ const advancedSettingsRef = ref<InstanceType<typeof KBAdvancedSettings>>()
 
 // 表单数据
 const formData = ref<any>(null)
-const isFAQ = computed(() => formData.value?.type === 'faq')
 
 const kbCreateNeedsEmbedding = computed(() => {
-  if (!formData.value || formData.value.type === 'faq') return false
+  if (!formData.value) return false
   const s = formData.value.indexingStrategy
   return Boolean(s?.vectorEnabled || s?.keywordEnabled)
 })
@@ -568,33 +504,12 @@ const applyDefaultModelsIfEmpty = () => {
   }
 }
 
-watch(
-  () => formData.value?.type,
-  (newType, oldType) => {
-    if (!formData.value) return
-    if (newType === 'faq') {
-      if (!formData.value.faqConfig) {
-        formData.value.faqConfig = { indexMode: 'question_only', questionIndexMode: 'separate' }
-      }
-      if (!['basic', 'models', 'faq'].includes(currentSection.value)) {
-        currentSection.value = 'faq'
-      }
-    } else if (oldType === 'faq' && currentSection.value === 'faq') {
-      currentSection.value = 'basic'
-    }
-  }
-)
-
 // 初始化表单数据
-const initFormData = (type: 'document' | 'faq' = 'document') => {
+const initFormData = () => {
   return {
-    type,
+    type: 'document',
     name: '',
     description: '',
-    faqConfig: {
-      indexMode: 'question_only',
-      questionIndexMode: 'separate'
-    },
     modelConfig: {
       llmModelId: '',
       embeddingModelId: '',
@@ -629,21 +544,6 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
       modelId: '',
       language: ''
     },
-    nodeExtractConfig: {
-      enabled: false,
-      text: '',
-      tags: [] as string[],
-      nodes: [] as Array<{
-        name: string
-        attributes: string[]
-      }>,
-      relations: [] as Array<{
-        node1: string
-        node2: string
-        type: string
-      }>,
-      customInstructions: ''
-    },
     questionGenerationConfig: {
       enabled: true,
       questionCount: 3,
@@ -656,17 +556,12 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
       skipIfTagged: true
     },
     gazeConfig: {
-      synthesisModelId: '',
-      maxPagesPerIngest: 0,
-      extractionGranularity: 'standard' as 'focused' | 'standard' | 'exhaustive',
       contentInstructions: '',
-      extractionInstructions: '',
     },
     indexingStrategy: {
       vectorEnabled: true,
       keywordEnabled: true,
       gazeEnabled: false,
-      graphEnabled: false,
     },
     graphEnabled: false,
     cardCoarseEnabled: true,
@@ -718,15 +613,10 @@ const loadKBData = async (
     hasFiles.value = (filesResult as any)?.total > 0
 
     // 设置表单数据
-    const kbType = (kb.type as 'document' | 'faq') || 'document'
     formData.value = {
-      type: kbType,
+      type: 'document',
       name: kb.name || '',
       description: kb.description || '',
-      faqConfig: {
-        indexMode: kb.faq_config?.index_mode || 'question_only',
-        questionIndexMode: kb.faq_config?.question_index_mode || 'separate'
-      },
       modelConfig: {
         llmModelId: kb.summary_model_id || '',
         embeddingModelId: kb.embedding_model_id || '',
@@ -762,17 +652,6 @@ const loadKBData = async (
         modelId: kb.asr_config?.model_id || '',
         language: kb.asr_config?.language || ''
       },
-      nodeExtractConfig: {
-        enabled: kb.extract_config?.enabled || false,
-        text: kb.extract_config?.text || '',
-        tags: kb.extract_config?.tags || [],
-        nodes: (kb.extract_config?.nodes || []).map((node: any) => ({
-          name: node.name,
-          attributes: node.attributes || []
-        })),
-        relations: kb.extract_config?.relations || [],
-        customInstructions: kb.extract_config?.custom_instructions || ''
-      },
       questionGenerationConfig: {
         enabled: kb.question_generation_config?.enabled || false,
         questionCount: kb.question_generation_config?.question_count || 3,
@@ -787,22 +666,12 @@ const loadKBData = async (
         skipIfTagged: kb.auto_tag_config?.skip_if_tagged ?? true
       },
       gazeConfig: {
-        synthesisModelId: kb.gaze_config?.synthesis_model_id || '',
-        maxPagesPerIngest: kb.gaze_config?.max_pages_per_ingest || 0,
-        extractionGranularity: (
-          kb.gaze_config?.extraction_granularity === 'focused' ||
-          kb.gaze_config?.extraction_granularity === 'exhaustive'
-            ? kb.gaze_config.extraction_granularity
-            : 'standard'
-        ) as 'focused' | 'standard' | 'exhaustive',
         contentInstructions: kb.gaze_config?.content_instructions || '',
-        extractionInstructions: kb.gaze_config?.extraction_instructions || '',
       },
       indexingStrategy: {
         vectorEnabled: kb.indexing_strategy?.vector_enabled ?? true,
         keywordEnabled: kb.indexing_strategy?.keyword_enabled ?? true,
         gazeEnabled: kb.indexing_strategy?.gaze_enabled ?? false,
-        graphEnabled: kb.indexing_strategy?.graph_enabled ?? false,
       },
       graphEnabled: kb.graph_enabled ?? false,
       cardCoarseEnabled: kb.card_coarse_enabled ?? true,
@@ -828,36 +697,15 @@ const handleModelConfigUpdate = (config: any) => {
   }
 }
 
-// 粒度选择器：从 formData.gazeConfig 读出并规范化，未知值回退到 'standard'，
-// 与后端 GazeExtractionGranularity.Normalize() 的契约保持一致。
-const resolvedGranularity = computed<'focused' | 'standard' | 'exhaustive'>(() => {
-  const g = formData.value?.gazeConfig?.extractionGranularity
-  if (g === 'focused' || g === 'standard' || g === 'exhaustive') {
-    return g
-  }
-  return 'standard'
-})
+interface ASRConfig {
+  enabled: boolean
+  modelId: string
+  language: string
+}
 
-const granularityHint = computed<string>(() => {
-  switch (resolvedGranularity.value) {
-    case 'focused':
-      return t('knowledgeEditor.gaze.granularityFocusedHint')
-    case 'exhaustive':
-      return t('knowledgeEditor.gaze.granularityExhaustiveHint')
-    default:
-      return t('knowledgeEditor.gaze.granularityStandardHint')
-  }
-})
-
-const handleGranularityChange = (value: string | number | boolean) => {
-  if (!formData.value) return
-  const next: 'focused' | 'standard' | 'exhaustive' =
-    value === 'focused' || value === 'exhaustive'
-      ? (value as 'focused' | 'exhaustive')
-      : 'standard'
-  formData.value.gazeConfig = {
-    ...formData.value.gazeConfig,
-    extractionGranularity: next,
+const handleASRConfigUpdate = (config: ASRConfig) => {
+  if (formData.value) {
+    formData.value.asrConfig = { ...config }
   }
 }
 
@@ -879,7 +727,9 @@ const toggleGazeIndexing = () => {
 
 const handleChunkingConfigUpdate = (config: any) => {
   if (formData.value) {
-    formData.value.chunkingConfig = { ...config }
+    // Merge so fields owned elsewhere in the form (tableMetadataInstructions)
+    // survive any chunking-setting edit.
+    formData.value.chunkingConfig = { ...formData.value.chunkingConfig, ...config }
     // 用户已经手动触达分块设置，后续索引策略切换不再覆盖这些值
     chunkingDirty.value = true
   }
@@ -925,10 +775,6 @@ const handleMultimodalVLLMChange = (modelId: string) => {
 
 const handleAddVLLMModel = () => {
   uiStore.openSettings('models', 'vllm')
-}
-
-const handleAddGazeModel = () => {
-  uiStore.openSettings('models', 'knowledgeqa')
 }
 
 const handleStorageProviderUpdate = (value: string) => {
@@ -984,14 +830,12 @@ const validateForm = (): boolean => {
     return false
   }
 
-  // 验证索引策略 — 文档类型至少需要开启一种
-  if (formData.value.type !== 'faq') {
-    const s = formData.value.indexingStrategy
-    if (s && !s.vectorEnabled && !s.keywordEnabled && !s.gazeEnabled && !s.graphEnabled) {
-      MessagePlugin.warning(t('knowledgeEditor.indexing.atLeastOne'))
-      currentSection.value = 'basic'
-      return false
-    }
+  // 验证索引策略 — 至少需要开启一种检索或 Gaze
+  const s = formData.value.indexingStrategy
+  if (s && !s.vectorEnabled && !s.keywordEnabled && !s.gazeEnabled) {
+    MessagePlugin.warning(t('knowledgeEditor.indexing.atLeastOne'))
+    currentSection.value = 'basic'
+    return false
   }
 
   // 验证模型配置 - embedding 模型仅在检索索引启用时必须
@@ -1015,9 +859,10 @@ const validateForm = (): boolean => {
     return false
   }
 
-  if (formData.value.type === 'faq' && !formData.value.faqConfig?.indexMode) {
-    MessagePlugin.warning(t('knowledgeEditor.messages.indexModeRequired'))
-    currentSection.value = 'faq'
+  // 验证语音识别配置（如果启用）
+  if (formData.value.asrConfig?.enabled && !formData.value.asrConfig.modelId) {
+    MessagePlugin.warning(t('knowledgeEditor.messages.asrInvalid'))
+    currentSection.value = 'asr'
     return false
   }
 
@@ -1090,8 +935,7 @@ const buildSubmitData = () => {
     provider: storageProvider
   }
 
-  // 添加知识图谱配置 — now synced via indexingStrategy.graphEnabled
-  // extract_config is sent below along with indexing_strategy
+  // 知识图谱召回只写 graph_enabled / card_coarse_enabled
 
   // 添加问题生成配置
   if (formData.value.questionGenerationConfig?.enabled) {
@@ -1115,46 +959,18 @@ const buildSubmitData = () => {
     skip_if_tagged: formData.value.autoTagConfig?.skipIfTagged ?? true
   }
 
-  if (formData.value.type === 'faq') {
-    data.faq_config = {
-      index_mode: formData.value.faqConfig?.indexMode || 'question_only',
-      question_index_mode: formData.value.faqConfig?.questionIndexMode || 'separate'
-    }
-  }
-
   // Gaze enablement is carried solely by indexing_strategy.gaze_enabled.
   // gaze_config only holds gaze-specific tunables.
-  if (formData.value.type !== 'faq') {
-    data.gaze_config = {
-      synthesis_model_id: formData.value.modelConfig?.gazeSynthesisModelId || '',
-      max_pages_per_ingest: formData.value.gazeConfig?.maxPagesPerIngest || 0,
-      extraction_granularity: formData.value.gazeConfig?.extractionGranularity || 'standard',
-      content_instructions: formData.value.gazeConfig?.contentInstructions || '',
-      extraction_instructions: formData.value.gazeConfig?.extractionInstructions || '',
-    }
+  data.gaze_config = {
+    synthesis_model_id: formData.value.modelConfig?.gazeSynthesisModelId || '',
+    content_instructions: formData.value.gazeConfig?.contentInstructions || '',
   }
 
   // Send indexing strategy
-  if (formData.value.type !== 'faq') {
-    data.indexing_strategy = {
-      vector_enabled: formData.value.indexingStrategy?.vectorEnabled ?? true,
-      keyword_enabled: formData.value.indexingStrategy?.keywordEnabled ?? true,
-      gaze_enabled: formData.value.indexingStrategy?.gazeEnabled ?? false,
-      graph_enabled: formData.value.graphEnabled ?? formData.value.indexingStrategy?.graphEnabled ?? false,
-    }
-  }
-
-  // Always persist extract_config so the toggle state from GraphSettings is saved,
-  // regardless of whether the graph indexing strategy is currently enabled.
-  if (formData.value.nodeExtractConfig) {
-    data.extract_config = {
-      enabled: !!formData.value.nodeExtractConfig.enabled,
-      text: formData.value.nodeExtractConfig.text || '',
-      tags: formData.value.nodeExtractConfig.tags || [],
-      nodes: formData.value.nodeExtractConfig.nodes || [],
-      relations: formData.value.nodeExtractConfig.relations || [],
-      custom_instructions: formData.value.nodeExtractConfig.customInstructions || ''
-    }
+  data.indexing_strategy = {
+    vector_enabled: formData.value.indexingStrategy?.vectorEnabled ?? true,
+    keyword_enabled: formData.value.indexingStrategy?.keywordEnabled ?? true,
+    gaze_enabled: formData.value.indexingStrategy?.gazeEnabled ?? false,
   }
 
   return data
@@ -1221,35 +1037,21 @@ const doSubmit = async () => {
         throw new Error(t('knowledgeEditor.messages.missingId'))
       }
 
-      // 1. 更新基本信息（名称、描述）和 FAQ/Gaze 配置
+      // 1. 更新基本信息（名称、描述）和 Gaze / 自动标签 / 图谱召回配置
       const updateConfig: any = {}
-      if (formData.value.type === 'faq' && formData.value.faqConfig) {
-        updateConfig.faq_config = {
-          index_mode: formData.value.faqConfig.indexMode || 'question_only',
-          question_index_mode: formData.value.faqConfig.questionIndexMode || 'separate'
-        }
+      updateConfig.gaze_config = {
+        synthesis_model_id: formData.value.modelConfig?.gazeSynthesisModelId || '',
+        content_instructions: formData.value.gazeConfig?.contentInstructions || '',
       }
-      if (formData.value.gazeConfig && formData.value.type !== 'faq') {
-        updateConfig.gaze_config = {
-          synthesis_model_id: formData.value.modelConfig?.gazeSynthesisModelId || '',
-          max_pages_per_ingest: formData.value.gazeConfig.maxPagesPerIngest || 0,
-          extraction_granularity: formData.value.gazeConfig.extractionGranularity || 'standard',
-          content_instructions: formData.value.gazeConfig.contentInstructions || '',
-          extraction_instructions: formData.value.gazeConfig.extractionInstructions || '',
-        }
-      }
-      if (formData.value.type !== 'faq') {
-        updateConfig.auto_tag_config = data.auto_tag_config
-        updateConfig.graph_enabled = formData.value.graphEnabled ?? false
-        updateConfig.card_coarse_enabled = formData.value.graphEnabled
-          ? (formData.value.cardCoarseEnabled ?? true)
-          : false
-        updateConfig.indexing_strategy = {
-          vector_enabled: formData.value.indexingStrategy?.vectorEnabled ?? true,
-          keyword_enabled: formData.value.indexingStrategy?.keywordEnabled ?? true,
-          gaze_enabled: formData.value.indexingStrategy?.gazeEnabled ?? false,
-          graph_enabled: formData.value.graphEnabled ?? formData.value.indexingStrategy?.graphEnabled ?? false,
-        }
+      updateConfig.auto_tag_config = data.auto_tag_config
+      updateConfig.graph_enabled = formData.value.graphEnabled ?? false
+      updateConfig.card_coarse_enabled = formData.value.graphEnabled
+        ? (formData.value.cardCoarseEnabled ?? true)
+        : false
+      updateConfig.indexing_strategy = {
+        vector_enabled: formData.value.indexingStrategy?.vectorEnabled ?? true,
+        keyword_enabled: formData.value.indexingStrategy?.keywordEnabled ?? true,
+        gaze_enabled: formData.value.indexingStrategy?.gazeEnabled ?? false,
       }
       await updateKnowledgeBase(kbId, {
         name: data.name,
@@ -1284,14 +1086,6 @@ const doSubmit = async () => {
         },
         storageBackendId: formData.value?.storageBackendId || '',
         storageProvider: data.storage_provider_config?.provider || data.storage_config?.provider || 'local',
-        nodeExtract: {
-          enabled: data.extract_config?.enabled || false,
-          text: data.extract_config?.text || '',
-          tags: data.extract_config?.tags || [],
-          nodes: data.extract_config?.nodes || [],
-          relations: data.extract_config?.relations || [],
-          customInstructions: data.extract_config?.custom_instructions || ''
-        },
         questionGeneration: {
           enabled: data.question_generation_config?.enabled || false,
           questionCount: data.question_generation_config?.question_count || 3,
@@ -1309,8 +1103,7 @@ const doSubmit = async () => {
         const strategyChanged = (
           curr.vectorEnabled !== prev.vectorEnabled ||
           curr.keywordEnabled !== prev.keywordEnabled ||
-          curr.gazeEnabled !== prev.gazeEnabled ||
-          curr.graphEnabled !== prev.graphEnabled
+          curr.gazeEnabled !== prev.gazeEnabled
         )
         if (strategyChanged) {
           const dialog = DialogPlugin.confirm({
@@ -1394,7 +1187,7 @@ watch(() => props.visible, async (newVal) => {
       await loadKBData(targetKbId, generation)
     } else {
       // 创建模式：初始化空表单，并预填默认存储引擎
-      formData.value = initFormData(props.initialType || 'document')
+      formData.value = initFormData()
       formData.value.storageProvider = tenantDefaultStorageProvider.value
       hasFiles.value = false
       applyDefaultModelsIfEmpty()

@@ -19,7 +19,6 @@
           <ModelSelector
             model-type="Rerank"
             :selected-model-id="localConfig.rerank_model_id"
-            :disabled="!canEdit"
             @update:selected-model-id="handleModelChange"
           />
         </div>
@@ -36,7 +35,6 @@
           :min="1"
           :max="100"
           :step="1"
-          :disabled="!canEdit"
           @change="handleParamChange"
         />
       </div>
@@ -52,7 +50,6 @@
           :min="0"
           :max="1"
           :step="0.05"
-          :disabled="!canEdit"
           @change="handleParamChange"
         />
       </div>
@@ -68,7 +65,6 @@
           :min="0"
           :max="1"
           :step="0.05"
-          :disabled="!canEdit"
           @change="handleParamChange"
         />
       </div>
@@ -84,7 +80,6 @@
           :min="1"
           :max="100"
           :step="1"
-          :disabled="!canEdit"
           @change="handleParamChange"
         />
       </div>
@@ -100,7 +95,6 @@
           :min="-10"
           :max="10"
           :step="0.1"
-          :disabled="!canEdit"
           @change="handleParamChange"
         />
       </div>
@@ -109,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, computed, onMounted, nextTick } from 'vue'
+import { reactive, onMounted, nextTick } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import ModelSelector from '@/components/ModelSelector.vue'
@@ -120,7 +114,6 @@ import {
 } from '@/api/retrieval'
 
 const { t } = useI18n()
-const canEdit = computed(() => true)
 
 const defaultConfig: RetrievalConfig = {
   embedding_top_k: 50,

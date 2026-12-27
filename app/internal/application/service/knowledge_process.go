@@ -1731,7 +1731,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(ctx context.Con
 // processQuestionGenerationForChunks generates questions for a batch (window)
 // of text chunks. This is the batched fan-out path (one asynq task per
 // questionGenChunkBatchSize chunks), aligned with the graph-extract
-// TypeChunkExtract pattern: independent retry, per-batch cancellation, and a
+// Question-batch pattern: independent retry, per-batch cancellation, and a
 // postprocess.question.batch[i] subspan. The payload carries only chunk ids
 // (never content); content is read fresh here, and all questions for the batch
 // are indexed in a single embedding BatchIndex call.

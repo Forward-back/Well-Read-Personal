@@ -34,10 +34,6 @@ import {
   type ScopeCapabilities,
 } from '@/utils/tool-capabilities';
 import {
-  isAgentWebSearchEnabled,
-  isAgentWebSearchReady,
-} from '@/utils/agentWebSearch';
-import {
   getAgentNotReadyReasonKeys,
   resolveAgentNotReadySection,
   resolveAgentNotReadyHighlight,
@@ -59,7 +55,6 @@ const {
   disabledOwnAgentIds,
   allModels,
   chatModels: availableModels,
-  webSearchProviders,
 } = storeToRefs(chatResources);
 const { t, locale } = useI18n();
 
@@ -273,7 +268,7 @@ watch([selectedAgentId, () => settingsStore.selectedAgentSourceTenantId], async 
 // 智能体是否启用了网络搜索（仅显式开启才算支持）
 const isWebSearchEnabledByAgent = computed(() => {
   if (!hasAgentConfig.value) return null;
-  return isAgentWebSearchEnabled(currentAgentConfig.value);
+  return currentAgentConfig.value?.web_search_enabled === true;
 });
 
 // 网络搜索是否被智能体禁用
@@ -376,7 +371,7 @@ const kbToScopeCaps = (kb: any): Partial<ScopeCapabilities> => {
     vector: s ? !!s.vector_enabled : false,
     keyword: s ? !!s.keyword_enabled : false,
     gaze: s ? !!s.gaze_enabled : false,
-    graph: s ? !!s.graph_enabled : false,
+    graph: !!kb?.graph_enabled,
     faq: kb?.type === 'faq',
   };
 };
@@ -414,19 +409,12 @@ const isImageUploadEnabledByAgent = computed(() => {
   return currentAgentConfig.value?.image_upload_enabled === true;
 });
 
-// Input 工具栏：仅当智能体已启用且搜索引擎可用时才显示
+// Input 工具栏：引擎配置在「账户与助手 → 联网搜索」，直连问答使用
 const showWebSearchButton = computed(() => {
-  if (hasAgentConfig.value && settingsStore.selectedAgentSourceTenantId && !isWebSearchReadinessKnown.value) {
+  if (hasAgentConfig.value && isWebSearchDisabledByAgent.value) {
     return false;
   }
-  if (!hasAgentConfig.value) {
-    return isTenantDirectWebSearchConfigured.value;
-  }
-  return isAgentWebSearchReady(
-    currentAgentConfig.value,
-    webSearchProviders.value,
-    selectedSharedAgent.value?.web_search_ready,
-  );
+  return isTenantDirectWebSearchConfigured.value;
 });
 const showImageUploadButton = computed(() => isImageUploadEnabledByAgent.value);
 
@@ -759,19 +747,7 @@ watch(selectedFileIds, () => {
   loadFiles();
 }, { immediate: true });
 
-const isWebSearchConfigured = computed(() => {
-  if (hasAgentConfig.value) {
-    return isAgentWebSearchReady(
-      currentAgentConfig.value,
-      webSearchProviders.value,
-      selectedSharedAgent.value?.web_search_ready,
-    );
-  }
-  return isTenantDirectWebSearchConfigured.value;
-});
-const isWebSearchReadinessKnown = computed(
-  () => !settingsStore.selectedAgentSourceTenantId || selectedSharedAgent.value !== undefined
-);
+const isWebSearchConfigured = computed(() => isTenantDirectWebSearchConfigured.value);
 
 const loadTenantWebSearchConfig = async () => {
   try {
@@ -783,19 +759,14 @@ const loadTenantWebSearchConfig = async () => {
   }
 };
 
-const loadWebSearchConfig = async (force = false) => {
+const loadWebSearchConfig = async (_force = false) => {
   try {
-    await Promise.all([
-      chatResources.ensureWebSearchProviders(force),
-      loadTenantWebSearchConfig(),
-    ]);
-
-    if (isWebSearchReadinessKnown.value && !isWebSearchConfigured.value && settingsStore.isWebSearchEnabled) {
+    await loadTenantWebSearchConfig();
+    if (!isWebSearchConfigured.value && settingsStore.isWebSearchEnabled) {
       settingsStore.toggleWebSearch(false);
     }
   } catch (error) {
     console.error('Failed to load web search config:', error);
-    chatResources.invalidate('webSearchProviders');
     if (!settingsStore.selectedAgentSourceTenantId && settingsStore.isWebSearchEnabled) {
       settingsStore.toggleWebSearch(false);
     }
@@ -2272,10 +2243,6 @@ const handleGoToWebSearchSettings = () => {
 };
 
 const handleGoToWebSearchConfig = () => {
-  if (hasAgentConfig.value && selectedAgent.value) {
-    handleGoToAgentSettings('websearch');
-    return;
-  }
   handleGoToWebSearchSettings();
 };
 
@@ -2586,7 +2553,7 @@ defineExpose({
                 $t('input.webSearch.toggleOn') }}</span>
               <div v-else class="tooltip-with-link">
                 <span>{{ $t('input.webSearch.notConfigured') }}</span>
-                <a href="#" @click.prevent="handleGoToWebSearchConfig">{{ $t('input.goToAgentSettings') }}</a>
+                <a href="#" @click.prevent="handleGoToWebSearchConfig">{{ $t('input.goToWebSearchSettings') }}</a>
               </div>
             </template>
             <div class="control-btn websearch-btn" :class="{

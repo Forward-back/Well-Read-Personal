@@ -1,55 +1,36 @@
 <template>
   <div class="model-settings">
-    <div class="section-header">
-      <div class="section-header__top">
-        <div>
-          <h2>{{ $t('modelSettings.title') }}</h2>
-          <p class="section-description">{{ $t('modelSettings.description') }}</p>
-        </div>
-        <t-button
-          v-if="canManageModels"
-          type="button"
-          theme="primary"
-          variant="text"
-          size="medium"
-          class="model-test-trigger"
-          @click="showDebugDrawer = true"
-        >
-          <template #icon><play-circle-icon /></template>
-          {{ $t('modelSettings.actions.debugModel') }}
-        </t-button>
-      </div>
-
+    <div class="model-toolbar">
       <div class="builtin-models-hint" role="note">
         <p class="builtin-hint-label">{{ $t('modelSettings.builtinModels.title') }}</p>
         <p class="builtin-hint-text">
-          {{ $t(authStore.isSystemAdmin
-            ? 'modelSettings.builtinModels.descriptionAdmin'
-            : 'modelSettings.builtinModels.description') }}
+          {{ $t('modelSettings.builtinModels.description') }}
         </p>
-        <a class="doc-link" href="https://gaze/blob/main/docs/BUILTIN_MODELS.md" target="_blank"
-          rel="noopener noreferrer">
-          {{ $t('modelSettings.builtinModels.viewGuide') }}
-          <t-icon name="link" class="link-icon" />
-        </a>
       </div>
+      <t-button
+        type="button"
+        theme="default"
+        variant="text"
+        size="medium"
+        class="model-test-trigger"
+        @click="showDebugDrawer = true"
+      >
+        <template #icon><play-circle-icon /></template>
+        {{ $t('modelSettings.actions.debugModel') }}
+      </t-button>
     </div>
 
     <t-tabs v-model="activeTypeFilter" class="model-type-tabs" data-guide="settings-models">
-      <t-tab-panel value="all" :label="`${$t('common.all')}(${allLegacyModels.length})`" />
-      <t-tab-panel value="chat" :label="`${$t('modelSettings.typeShort.chat')}(${countByType('chat')})`" />
-      <t-tab-panel value="embedding"
-        :label="`${$t('modelSettings.typeShort.embedding')}(${countByType('embedding')})`" />
-      <t-tab-panel value="rerank" :label="`${$t('modelSettings.typeShort.rerank')}(${countByType('rerank')})`" />
-      <t-tab-panel value="vllm" :label="`${$t('modelSettings.typeShort.vllm')}(${countByType('vllm')})`" />
-      <t-tab-panel value="asr" :label="`${$t('modelSettings.typeShort.asr')}(${countByType('asr')})`" />
+      <t-tab-panel
+        v-for="tab in visibleModelTabs"
+        :key="tab"
+        :value="tab"
+        :label="`${tab === 'all' ? $t('common.all') : $t(`modelSettings.typeShort.${tab}`)}(${tab === 'all' ? allLegacyModels.length : countByType(tab)})`"
+      />
     </t-tabs>
 
     <t-loading :loading="loading" size="small" class="model-list-loading">
-      <div v-if="!loading && filteredModels.length === 0 && !canManageModels" class="empty-state">
-        <t-empty :description="emptyHint" />
-      </div>
-      <div v-else-if="!loading" class="model-grid">
+      <div v-if="!loading" class="model-grid">
         <div v-for="model in filteredModels" :key="`${model._modelType}-${model.id}`" class="model-card" :class="[
           `model-card--${model._modelType}`,
           {
@@ -126,7 +107,6 @@
           </div>
         </div>
         <button
-          v-if="canManageModels"
           type="button"
           class="model-card model-card--add"
           data-guide="settings-add-model"
@@ -300,7 +280,6 @@ import {
 
 const { t, te } = useI18n()
 const authStore = useAuthStore()
-const canManageModels = computed(() => true)
 const uiStore = useUIStore()
 const chatResources = useChatResourcesStore()
 const router = useRouter()
@@ -383,6 +362,18 @@ const filteredModels = computed(() => {
 
 const countByType = (type: ModelType) => allLegacyModels.value.filter(m => m._modelType === type).length
 
+const visibleModelTabs = computed<FilterType[]>(() =>
+  (['all', 'chat', 'embedding', 'rerank', 'vllm', 'asr'] as FilterType[])
+    .filter((tab) => tab === 'all' || countByType(tab) > 0),
+)
+watch(
+  visibleModelTabs,
+  (tabs) => {
+    if (!tabs.includes(activeTypeFilter.value)) activeTypeFilter.value = 'all'
+  },
+  { immediate: true },
+)
+
 // 类型徽章图标。沿用 TDesign 自带 icon name，避免再引第三方图标包。
 const typeIcon = (type: ModelType): string => {
   const map: Record<ModelType, string> = {
@@ -456,18 +447,6 @@ const contextWindowTitle = (tokens?: number) => {
   return t('model.editor.contextWindowTokens', { count: effectiveContextWindow(tokens) })
 }
 
-const emptyHint = computed(() => {
-  if (activeTypeFilter.value === 'all') return t('modelSettings.chat.empty')
-  const map: Record<ModelType, string> = {
-    chat: t('modelSettings.chat.empty'),
-    embedding: t('modelSettings.embedding.empty'),
-    rerank: t('modelSettings.rerank.empty'),
-    vllm: t('modelSettings.vllm.empty'),
-    asr: t('modelSettings.asr.empty')
-  }
-  return map[activeTypeFilter.value as ModelType]
-})
-
 // 加载模型列表
 const loadModels = async () => {
   loading.value = true
@@ -495,16 +474,14 @@ const openAddDialog = () => {
 // Tenant Admin+ manages tenant models; only SystemAdmin manages shared
 // built-in models. The backend repeats this distinction authoritatively.
 const canEditModel = (model: any) =>
-  model.isBuiltin ? authStore.isSystemAdmin : canManageModels.value
+  model.isBuiltin ? authStore.isSystemAdmin : true
 
 const isModelCardClickable = (model: any) => canEditModel(model)
 
 const canManageModel = (model: any) => canEditModel(model)
 
-// Built-in lifecycle remains deployment-managed (YAML / SQL). The UI only
-// exposes configuration and credential editing to SystemAdmin.
-const canDeleteModel = (model: any) =>
-  canManageModels.value && !model.isBuiltin
+// Built-in lifecycle remains deployment-managed (YAML / SQL).
+const canDeleteModel = (model: any) => !model.isBuiltin
 
 const onModelCardClick = (event: Event, type: ModelType, model: any) => {
   if (!isModelCardClickable(model)) return
@@ -522,9 +499,6 @@ const onModelCardClick = (event: Event, type: ModelType, model: any) => {
 const editModel = (type: ModelType, model: any) => {
   if (model.isBuiltin && !authStore.isSystemAdmin) {
     MessagePlugin.warning(t('modelSettings.toasts.builtinCannotEdit'))
-    return
-  }
-  if (!model.isBuiltin && !canManageModels.value) {
     return
   }
   currentModelType.value = type
@@ -726,12 +700,6 @@ const getModelOptions = (type: ModelType, model: any) => {
 
   // Models are tenant-wide infrastructure (LLM credentials); the
   // backend gates every mutation behind Admin+ (see RegisterModelRoutes).
-  // Non-Admins get an empty action menu — viewing is fine, but editing,
-  // copying (also goes through createModel), and deleting are not.
-  if (!canManageModels.value) {
-    return options
-  }
-
   options.push({
     content: t('common.edit'),
     value: `edit-${type}-${model.id}`
@@ -821,53 +789,33 @@ onMounted(() => {
   width: 100%;
 }
 
-.section-header {
-  margin-bottom: 28px;
-
-  h2 {
-    font-size: 20px;
-    font-weight: 600;
-    color: var(--td-text-color-primary);
-    margin: 0 0 8px 0;
-  }
-
-  .section-description {
-    font-size: 14px;
-    color: var(--td-text-color-secondary);
-    margin: 0;
-    line-height: 1.6;
-  }
-}
-
-.section-header__top {
+.model-toolbar {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
+  margin-bottom: 16px;
 }
 
 .model-test-trigger {
-  --td-bg-color-container-hover: transparent;
   flex-shrink: 0;
   padding-left: 0;
   padding-right: 0;
-  font-weight: 600;
+  color: var(--td-text-color-secondary);
+  font-weight: 500;
 
   &:hover,
   &:focus,
   &.t-is-active,
   &:active {
     background-color: transparent !important;
-    color: var(--td-brand-color-hover);
-  }
-
-  &:active {
-    color: var(--td-brand-color-active);
+    color: var(--td-text-color-primary);
   }
 }
 
 .builtin-models-hint {
-  margin-top: 12px;
+  flex: 1;
+  min-width: 0;
   padding: 10px 12px;
   background: var(--td-bg-color-secondarycontainer);
   border: 1px solid var(--td-component-stroke);
@@ -875,22 +823,17 @@ onMounted(() => {
 }
 
 .builtin-hint-label {
-  margin: 0 0 4px 0;
+  margin: 0 0 2px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--td-text-color-placeholder);
-  letter-spacing: 0.02em;
-}
-
-.builtin-hint-text {
-  margin: 0 0 6px 0;
-  font-size: 13px;
-  line-height: 1.55;
   color: var(--td-text-color-secondary);
 }
 
-.builtin-models-hint .doc-link {
+.builtin-hint-text {
+  margin: 0;
   font-size: 13px;
+  line-height: 1.55;
+  color: var(--td-text-color-secondary);
 }
 
 .model-list-loading {
@@ -946,14 +889,14 @@ onMounted(() => {
   gap: 12px;
   padding: 14px 16px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 10px;
-  background: var(--td-bg-color-container);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+  border-radius: 6px;
+  background: transparent;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
   min-width: 0;
 
   &:hover {
-    border-color: var(--td-brand-color-3, var(--td-brand-color));
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+    border-color: var(--td-component-border);
+    background: var(--td-bg-color-container-hover);
   }
 
   &--add {
@@ -964,7 +907,7 @@ onMounted(() => {
     min-height: 68px;
     border-style: dashed;
     background: transparent;
-    color: var(--td-text-color-placeholder);
+    color: var(--td-text-color-secondary);
     cursor: pointer;
     font: inherit;
     text-align: center;
@@ -973,7 +916,7 @@ onMounted(() => {
     &:focus-visible {
       color: var(--td-brand-color);
       border-color: var(--td-brand-color);
-      background: color-mix(in srgb, var(--td-brand-color) 6%, transparent);
+      background: color-mix(in srgb, var(--td-brand-color) 5%, transparent);
       box-shadow: none;
     }
 
@@ -988,8 +931,8 @@ onMounted(() => {
       justify-content: center;
       width: 32px;
       height: 32px;
-      border-radius: 8px;
-      background: color-mix(in srgb, var(--td-brand-color) 10%, transparent);
+      border-radius: 6px;
+      background: var(--settings-selected-bg, var(--td-brand-color-light));
       color: var(--td-brand-color);
       font-size: 18px;
     }
@@ -1005,7 +948,7 @@ onMounted(() => {
     background: var(--td-bg-color-secondarycontainer);
 
     &:hover {
-      box-shadow: none;
+      background: var(--td-bg-color-secondarycontainer);
       border-color: var(--td-component-stroke);
     }
   }
@@ -1014,8 +957,8 @@ onMounted(() => {
     cursor: pointer;
 
     &:hover {
-      border-color: var(--td-brand-color-3, var(--td-brand-color));
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+      border-color: var(--td-component-border);
+      background: var(--td-bg-color-container-hover);
     }
 
     &:focus-visible {
@@ -1029,40 +972,13 @@ onMounted(() => {
   flex-shrink: 0;
   width: 36px;
   height: 36px;
-  border-radius: 9px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   margin-top: 1px;
-  // 默认底色，被 type 修饰覆盖
-  background: rgba(0, 82, 217, 0.1);
-  color: #0052D9;
-}
-
-// 5 种类型的徽章配色 —— 比原 tag 配色饱和度低一档，避免炫光
-.model-card--chat .model-card__badge {
-  background: rgba(0, 82, 217, 0.1);
-  color: #0052D9;
-}
-
-.model-card--embedding .model-card__badge {
-  background: rgba(98, 53, 187, 0.1);
-  color: #6235BB;
-}
-
-.model-card--rerank .model-card__badge {
-  background: rgba(184, 92, 0, 0.1);
-  color: #B85C00;
-}
-
-.model-card--vllm .model-card__badge {
-  background: rgba(201, 62, 62, 0.1);
-  color: #C93E3E;
-}
-
-.model-card--asr .model-card__badge {
-  background: rgba(17, 128, 83, 0.1);
-  color: #118053;
+  background: var(--td-bg-color-secondarycontainer);
+  color: var(--td-text-color-secondary);
 }
 
 .model-card__body {

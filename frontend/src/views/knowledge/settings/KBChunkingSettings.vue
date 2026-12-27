@@ -250,6 +250,8 @@ interface ChunkingConfig {
   tokenLimit?: number
   // Language hints for heuristic patterns (de/en/zh).
   languages?: string[]
+  // Owned by the advanced settings form; preserved when chunking changes emit.
+  tableMetadataInstructions?: string
 }
 
 interface Props {
@@ -389,7 +391,8 @@ const emitUpdate = () => {
     childChunkSize: localChildChunkSize.value,
     strategy: localStrategy.value,
     tokenLimit: localTokenLimit.value,
-    languages: [...localLanguages.value]
+    languages: [...localLanguages.value],
+    tableMetadataInstructions: props.config.tableMetadataInstructions ?? ''
   })
 }
 </script>

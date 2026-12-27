@@ -47,8 +47,6 @@
       <p class="hint">{{ $t('settingsPages.personalIntegration.hint') }}</p>
     </section>
 
-    <WebSearchProviderSettings />
-
     <t-dialog
       v-model:visible="tokenVisible"
       :header="$t('settingsPages.personalIntegration.tokenTitle')"
@@ -75,7 +73,6 @@ import {
   resetPersonalAPIKey,
   type PersonalAPIKey,
 } from '@/api/settings'
-import WebSearchProviderSettings from './WebSearchProviderSettings.vue'
 
 const { t } = useI18n()
 const loading = ref(false)
@@ -186,14 +183,20 @@ onMounted(refresh)
 .personal-integration {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 0;
 }
 
 .block {
-  border: 1px solid var(--td-component-stroke);
-  border-radius: 10px;
-  padding: 20px;
-  background: var(--td-bg-color-container);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.block + .block {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--td-component-stroke);
 }
 
 .block__header {
@@ -226,17 +229,23 @@ onMounted(refresh)
 .key-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
-  border-radius: 8px;
-  background: var(--td-bg-color-secondarycontainer);
+  gap: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .key-row {
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--td-component-stroke);
   font-size: 13px;
+
+  &:last-child {
+    border-bottom: none;
+  }
 
   code {
     font-family: var(--td-font-family-mono, monospace);
@@ -255,13 +264,13 @@ onMounted(refresh)
   font-size: 13px;
   color: var(--td-text-color-placeholder);
   border: 1px dashed var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .snippet {
   margin: 0;
   padding: 14px 16px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--td-bg-color-secondarycontainer);
   font-family: var(--td-font-family-mono, monospace);
   font-size: 13px;

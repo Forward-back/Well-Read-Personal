@@ -39,21 +39,6 @@
         </div>
       </div>
     </div>
-
-    <!-- 统计信息 -->
-    <div class="stats-section">
-      <h3 class="stats-title">{{ t('chatHistorySettings.statsTitle') }}</h3>
-      <div v-if="stats && stats.enabled && stats.knowledge_base_id" class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-value">{{ stats.indexed_message_count }}</div>
-          <div class="stat-label">{{ t('chatHistorySettings.statsIndexedMessages') }}</div>
-        </div>
-      </div>
-      <div v-else class="stats-empty">
-        <p class="stats-empty-title">{{ t('chatHistorySettings.statsNotConfigured') }}</p>
-        <p class="stats-empty-desc">{{ t('chatHistorySettings.statsNotConfiguredDesc') }}</p>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -296,8 +281,9 @@ onMounted(async () => {
 }
 
 .stat-card {
-  background: var(--td-bg-color-secondarycontainer);
-  border-radius: 8px;
+  background: transparent;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: 6px;
   padding: 20px;
   text-align: center;
 }
@@ -305,7 +291,7 @@ onMounted(async () => {
 .stat-value {
   font-size: 28px;
   font-weight: 700;
-  color: var(--td-brand-color);
+  color: var(--td-text-color-primary);
   margin-bottom: 4px;
 }
 
@@ -315,8 +301,8 @@ onMounted(async () => {
 }
 
 .stats-empty {
-  background: var(--td-bg-color-secondarycontainer);
-  border-radius: 8px;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: 6px;
   padding: 24px;
   text-align: center;
 }

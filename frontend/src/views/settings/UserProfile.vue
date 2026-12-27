@@ -68,17 +68,6 @@
         </div>
       </div>
 
-      <!-- 用户 ID -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('tenant.api.userIdLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.userIdDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <span class="info-value">{{ userInfo?.id || '-' }}</span>
-        </div>
-      </div>
-
       <!-- 用户名 -->
       <div class="setting-row">
         <div class="setting-info">
@@ -140,17 +129,6 @@
         </div>
         <div class="setting-control">
           <span class="info-value">{{ userInfo?.email || '-' }}</span>
-        </div>
-      </div>
-
-      <!-- 注册时间 -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('tenant.api.createdAtLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.createdAtDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <span class="info-value">{{ formatDate(userInfo?.created_at) }}</span>
         </div>
       </div>
 
@@ -253,6 +231,26 @@
           </template>
         </div>
       </div>
+
+      <details class="account-details">
+        <summary>{{ $t('userProfile.detailsTitle') }}</summary>
+        <div class="setting-row">
+          <div class="setting-info">
+            <label>{{ $t('tenant.api.userIdLabel') }}</label>
+          </div>
+          <div class="setting-control">
+            <span class="info-value">{{ userInfo?.id || '-' }}</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
+            <label>{{ $t('tenant.api.createdAtLabel') }}</label>
+          </div>
+          <div class="setting-control">
+            <span class="info-value">{{ formatDate(userInfo?.created_at) }}</span>
+          </div>
+        </div>
+      </details>
     </div>
   </div>
 </template>
@@ -767,6 +765,23 @@ onMounted(loadInfo)
 </style>
 
 <style lang="less">
+.account-details {
+  margin-top: 8px;
+  border-top: 1px solid var(--td-component-stroke);
+
+  summary {
+    padding: 12px 0;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--td-text-color-secondary);
+    user-select: none;
+  }
+
+  .setting-row:last-child {
+    border-bottom: none;
+  }
+}
+
 /* t-popup 挂到 body，需全局样式；z-index 需高于设置全屏遮罩（2000）。 */
 .user-profile-password-popup-overlay {
   z-index: 3050 !important;

@@ -11,8 +11,6 @@ defineProps<{
   // When true the bar stays visible even with 0 selections, so users can exit
   // batch mode from here without selecting anything first.
   visible?: boolean;
-  /** Hidden when the knowledge base has no folder structure to file into. */
-  showMoveToFolder?: boolean;
   folderOptions?: FolderOption[];
 }>();
 
@@ -58,7 +56,7 @@ const folderPickerVisible = ref(false);
             {{ t('knowledgeBase.batchTag') }}
           </t-button>
 
-          <t-popup v-if="showMoveToFolder" v-model:visible="folderPickerVisible" trigger="click"
+          <t-popup v-model:visible="folderPickerVisible" trigger="click"
             placement="top" overlay-class-name="card-more" destroy-on-close>
             <t-button theme="default" variant="outline" size="small"
               :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading">

@@ -43,7 +43,6 @@ const (
 	QueuePostProcess    = "postprocess"
 	QueueSummary        = "summary"
 	QueueMultimodal     = "multimodal"
-	QueueGraph          = "graph"
 	QueueQuestion       = "question"
 	QueueSync           = "sync"
 	QueueMaintenance    = "low"
@@ -85,7 +84,6 @@ var queueDefinitions = []QueueDefinition{
 		TypeSummaryGeneration, TypeDataTableSummary, TypeKnowledgeAutoTag,
 	}},
 	{Name: QueueMultimodal, Pool: WorkerPoolEnrichment, Weight: 1, SharedWeight: 1, TaskTypes: []string{TypeImageMultimodal}},
-	{Name: QueueGraph, Pool: WorkerPoolEnrichment, Weight: 1, SharedWeight: 1, TaskTypes: []string{TypeChunkExtract}},
 	{Name: QueueQuestion, Pool: WorkerPoolEnrichment, Weight: 1, SharedWeight: 1, TaskTypes: []string{TypeQuestionGeneration}},
 	{Name: QueueMemory, Pool: WorkerPoolEnrichment, Weight: 1, SharedWeight: 1, TaskTypes: []string{TypeMemoryExtract}},
 	{Name: QueueSync, Pool: WorkerPoolMaintenance, Weight: 2, TaskTypes: []string{TypeDataSourceSync}},
@@ -245,7 +243,6 @@ type WorkerServerStat struct {
 }
 
 const (
-	TypeChunkExtract             = "chunk:extract"
 	TypeDocumentProcess          = "document:process"           // 文档处理任务
 	TypeFAQImport                = "faq:import"                 // FAQ导入任务（包含dry run模式）
 	TypeQuestionGeneration       = "question:generation"        // 问题生成任务
@@ -303,24 +300,6 @@ type MemoryExtractPayload struct {
 	// is what the settings UI promises.
 	ChatModelID string `json:"chat_model_id,omitempty"`
 	Language    string `json:"language,omitempty"`
-}
-
-// ExtractChunkPayload represents the extract chunk task payload
-type ExtractChunkPayload struct {
-	TracingContext
-	TenantID uint64 `json:"tenant_id"`
-	ChunkID  string `json:"chunk_id"`
-	ModelID  string `json:"model_id"`
-	// KnowledgeID + Attempt link the per-chunk extract back to the parent
-	// parse attempt's postprocess stage so the worker can record a
-	// postprocess.graph.chunk[i] subspan. 0 / "" means "skip span
-	// recording" for legacy in-flight tasks.
-	KnowledgeID string `json:"knowledge_id,omitempty"`
-	Attempt     int    `json:"attempt,omitempty"`
-	// ChunkIndex is the 0-based ordinal of this chunk inside the parent
-	// knowledge's text-chunk set, used as the subspan name suffix
-	// ("postprocess.graph.chunk[3]") so the timeline preserves order.
-	ChunkIndex int `json:"chunk_index,omitempty"`
 }
 
 // DocumentProcessPayload represents the document process task payload
@@ -389,7 +368,7 @@ type QuestionGenerationPayload struct {
 	// do a single embedding BatchIndex per batch. Empty means the legacy
 	// whole-knowledge mode (kept for in-flight tasks queued before fan-out
 	// shipped), where the handler iterates all text chunks itself.
-	// Following the ExtractChunkPayload precedent, we carry only chunk ids
+	// Following the question-batch payload precedent, we carry only chunk ids
 	// (not their content) so the payload stays small and the worker reads
 	// fresh content at run time.
 	ChunkIDs []string `json:"chunk_ids,omitempty"`

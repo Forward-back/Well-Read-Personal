@@ -101,8 +101,6 @@ type KnowledgeBase struct {
 	// enforcement lives at the GORM layer (`<-:create`) plus the service-layer
 	// KB update path, which omits this field from its update DTO.
 	VectorStoreID *string `yaml:"vector_store_id"         json:"vector_store_id,omitempty" gorm:"column:vector_store_id;type:varchar(36);<-:create"`
-	// Extract config
-	ExtractConfig *ExtractConfig `yaml:"extract_config"          json:"extract_config"          gorm:"column:extract_config;type:json"`
 	// FAQConfig stores FAQ specific configuration such as indexing strategy
 	FAQConfig *FAQConfig `yaml:"faq_config"              json:"faq_config"              gorm:"column:faq_config;type:json"`
 	// QuestionGenerationConfig stores question generation configuration for document knowledge bases
@@ -674,35 +672,6 @@ func (c *ASRConfig) Scan(value interface{}) error {
 	return json.Unmarshal(b, c)
 }
 
-// ExtractConfig represents the extract configuration for a knowledge base
-type ExtractConfig struct {
-	Enabled   bool             `yaml:"enabled"   json:"enabled"`
-	Text      string           `yaml:"text"      json:"text,omitempty"`
-	Tags      []string         `yaml:"tags"      json:"tags,omitempty"`
-	Nodes     []*GraphNode     `yaml:"nodes"     json:"nodes,omitempty"`
-	Relations []*GraphRelation `yaml:"relations" json:"relations,omitempty"`
-	// CustomInstructions adds domain-specific extraction guidance while the
-	// system keeps ownership of the structured graph output protocol.
-	CustomInstructions string `yaml:"custom_instructions,omitempty" json:"custom_instructions,omitempty"`
-}
-
-// Value implements the driver.Valuer interface, used to convert ExtractConfig to database value
-func (e ExtractConfig) Value() (driver.Value, error) {
-	return json.Marshal(e)
-}
-
-// Scan implements the sql.Scanner interface, used to convert database value to ExtractConfig
-func (e *ExtractConfig) Scan(value interface{}) error {
-	if value == nil {
-		return nil
-	}
-	b, ok := value.([]byte)
-	if !ok {
-		return nil
-	}
-	return json.Unmarshal(b, e)
-}
-
 // FAQConfig 存储 FAQ 知识库的特有配置
 type FAQConfig struct {
 	IndexMode         FAQIndexMode         `yaml:"index_mode"          json:"index_mode"`
@@ -767,13 +736,8 @@ func (kb *KnowledgeBase) EnsureDefaults() {
 	if kb.IndexingStrategy.IsZero() {
 		kb.IndexingStrategy = DefaultIndexingStrategy()
 	}
-	// Sync legacy ExtractConfig.Enabled → IndexingStrategy.GraphEnabled
-	if kb.ExtractConfig != nil && kb.ExtractConfig.Enabled && !kb.IndexingStrategy.GraphEnabled {
-		kb.IndexingStrategy.GraphEnabled = true
-	}
-	// The graph retrieval switch is explicit: extraction can stay enabled
-	// while retrieval is off, and vice versa. Code sync/backfill persists the
-	// enable instead of deriving it on every read.
+	// The graph retrieval switch is explicit: card-graph recall is driven by
+	// GraphEnabled/CardCoarseEnabled only.
 }
 
 // KBCapabilities describes the functional features a knowledge base exposes.
@@ -842,11 +806,9 @@ func (kb *KnowledgeBase) IsKeywordEnabled() bool {
 	return kb != nil && kb.IndexingStrategy.KeywordEnabled
 }
 
-// IsGraphEnabled checks if knowledge graph extraction is enabled.
-// Requires both the IndexingStrategy flag and a valid ExtractConfig.
+// IsGraphEnabled checks if card-graph retrieval is enabled for this knowledge base.
 func (kb *KnowledgeBase) IsGraphEnabled() bool {
-	return kb != nil && kb.IndexingStrategy.GraphEnabled &&
-		kb.ExtractConfig != nil && kb.ExtractConfig.Enabled
+	return kb != nil && kb.GraphEnabled
 }
 
 // NeedsEmbeddingModel returns true if any enabled pipeline requires an embedding model.

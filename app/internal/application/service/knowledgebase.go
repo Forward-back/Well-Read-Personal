@@ -545,22 +545,16 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		if config.CardCoarseEnabled != nil {
 			kb.CardCoarseEnabled = *config.CardCoarseEnabled
 		}
-		// Update indexing strategy — syncs to ExtractConfig for backward compat
+		// Update indexing strategy.
 		if config.IndexingStrategy != nil {
 			if !config.IndexingStrategy.HasAnyIndexing() {
 				return nil, errors.New("at least one indexing strategy must be enabled")
 			}
 			kb.IndexingStrategy = *config.IndexingStrategy
 			// Ensure GazeConfig exists when gaze indexing is enabled so that
-			// gaze-specific tunables (synthesis model, granularity, …) have a home.
+			// gaze-specific tunables (synthesis model, content instructions) have a home.
 			if kb.GazeConfig == nil && config.IndexingStrategy.GazeEnabled {
 				kb.GazeConfig = &types.GazeConfig{}
-			}
-			// Sync GraphEnabled → ExtractConfig
-			if kb.ExtractConfig != nil {
-				kb.ExtractConfig.Enabled = config.IndexingStrategy.GraphEnabled
-			} else if config.IndexingStrategy.GraphEnabled {
-				kb.ExtractConfig = &types.ExtractConfig{Enabled: true}
 			}
 		}
 	}

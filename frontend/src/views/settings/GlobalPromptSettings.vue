@@ -96,10 +96,10 @@ onMounted(load)
 
 <style scoped>
 .block {
-  border: 1px solid var(--td-component-border);
-  border-radius: 8px;
-  padding: 20px;
-  background: var(--td-bg-color-container);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 
 .block__header {

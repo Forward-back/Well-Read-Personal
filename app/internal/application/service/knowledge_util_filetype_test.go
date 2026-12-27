@@ -64,6 +64,20 @@ func TestImportExtensionSetIsSharedAcrossPaths(t *testing.T) {
 	}
 }
 
+func TestSupportedImportExtensionsIncludeAnyDocFormats(t *testing.T) {
+	for _, ext := range []string{"docm", "odp", "ods", "odt", "pptm", "rtf", "xlsm"} {
+		if !isSupportedImportExtension(ext) {
+			t.Errorf("isSupportedImportExtension(%q) = false, want true", ext)
+		}
+		if !isValidFileType("sample." + ext) {
+			t.Errorf("isValidFileType(sample.%s) = false, want true", ext)
+		}
+		if err := validateImportFileType(ext); err != nil {
+			t.Errorf("validateImportFileType(%q) = %v, want nil", ext, err)
+		}
+	}
+}
+
 func TestIsDataTableFileType(t *testing.T) {
 	for _, ext := range []string{"csv", "xlsx", "xls", ".XLSX"} {
 		if !isDataTableFileType(ext) {

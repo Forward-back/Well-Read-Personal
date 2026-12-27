@@ -8,6 +8,7 @@
  *     node scripts/acceptance/browser/markdown_editor_it_cleanup.js
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -44,17 +45,7 @@ async function main() {
   })
   const page = await browser.newPage()
   await page.goto(BASE + '/', { waitUntil: 'networkidle2' })
-  await page.waitForSelector('input[type=password]', { timeout: 20000 })
-  const email = await page.$('input[type=text]')
-  await email.click({ clickCount: 3 })
-  await email.type(env.OWNER_EMAIL)
-  const pwd = await page.$('input[type=password]')
-  await pwd.click({ clickCount: 3 })
-  await pwd.type(env.OWNER_PASSWORD)
-  await Promise.all([
-    page.waitForFunction(() => location.pathname === '/', { timeout: 20000 }),
-    page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '登录').click()),
-  ])
+  await loginViaTerminal(page, env)
 
   const results = await page.evaluate(async (ids) => {
     const token = localStorage.getItem('gaze_token')

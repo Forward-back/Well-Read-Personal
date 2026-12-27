@@ -44,9 +44,6 @@ const props = defineProps<{
   emptyText: string;
   loadMoreText: string;
   selectedIds: Set<string>;
-  canEdit: boolean;
-  canDownload: boolean;
-  canMutateKnowledge: boolean;
   traceVisibleIds: Record<string, boolean>;
   folderOptions?: FolderOption[];
   moveMenuMode: 'normal' | 'targets' | 'confirm';
@@ -202,7 +199,6 @@ const onColumnScroll = (key: string, event: Event) => {
       <div v-for="key in expandedColumns" :key="key" class="doc-board-column" :class="`is-${key}`">
         <div class="doc-board-column__header">
           <t-checkbox
-            v-if="canEdit"
             size="small"
             :checked="columnAllSelected(key)"
             :indeterminate="columnSomeSelected(key)"
@@ -242,7 +238,7 @@ const onColumnScroll = (key: string, event: Event) => {
               @keydown.enter.prevent="emit('open', item)"
               @keydown.space.prevent="emit('open', item)"
             >
-              <div v-if="canEdit" class="doc-board-row__check" @click.stop>
+              <div class="doc-board-row__check" @click.stop>
                 <t-checkbox
                   size="small"
                   :checked="selectedIds.has(item.id)"
@@ -277,7 +273,7 @@ const onColumnScroll = (key: string, event: Event) => {
                   :title="item.error_message"
                 >{{ item.error_message }}</span>
               </div>
-              <span v-if="canEdit" class="doc-board-row__actions" @click.stop>
+              <span class="doc-board-row__actions" @click.stop>
                 <t-popup
                   placement="bottom-right"
                   trigger="click"
@@ -307,8 +303,6 @@ const onColumnScroll = (key: string, event: Event) => {
                     <div v-else-if="moveMenuMode === 'normal'" class="card-menu">
                       <DocumentActionMenu
                         :item="item"
-                        :can-download="canDownload"
-                        :can-mutate-knowledge="canMutateKnowledge"
                         :trace-visible="isTraceVisible(item)"
                         @download="handleAction('download', item)"
                         @edit="handleAction('edit', item)"

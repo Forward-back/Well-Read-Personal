@@ -82,13 +82,6 @@ export interface InitializationConfig {
     };
     // Frontend-only hint for storage selection UI
     storageType?: 'cos' | 'minio';
-    nodeExtract: {
-        enabled: boolean,
-        text: string,
-        tags: string[],
-        nodes: Node[],
-        relations: Relation[]
-    }
 }
 
 // 下载任务状态类型
@@ -148,14 +141,6 @@ export interface KBModelConfigRequest {
     /** 存储引擎选择："local" | "minio" | "cos" | "obs" 等，影响文档上传与文档内图片存储 */
     storageBackendId?: string
     storageProvider?: string
-    nodeExtract: {
-        enabled: boolean
-        text: string
-        tags: string[]
-        nodes: Node[]
-        relations: Relation[]
-        customInstructions?: string
-    }
     questionGeneration?: {
         enabled: boolean
         questionCount: number
@@ -485,87 +470,6 @@ export function testMultimodalFunction(testData: {
             })
             .catch((error: any) => {
                 console.error('Failed multimodal test:', error);
-                reject(error);
-            });
-    });
-}
-
-// 文本内容关系提取接口
-export interface TextRelationExtractionRequest {
-    text: string;
-    tags: string[];
-    model_id: string;
-}
-
-export interface Node {
-    name: string;
-    attributes: string[];
-}
-
-export interface Relation {
-    node1: string;
-    node2: string;
-    type: string;
-}
-
-export interface TextRelationExtractionResponse {
-    nodes: Node[];
-    relations: Relation[];
-}
-
-// 文本内容关系提取
-export function extractTextRelations(request: TextRelationExtractionRequest): Promise<TextRelationExtractionResponse> {
-    return new Promise((resolve, reject) => {
-        post('/api/v1/initialization/extract/text-relation', request, { timeout: 60000 })
-            .then((response: any) => {
-                resolve(response.data || { nodes: [], relations: [] });
-            })
-            .catch((error: any) => {
-                console.error('Failed to extract text relations:', error);
-                reject(error);
-            });
-    });
-}
-
-export interface FabriTextRequest {
-    tags: string[];
-    model_id: string;
-}
-
-export interface FabriTextResponse {
-    text: string;
-}
-
-// 文本内容生成
-export function fabriText(request: FabriTextRequest): Promise<FabriTextResponse> {
-    return new Promise((resolve, reject) => {
-        post('/api/v1/initialization/extract/fabri-text', request)
-            .then((response: any) => {
-                resolve(response.data || { text: '' });
-            })
-            .catch((error: any) => {
-                console.error('Failed to generate text:', error);
-                reject(error);
-            });
-    });
-}
-
-export interface FabriTagRequest {
-}
-
-export interface FabriTagResponse {
-    tags: string[];
-}
-
-// 标签生成
-export function fabriTag(request: FabriTagRequest): Promise<FabriTagResponse> {
-    return new Promise((resolve, reject) => {
-        post('/api/v1/initialization/extract/fabri-tag', request)
-            .then((response: any) => {
-                resolve(response.data || { tags: [] as string[] });
-            })
-            .catch((error: any) => {
-                console.error('Failed to generate tags:', error);
                 reject(error);
             });
     });

@@ -6,7 +6,6 @@ import (
 	stderrors "errors"
 	"fmt"
 	"io"
-	"math/rand"
 	"net/http"
 	"os"
 	"strconv"
@@ -15,7 +14,6 @@ import (
 	"time"
 
 	"gaze/internal/application/repository"
-	chatpipeline "gaze/internal/application/service/chat_pipeline"
 	"gaze/internal/assets"
 	"gaze/internal/config"
 	"gaze/internal/errors"
@@ -128,16 +126,6 @@ type KBModelConfigRequest struct {
 	StorageProvider  string `json:"storageProvider"`
 	StorageBackendID string `json:"storageBackendId"`
 
-	// 知识图谱配置
-	NodeExtract struct {
-		Enabled            bool                  `json:"enabled"`
-		Text               string                `json:"text"`
-		Tags               []string              `json:"tags"`
-		Nodes              []types.GraphNode     `json:"nodes"`
-		Relations          []types.GraphRelation `json:"relations"`
-		CustomInstructions string                `json:"customInstructions"`
-	} `json:"nodeExtract"`
-
 	// 问题生成配置
 	QuestionGeneration struct {
 		Enabled            bool   `json:"enabled"`
@@ -198,21 +186,6 @@ type InitializationRequest struct {
 		ChunkOverlap int      `json:"chunkOverlap" binding:"min=0"`
 		Separators   []string `json:"separators" binding:"required,min=1"`
 	} `json:"documentSplitting" binding:"required"`
-
-	NodeExtract struct {
-		Enabled bool     `json:"enabled"`
-		Text    string   `json:"text"`
-		Tags    []string `json:"tags"`
-		Nodes   []struct {
-			Name       string   `json:"name"`
-			Attributes []string `json:"attributes"`
-		} `json:"nodes"`
-		Relations []struct {
-			Node1 string `json:"node1"`
-			Node2 string `json:"node2"`
-			Type  string `json:"type"`
-		} `json:"relations"`
-	} `json:"nodeExtract"`
 
 	QuestionGeneration struct {
 		Enabled       bool `json:"enabled"`
@@ -410,37 +383,6 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	}
 	kb.SetStorageProvider(provider)
 
-	// 更新知识图谱配置
-	if req.NodeExtract.Enabled {
-		// 转换 Nodes 和 Relations 为指针类型
-		nodes := make([]*types.GraphNode, len(req.NodeExtract.Nodes))
-		for i := range req.NodeExtract.Nodes {
-			nodes[i] = &req.NodeExtract.Nodes[i]
-		}
-		relations := make([]*types.GraphRelation, len(req.NodeExtract.Relations))
-		for i := range req.NodeExtract.Relations {
-			relations[i] = &req.NodeExtract.Relations[i]
-		}
-
-		kb.ExtractConfig = &types.ExtractConfig{
-			Enabled:            req.NodeExtract.Enabled,
-			Text:               req.NodeExtract.Text,
-			Tags:               req.NodeExtract.Tags,
-			Nodes:              nodes,
-			Relations:          relations,
-			CustomInstructions: strings.TrimSpace(req.NodeExtract.CustomInstructions),
-		}
-	} else if kb.ExtractConfig != nil {
-		kb.ExtractConfig.Enabled = false
-	} else {
-		kb.ExtractConfig = &types.ExtractConfig{Enabled: false}
-	}
-	if err := validateExtractConfig(kb.ExtractConfig); err != nil {
-		logger.Error(ctx, "Invalid extract configuration", err)
-		c.Error(err)
-		return
-	}
-
 	// 更新问题生成配置
 	if req.QuestionGeneration.Enabled {
 		questionCount := req.QuestionGeneration.QuestionCount
@@ -605,7 +547,7 @@ func (h *InitializationHandler) validateInitializationConfigs(ctx context.Contex
 	if err := validateRerankConfig(ctx, req); err != nil {
 		return err
 	}
-	return validateNodeExtractConfig(ctx, req)
+	return nil
 }
 
 func (h *InitializationHandler) validateMultimodalConfig(ctx context.Context, req *InitializationRequest) error {
@@ -651,25 +593,6 @@ func validateRerankConfig(ctx context.Context, req *InitializationRequest) error
 	if req.Rerank.ModelName == "" || req.Rerank.BaseURL == "" {
 		logger.Error(ctx, "Rerank configuration incomplete")
 		return errors.NewBadRequestError("Rerank配置不完整")
-	}
-	return nil
-}
-
-func validateNodeExtractConfig(ctx context.Context, req *InitializationRequest) error {
-	if !req.NodeExtract.Enabled {
-		return nil
-	}
-	if strings.ToLower(os.Getenv("NEO4J_ENABLE")) != "true" {
-		logger.Error(ctx, "Node Extractor configuration incomplete")
-		return errors.NewBadRequestError("请正确配置环境变量NEO4J_ENABLE")
-	}
-	if req.NodeExtract.Text == "" || len(req.NodeExtract.Tags) == 0 {
-		logger.Error(ctx, "Node Extractor configuration incomplete")
-		return errors.NewBadRequestError("Node Extractor配置不完整")
-	}
-	if len(req.NodeExtract.Nodes) == 0 || len(req.NodeExtract.Relations) == 0 {
-		logger.Error(ctx, "Node Extractor configuration incomplete")
-		return errors.NewBadRequestError("请先提取实体和关系")
 	}
 	return nil
 }
@@ -876,29 +799,6 @@ func (h *InitializationHandler) applyKnowledgeBaseInitialization(
 		kb.VLMConfig = types.VLMConfig{}
 		kb.SetStorageProvider("")
 		kb.StorageConfig = types.StorageConfig{}
-	}
-
-	if req.NodeExtract.Enabled {
-		kb.ExtractConfig = &types.ExtractConfig{
-			Text:      req.NodeExtract.Text,
-			Tags:      req.NodeExtract.Tags,
-			Nodes:     make([]*types.GraphNode, 0),
-			Relations: make([]*types.GraphRelation, 0),
-		}
-		for _, rnode := range req.NodeExtract.Nodes {
-			node := &types.GraphNode{
-				Name:       rnode.Name,
-				Attributes: rnode.Attributes,
-			}
-			kb.ExtractConfig.Nodes = append(kb.ExtractConfig.Nodes, node)
-		}
-		for _, relation := range req.NodeExtract.Relations {
-			kb.ExtractConfig.Relations = append(kb.ExtractConfig.Relations, &types.GraphRelation{
-				Node1: relation.Node1,
-				Node2: relation.Node2,
-				Type:  relation.Type,
-			})
-		}
 	}
 }
 
@@ -1575,24 +1475,6 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 					"pathPrefix": kb.StorageConfig.PathPrefix,
 				}
 			}
-		}
-	}
-
-	if kb.ExtractConfig != nil {
-		nodeExtract := map[string]interface{}{
-			"enabled":   kb.ExtractConfig.Enabled,
-			"text":      kb.ExtractConfig.Text,
-			"tags":      kb.ExtractConfig.Tags,
-			"nodes":     kb.ExtractConfig.Nodes,
-			"relations": kb.ExtractConfig.Relations,
-		}
-		if kb.ExtractConfig.CustomInstructions != "" {
-			nodeExtract["customInstructions"] = kb.ExtractConfig.CustomInstructions
-		}
-		config["nodeExtract"] = nodeExtract
-	} else {
-		config["nodeExtract"] = map[string]interface{}{
-			"enabled": false,
 		}
 	}
 
@@ -2354,229 +2236,4 @@ func (h *InitializationHandler) testMultimodalWithDocReader(
 		"ocr":      "",
 	}
 	return result, nil
-}
-
-// TextRelationExtractionRequest 文本关系提取请求结构
-type TextRelationExtractionRequest struct {
-	Text    string   `json:"text"     binding:"required"`
-	Tags    []string `json:"tags"     binding:"required"`
-	ModelID string   `json:"model_id" binding:"required"`
-}
-
-// TextRelationExtractionResponse 文本关系提取响应结构
-type TextRelationExtractionResponse struct {
-	Nodes     []*types.GraphNode     `json:"nodes"`
-	Relations []*types.GraphRelation `json:"relations"`
-}
-
-// ExtractTextRelations godoc
-// @Summary      提取文本关系
-// @Description  从文本中提取实体和关系
-// @Tags         初始化
-// @Accept       json
-// @Produce      json
-// @Param        request  body      TextRelationExtractionRequest  true  "提取请求"
-// @Success      200      {object}  map[string]interface{}         "提取结果"
-// @Failure      400      {object}  errors.AppError                "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
-// @Router       /initialization/extract/text-relation [post]
-func (h *InitializationHandler) ExtractTextRelations(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	var req TextRelationExtractionRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "文本关系提取请求参数错误")
-		c.Error(errors.NewBadRequestError("文本关系提取请求参数错误"))
-		return
-	}
-
-	// 验证文本内容
-	if len(req.Text) == 0 {
-		c.Error(errors.NewBadRequestError("文本内容不能为空"))
-		return
-	}
-
-	if len(req.Text) > 5000 {
-		c.Error(errors.NewBadRequestError("文本内容长度不能超过5000字符"))
-		return
-	}
-
-	// 验证标签
-	if len(req.Tags) == 0 {
-		c.Error(errors.NewBadRequestError("至少需要选择一个关系标签"))
-		return
-	}
-
-	// 根据模型ID获取chat模型
-	chatModel, err := h.modelService.GetChatModel(ctx, req.ModelID)
-	if err != nil {
-		logger.Error(ctx, "获取模型失败", err)
-		c.Error(errors.NewBadRequestError("获取模型失败: " + err.Error()))
-		return
-	}
-
-	// 调用模型服务进行文本关系提取
-	result, err := h.extractRelationsFromText(ctx, req.Text, req.Tags, chatModel)
-	if err != nil {
-		logger.Error(ctx, "文本关系提取失败", err)
-		c.Error(errors.NewInternalServerError("文本关系提取失败: " + err.Error()))
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    result,
-	})
-}
-
-// extractRelationsFromText 从文本中提取关系
-func (h *InitializationHandler) extractRelationsFromText(
-	ctx context.Context,
-	text string,
-	tags []string,
-	chatModel chat.Chat,
-) (*TextRelationExtractionResponse, error) {
-	template := &types.PromptTemplateStructured{
-		Description: h.config.ExtractManager.ExtractGraph.Description,
-		Tags:        tags,
-		Examples:    h.config.ExtractManager.ExtractGraph.Examples,
-	}
-
-	extractor := chatpipeline.NewExtractor(chatModel, template)
-	graph, err := extractor.Extract(ctx, text)
-	if err != nil {
-		logger.Error(ctx, "文本关系提取失败", err)
-		return nil, err
-	}
-	extractor.RemoveUnknownRelation(ctx, graph)
-
-	result := &TextRelationExtractionResponse{
-		Nodes:     graph.Node,
-		Relations: graph.Relation,
-	}
-
-	return result, nil
-}
-
-// FabriTextRequest is a request for generating example text
-type FabriTextRequest struct {
-	Tags    []string `json:"tags"`
-	ModelID string   `json:"model_id" binding:"required"`
-}
-
-// FabriTextResponse is a response for generating example text
-type FabriTextResponse struct {
-	Text string `json:"text"`
-}
-
-// FabriText godoc
-// @Summary      生成示例文本
-// @Description  根据标签生成示例文本
-// @Tags         初始化
-// @Accept       json
-// @Produce      json
-// @Param        request  body      FabriTextRequest  true  "生成请求"
-// @Success      200      {object}  map[string]interface{}  "生成的文本"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
-// @Router       /initialization/extract/fabri-text [post]
-func (h *InitializationHandler) FabriText(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	var req FabriTextRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "failed to parse fabri text request")
-		c.Error(errors.NewBadRequestError("invalid fabri text request parameters"))
-		return
-	}
-
-	chatModel, err := h.modelService.GetChatModel(ctx, req.ModelID)
-	if err != nil {
-		logger.Error(ctx, "获取模型失败", err)
-		c.Error(errors.NewBadRequestError("获取模型失败: " + err.Error()))
-		return
-	}
-
-	result, err := h.fabriText(ctx, req.Tags, chatModel)
-	if err != nil {
-		logger.Error(ctx, "failed to generate fabri text", err)
-		c.Error(errors.NewInternalServerError("failed to generate fabri text: " + err.Error()))
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    FabriTextResponse{Text: result},
-	})
-}
-
-// fabriText generates example text
-func (h *InitializationHandler) fabriText(ctx context.Context, tags []string, chatModel chat.Chat) (string, error) {
-	content := h.config.ExtractManager.FabriText.WithNoTag
-	if len(tags) > 0 {
-		tagStr, _ := json.Marshal(tags)
-		content = fmt.Sprintf(h.config.ExtractManager.FabriText.WithTag, string(tagStr))
-	}
-
-	think := false
-	result, err := chatModel.Chat(ctx, []chat.Message{
-		{Role: "user", Content: content},
-	}, &chat.ChatOptions{
-		Temperature: 0.3,
-		MaxTokens:   4096,
-		Thinking:    &think,
-	})
-	if err != nil {
-		logger.Error(ctx, "生成示例文本失败", err)
-		return "", err
-	}
-	return result.Content, nil
-}
-
-// FabriTagRequest is a request for generating tags
-type FabriTagRequest struct{}
-
-// FabriTagResponse is a response for generating tags
-type FabriTagResponse struct {
-	Tags []string `json:"tags"`
-}
-
-var tagOptions = []string{
-	"Content", "Culture", "Person", "Event", "Time", "Location",
-	"Work", "Author", "Relation", "Attribute",
-}
-
-// FabriTag godoc
-// @Summary      生成随机标签
-// @Description  随机生成一组标签
-// @Tags         初始化
-// @Accept       json
-// @Produce      json
-// @Success      200  {object}  map[string]interface{}  "生成的标签"
-// @Router       /initialization/extract/fabri-tag [post]
-func (h *InitializationHandler) FabriTag(c *gin.Context) {
-	tagRandom := RandomSelect(tagOptions, rand.Intn(len(tagOptions)-1)+1)
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    FabriTagResponse{Tags: tagRandom},
-	})
-}
-
-// RandomSelect selects random strings
-func RandomSelect(strs []string, n int) []string {
-	if n <= 0 {
-		return []string{}
-	}
-	result := make([]string, len(strs))
-	copy(result, strs)
-	rand.Shuffle(len(result), func(i, j int) {
-		result[i], result[j] = result[j], result[i]
-	})
-
-	if n > len(strs) {
-		n = len(strs)
-	}
-	return result[:n]
 }

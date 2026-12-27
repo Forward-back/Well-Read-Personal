@@ -31,87 +31,80 @@ export interface PostprocessTaskSummary {
   total: number
 }
 
-const graphChunkName = /^postprocess\.graph\.chunk\[(\d+)\]$/
+export const CANONICAL_TRACE_STAGES = ['docreader', 'chunking', 'embedding', 'multimodal', 'postprocess'] as const
 
-function timestamp(value?: string | null): number | null {
-  if (!value) return null
-  const parsed = Date.parse(value)
-  return Number.isNaN(parsed) ? null : parsed
+export type TraceKindToken = 'root' | 'stage' | 'subspan' | 'generation' | 'group'
+
+export interface TraceNodePresentation {
+  /** i18n key under knowledgeStages; null renders the raw span name. */
+  labelKey: string | null
+  /** 1-based ordinal for indexed spans, rendered as {n}. */
+  labelParams?: Record<string, number>
+  /** Normalized kind token, or the raw backend kind when unmapped. */
+  kind: TraceKindToken | string
 }
 
-function nodeEnd(node: KnowledgeTraceNode): number | null {
-  const finished = timestamp(node.finished_at)
-  if (finished !== null) return finished
-  const started = timestamp(node.started_at)
-  if (started !== null && typeof node.duration_ms === 'number' && node.duration_ms >= 0) {
-    return started + node.duration_ms
+interface TraceNameRule {
+  pattern: RegExp
+  labelKey: string
+  kind: TraceKindToken
+  /** Capture group 1 is a 0-based ordinal rendered as 1-based {n}. */
+  indexed?: boolean
+  /** Structural grouping span: shown as `group` only when it has children. */
+  groupOnlyWithChildren?: boolean
+}
+
+// Backend span names are stable persisted identifiers shared with the span
+// tracker and Langfuse stitching. Keep that raw vocabulary out of the UI by
+// mapping every known name to a product label + rendering kind here.
+const traceNameRules: TraceNameRule[] = [
+  { pattern: /^multimodal\.image\[(\d+)\]$/, labelKey: 'knowledgeStages.span.image', kind: 'generation', indexed: true },
+  { pattern: /^embedding\.batch\[(\d+)\]$/, labelKey: 'knowledgeStages.span.embeddingBatch', kind: 'generation', indexed: true },
+  { pattern: /^postprocess\.summary$/, labelKey: 'knowledgeStages.span.summary', kind: 'subspan' },
+  { pattern: /^postprocess\.auto_tag$/, labelKey: 'knowledgeStages.span.autoTag', kind: 'subspan' },
+  { pattern: /^postprocess\.question$/, labelKey: 'knowledgeStages.span.question', kind: 'group', groupOnlyWithChildren: true },
+  { pattern: /^postprocess\.question\.batch\[(\d+)\]$/, labelKey: 'knowledgeStages.span.questionBatch', kind: 'subspan', indexed: true },
+  { pattern: /^postprocess\.gaze$/, labelKey: 'knowledgeStages.span.gaze', kind: 'subspan' },
+]
+
+export function describeTraceNode(node: {
+  name?: string
+  kind?: string
+  isRoot?: boolean
+  isStage?: boolean
+  hasChildren?: boolean
+}): TraceNodePresentation {
+  if (node.isRoot) {
+    return { labelKey: 'knowledgeStages.root', kind: 'root' }
   }
-  return null
-}
-
-function aggregateStatus(nodes: KnowledgeTraceNode[]): string {
-  if (nodes.some(node => node.status === 'running' || node.status === 'pending')) return 'running'
-  if (nodes.some(node => node.status === 'failed')) return 'failed'
-  if (nodes.every(node => node.status === 'skipped')) return 'skipped'
-  if (nodes.some(node => node.status === 'cancelled')) return 'cancelled'
-  return 'done'
-}
-
-/**
- * Groups persisted postprocess.graph.chunk[i] spans into one derived graph
- * node. The derived duration is wall-clock time from the first graph worker
- * start to the final graph worker finish; children retain per-chunk detail.
- */
-export function groupPostprocessGraphSpans(
-  stage: KnowledgeTraceNode,
-): KnowledgeTraceNode {
-  const children = stage.children || []
-  const graphChildren = children.filter(child => graphChunkName.test(child.name))
-  if (graphChildren.length === 0) return stage
-
-  const starts = graphChildren
-    .map(child => timestamp(child.started_at))
-    .filter((value): value is number => value !== null)
-  const ends = graphChildren
-    .map(nodeEnd)
-    .filter((value): value is number => value !== null)
-  const status = aggregateStatus(graphChildren)
-  const start = starts.length > 0 ? Math.min(...starts) : null
-  const terminal = status !== 'running'
-  const end = terminal && ends.length > 0 ? Math.max(...ends) : null
-  const counts = graphChildren.reduce<Record<string, number>>((result, child) => {
-    result[child.status] = (result[child.status] || 0) + 1
-    return result
-  }, {})
-
-  const group: KnowledgeTraceNode = {
-    span_id: `virtual:postprocess.graph:${stage.span_id || 'stage'}`,
-    parent_span_id: stage.span_id,
-    name: 'postprocess.graph',
-    kind: 'group',
-    status,
-    started_at: start === null ? null : new Date(start).toISOString(),
-    finished_at: end === null ? null : new Date(end).toISOString(),
-    duration_ms: start !== null && end !== null ? Math.max(0, end - start) : undefined,
-    input: { chunk_count: graphChildren.length },
-    output: { chunk_count: graphChildren.length, status_counts: counts },
-    children: graphChildren,
+  const name = node.name || ''
+  if (node.isStage) {
+    const canonical = (CANONICAL_TRACE_STAGES as readonly string[]).includes(name)
+    return { labelKey: canonical ? `knowledgeStages.stage.${name}` : null, kind: 'stage' }
   }
-
-  let inserted = false
-  const groupedChildren: KnowledgeTraceNode[] = []
-  for (const child of children) {
-    if (graphChunkName.test(child.name)) {
-      if (!inserted) {
-        groupedChildren.push(group)
-        inserted = true
-      }
-      continue
+  for (const rule of traceNameRules) {
+    const match = rule.pattern.exec(name)
+    if (!match) continue
+    const kind = rule.groupOnlyWithChildren && !node.hasChildren ? 'subspan' : rule.kind
+    if (rule.indexed) {
+      return { labelKey: rule.labelKey, labelParams: { n: Number(match[1]) + 1 }, kind }
     }
-    groupedChildren.push(child)
+    return { labelKey: rule.labelKey, kind }
   }
+  return { labelKey: null, kind: node.kind || 'subspan' }
+}
 
-  return { ...stage, children: groupedChildren }
+export function traceKindLabelKey(kind: string): string | null {
+  switch (kind) {
+    case 'root':
+    case 'stage':
+    case 'subspan':
+    case 'generation':
+    case 'group':
+      return `knowledgeStages.kind.${kind}`
+    default:
+      return null
+  }
 }
 
 /**

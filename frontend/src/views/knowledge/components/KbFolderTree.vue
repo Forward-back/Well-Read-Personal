@@ -4,7 +4,6 @@
       <template v-if="!collapsed">
         <span class="kb-folder-tree__title">{{ t('knowledgeBase.folderTree.title') }}</span>
         <button
-          v-if="canEdit"
           type="button"
           class="kb-folder-tree__icon-btn"
           :aria-label="t('knowledgeBase.folderTree.create')"
@@ -50,7 +49,7 @@
           :class="{
             active: selectedPath === row.path,
             'is-root': row.kind === 'root',
-            'is-editable': canEdit && row.kind === 'folder',
+            'is-editable': row.kind === 'folder',
             'is-menu-open': menuOpenPath === row.path,
             'is-dragging': draggingPath === row.path,
             'is-drop-target': dropTargetPath === row.path,
@@ -103,7 +102,7 @@
             <span class="kb-folder-row__trailing">
               <span class="kb-folder-row__count">{{ row.totalCount }}</span>
               <t-popup
-                v-if="canEdit && row.kind === 'folder'"
+                v-if="row.kind === 'folder'"
                 :visible="menuOpenPath === row.path"
                 trigger="click"
                 placement="bottom-right"
@@ -167,11 +166,9 @@ const props = withDefaults(defineProps<{
   selectedPath: string
   loading?: boolean
   collapsed?: boolean
-  canEdit?: boolean
 }>(), {
   loading: false,
   collapsed: false,
-  canEdit: false,
 })
 
 const emit = defineEmits<{

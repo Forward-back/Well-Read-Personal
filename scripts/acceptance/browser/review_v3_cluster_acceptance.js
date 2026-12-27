@@ -3,6 +3,7 @@
  * Mocks cluster detail and generation APIs; sessions stay real but are not started.
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -137,13 +138,7 @@ async function waitNode(predicate, timeout = 10000, label = 'node predicate') {
 
 async function login(page) {
   await page.goto(BASE + '/', { waitUntil: 'networkidle2' })
-  await page.waitForSelector('input[type="password"]', { timeout: 20000 })
-  await setInput(page, await page.$('input[type="text"]'), env.OWNER_EMAIL)
-  await setInput(page, await page.$('input[type="password"]'), env.OWNER_PASSWORD)
-  await Promise.all([
-    page.waitForFunction(() => location.pathname === '/', { timeout: 20000 }),
-    clickText(page, 'button', '登录'),
-  ])
+  await loginViaTerminal(page, env)
 }
 
 async function main() {

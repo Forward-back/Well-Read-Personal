@@ -638,7 +638,6 @@ export default {
     summaryParentChildShort: 'Parent-child',
     summaryParserForceScanned: 'Scanned mode',
     summaryQuestionCountValue: '{count}',
-    summaryGraphTagsValue: '{count}',
     navChunkingSummary: 'Chunk {size}',
     statusOn: 'On',
     statusOff: 'Off',
@@ -689,7 +688,17 @@ export default {
     processConfig: {
       title: 'Parse config for this run',
       kbDefault: 'Using knowledge base defaults',
-      graph: 'Knowledge graph'
+      on: 'On',
+      off: 'Off',
+      chunking: 'Chunking',
+      chunkSize: '{n} chars',
+      parentChildOn: 'Parent-child chunks',
+      parentChildOff: 'Flat chunks',
+      parser: 'Parser',
+      multimodal: 'Multimodal',
+      asr: 'Speech-to-text',
+      question: 'Question generation',
+      questionOn: '{n} per chunk'
     },
     attempt: 'Attempt {n}',
     retry: 'Retry parsing',
@@ -734,7 +743,7 @@ export default {
       identity: 'Identity',
       stageBreakdown: 'Stage breakdown',
       stageOrder: 'Stage order',
-      childCount: 'Child spans',
+      childCount: 'Child tasks',
       kind: 'Kind',
       status: 'Status',
       name: 'Name',
@@ -759,6 +768,22 @@ export default {
       embedding: 'Vectorization',
       multimodal: 'Multimodal recognition',
       postprocess: 'Post-processing'
+    },
+    span: {
+      image: 'Image multimodal #{n}',
+      embeddingBatch: 'Embedding batch #{n}',
+      summary: 'Summary generation',
+      autoTag: 'Auto tagging',
+      question: 'Question generation',
+      questionBatch: 'Question generation #{n}',
+      gaze: 'Gaze content generation'
+    },
+    kind: {
+      root: 'Main',
+      stage: 'Stage',
+      subspan: 'Task',
+      generation: 'Model call',
+      group: 'Group'
     },
     status: {
       pending: 'Pending',
@@ -2179,7 +2204,6 @@ export default {
     firstTime: 'New to WeKnora?',
     registerSuccess: 'Registration successful. Please sign in',
     registerFailed: 'Registration failed',
-    subtitle: 'RAG Q&A, ReAct Agent and Wiki — an LLM-powered enterprise knowledge framework',
     registerSubtitle: 'Create your account and start using WeKnora',
     emailPlaceholder: 'Enter email address',
     passwordPlaceholder: 'Enter password',
@@ -2458,7 +2482,8 @@ export default {
     kbDisabledByAgent: 'Knowledge base is disabled by the current agent',
     modelLockedByAgent: 'Model selection is locked by the current agent',
     imageUploadDisabledByAgent: 'Image upload is not enabled for this agent',
-    goToAgentSettings: 'Go to agent settings'
+    goToAgentSettings: 'Go to agent settings',
+    goToWebSearchSettings: 'Go to web search settings'
   },
   createChat: {
     title: 'Hi, I am WeKnora — your knowledge, within reach',
@@ -2807,14 +2832,11 @@ export default {
     sidebar: {
       basic: 'Basic Information',
       models: 'Model Configuration',
-      vectorStore: 'Vector Store',
       chunking: 'Chunking Settings',
       storage: 'Storage Engine',
       advanced: 'Advanced Settings',
-      faq: 'FAQ Settings',
-      graph: 'Knowledge Graph',
       multimodal: 'Image Processing',
-      asr: 'Audio',
+      asr: 'Speech Recognition',
       datasource: 'Data Sources',
       share: 'Sharing',
       activity: 'Activity'
@@ -2831,7 +2853,7 @@ export default {
       typeLabel: 'Knowledge Base Type',
       typeDocument: 'Document-based',
       typeFAQ: 'FAQ Q&A',
-      typeDescription: 'FAQ suits structured Q&A datasets; document type supports file parsing and chunking; Wiki type auto-builds interlinked knowledge pages via LLM.',
+      typeDescription: 'Document knowledge bases support file parsing, chunking, and retrieval; enable Gaze to auto-build interlinked knowledge pages.',
       nameLabel: 'Knowledge Base Name',
       namePlaceholder: 'Enter knowledge base name',
       descriptionLabel: 'Knowledge Base Description',
@@ -2842,20 +2864,9 @@ export default {
       synthesisModelLabel: 'Wiki Synthesis Model',
       synthesisModelPlaceholder: 'Select the LLM model for Wiki generation',
       synthesisModelTip: 'Falls back to the summary model if not set',
-      extractionGranularityLabel: 'Extraction Granularity',
       contentInstructionsLabel: 'Wiki Content Instructions',
       contentInstructionsTip: 'Control emphasis and tone for summaries, pages, and the index. Citation, merge, and factuality rules remain system-owned. Reprocess existing content to apply changes.',
-      contentInstructionsPlaceholder: 'For example: use a legal-review tone and emphasize owners, timelines, and risks…',
-      extractionInstructionsLabel: 'Wiki Extraction Focus',
-      extractionInstructionsTip: 'Describe domain entities and concepts to prioritize without replacing the system JSON and citation protocol.',
-      extractionInstructionsPlaceholder: 'For example: prioritize products, versions, organizations, owners, and core technical concepts…',
-      extractionGranularityTip: 'Controls how many Wiki entities/concepts are extracted per document. Finer = tighter index, coarser = more comprehensive',
-      granularityFocused: 'Focused',
-      granularityStandard: 'Standard',
-      granularityExhaustive: 'Exhaustive',
-      granularityFocusedHint: 'Extract only the document’s main subjects (e.g. a resume yields the person and their projects). Cleanest, may miss secondary entities.',
-      granularityStandardHint: 'Main subjects plus secondary entities/concepts that receive substantial discussion. Skips name-dropped terms. Recommended default.',
-      granularityExhaustiveHint: 'Extract every named entity and concept, including passing mentions of stacks/tools. Use when the KB serves as a glossary.'
+      contentInstructionsPlaceholder: 'For example: use a legal-review tone and emphasize owners, timelines, and risks…'
     },
     indexing: {
       title: 'Indexing Strategy',
@@ -2864,8 +2875,6 @@ export default {
       searchDesc: 'Chunk, vectorize and keyword-index documents for hybrid retrieval',
       wikiTitle: 'Wiki Knowledge Base',
       wikiDesc: 'Auto-generate interlinked wiki pages to build a structured knowledge system',
-      graphTitle: 'Knowledge Graph',
-      graphDesc: 'Extract entities and relationships to build a knowledge graph for graph-based retrieval',
       atLeastOne: 'At least one indexing strategy must be enabled',
       embeddingRequired: 'RAG search requires an Embedding model',
       lockedTip: 'The indexing strategy cannot be changed once the knowledge base contains content. Please clear the knowledge base first.',
@@ -3070,12 +3079,12 @@ export default {
       nameRequired: 'Please enter the knowledge base name',
       summaryRequired: 'Please select a summary model',
       multimodalInvalid: 'Multimodal configuration validation failed',
+      asrInvalid: 'Speech recognition is enabled; please select an ASR model',
       createSuccess: 'Knowledge base created successfully',
       createFailed: 'Failed to create knowledge base',
       missingId: 'Knowledge base ID is missing',
       buildDataFailed: 'Failed to construct submission data',
       updateSuccess: 'Configuration saved successfully',
-      indexModeRequired: 'Please select an indexing mode for FAQ knowledge bases',
       storageChangeConfirm: 'This knowledge base already has files. Changing the storage engine may make old files inaccessible. Do you want to proceed?'
     },
     document: {
@@ -3184,14 +3193,14 @@ export default {
       title: 'Model Configuration',
       description: 'Select appropriate AI models for the knowledge base',
       llmLabel: 'LLM Model',
-      llmDesc: 'Large language model used for summarization and abstract generation (optional)',
-      llmPlaceholder: 'Select an LLM model (optional)',
+      llmDesc: 'Large language model used for summarization and abstract generation',
+      llmPlaceholder: 'Select an LLM model',
       embeddingLabel: 'Embedding Model',
       embeddingDesc: 'Embedding model used for text vectorization',
       embeddingPlaceholder: 'Select an embedding model',
       embeddingLocked: 'Knowledge base already has files. Embedding model cannot be modified',
       embeddingOptional: '(Optional)',
-      embeddingWikiOptionalDesc: 'Optional. When set, it powers similarity matching for Wiki directory classification so new pages reuse existing folders better; otherwise the full directory tree is used.'
+      embeddingWikiOptionalDesc: 'Optional when only Gaze is enabled; required when vector or keyword retrieval is enabled.'
     },
     chunking: {
       title: 'Chunking Settings',
@@ -3660,6 +3669,7 @@ export default {
   system: {
     title: 'System Information',
     sectionDescription: 'View system version information and user account configuration',
+    advancedTitle: 'Runtime environment',
     loadingInfo: 'Loading information...',
     retry: 'Retry',
     versionLabel: 'App Version',
@@ -4586,30 +4596,6 @@ export default {
       large: 'Large'
     }
   },
-  platform: {
-    subtitle: 'LLM-Powered Enterprise Knowledge Framework',
-    description: 'RAG retrieval, agentic reasoning and Wiki knowledge bases — so your documents are truly understood and put to work',
-    rag: 'RAG Enhanced Generation',
-    agent: 'ReAct Agent',
-    wiki: 'Wiki Knowledge Base',
-    hybridSearch: 'Hybrid Search',
-    multimodalParsing: 'Multimodal Document Parsing',
-    hybridSearchEngine: 'Hybrid Search + Knowledge Graph',
-    ragQandA: 'ReAct Agent Q&A',
-    independentTenant: 'Independent Workspace',
-    fullApiAccess: 'Full API Access',
-    knowledgeBaseManagement: 'Knowledge Base Management',
-    carousel: {
-      agenticRagTitle: 'Agentic RAG',
-      agenticRagDesc: 'ReAct reasoning + tool calls + multi-step thinking',
-      hybridSearchTitle: 'Hybrid search strategy',
-      hybridSearchDesc: 'BM25 + Vector + Knowledge Graph',
-      wikiTitle: 'Wiki Knowledge Base',
-      wikiDesc: 'Distills documents into structured, interlinked knowledge',
-      smartDocRetrievalTitle: 'Intelligent document retrieval',
-      smartDocRetrievalDesc: 'PDF/Word/Image multi-format parsing'
-    }
-  },
   time: {
     today: 'Today',
     yesterday: 'Yesterday',
@@ -4804,8 +4790,7 @@ export default {
     copySuffix: ' Copy',
     builtinModels: {
       title: 'Built-in Models',
-      description: 'Built-in models are visible to all workspaces. Sensitive information is hidden, and they cannot be edited or deleted.',
-      descriptionAdmin: 'Built-in models are visible to all workspaces. System administrators can edit configuration and credentials; deletion remains deployment-managed.',
+      description: 'Built-in models come from the deployment config. Sensitive fields are hidden and they cannot be deleted.',
       viewGuide: 'View Built-in Models Guide'
     },
     builtinTag: 'Built-in',
@@ -6181,14 +6166,6 @@ export default {
     connectionFailed: 'Connection failed',
     isRequired: 'is required',
     credentialsLabel: 'credentials',
-    gitlab: {
-      baseUrl: 'GitLab URL', accessToken: 'Personal access token', projects: 'GitLab projects',
-      projectsHint: 'Enter a project ID or namespace path (for example group/project), with optional branch and directories.',
-      project: 'Project', projectId: 'Project ID', projectIdPlaceholder: 'For example: 12345 or group/project',
-      ref: 'Branch', refPlaceholder: 'Leave empty to use the default branch',
-      paths: 'Directories', pathsPlaceholder: 'One directory per line; leave empty to sync the whole project',
-      addProject: 'Add project', projectRequired: 'Add at least one GitLab project',
-    },
     resourceHint: 'Select the spaces or folders to sync',
     untitled: 'Untitled',
     resourceLoadFailed: 'Failed to load resources',
@@ -6255,10 +6232,7 @@ export default {
       feishu_drive: 'Feishu Drive',
       lark_drive: 'Lark Drive',
       notion: 'Notion',
-      yuque: 'Yuque',
-      rss: 'RSS / Atom Feed',
-      ima: 'Tencent IMA',
-      gitlab: 'GitLab'
+      yuque: 'Yuque'
     },
     connectorDesc: {
       feishu: 'Sync documents, spreadsheets and files from Feishu Wiki',
@@ -6266,10 +6240,7 @@ export default {
       feishu_drive: 'Sync documents, spreadsheets and files from a Feishu Drive folder',
       lark_drive: 'Sync documents, spreadsheets and files from a Lark Drive folder (Feishu international)',
       notion: 'Sync pages and databases from Notion',
-      yuque: 'Sync documents from Yuque knowledge bases',
-      rss: 'Sync articles from RSS / Atom feeds',
-      ima: 'Sync documents, notes and files from Tencent IMA knowledge bases (AI sessions and video parses are not supported)',
-      gitlab: 'Sync files from GitLab projects'
+      yuque: 'Sync documents from Yuque knowledge bases'
     },
     drive: {
       folderTokenLabel: 'Drive folder token',
@@ -6289,14 +6260,8 @@ export default {
       appSecret: 'App Secret',
       integrationToken: 'Integration Token',
       apiToken: 'API Token',
-      imaClientId: 'IMA ClientID',
-      imaApiKey: 'IMA APIKey',
       baseUrl: 'Base URL (optional)',
-      baseUrlHint: 'Leave empty to use the default public cloud address. For private/enterprise deployments or when accessing via reverse proxy, enter your custom address (e.g. https://api-proxy.example.com).',
-      feedUrls: 'Feed URLs',
-      feedUrlsHint: 'One RSS / Atom feed URL per line; multiple feeds are supported.',
-      authHeaders: 'Custom headers (optional)',
-      authHeadersHint: 'For private feeds. One per line in "Name: Value" form, e.g. Authorization: Bearer xxxx'
+      baseUrlHint: 'Leave empty to use the default public cloud address. For private/enterprise deployments or when accessing via reverse proxy, enter your custom address (e.g. https://api-proxy.example.com).'
     },
     comingSoon: 'Coming soon',
     docHint: 'Get credentials at:',
@@ -6334,14 +6299,6 @@ export default {
     prereqStep3Brief_lark_drive: 'Configure app permissions',
     prereqStep3Desc_lark_drive: 'Enable drive:drive:readonly, drive:export:readonly, docx:document:readonly permissions',
     prereqOpenConsole_yuque: 'Open Yuque Token settings',
-    prereqBarText_ima: 'First time? Click to see the Tencent IMA OpenAPI setup guide',
-    prereqStep1Brief_ima: 'Enable IMA agent OpenAPI access',
-    prereqStep1Desc_ima: 'Sign in to https://ima.qq.com/agent-interface and apply for OpenAPI access',
-    prereqStep2Brief_ima: 'Obtain the ClientID and APIKey',
-    prereqStep2Desc_ima: 'Copy the ima-openapi-clientid and ima-openapi-apikey credentials from the agent-interface page',
-    prereqStep3Brief_ima: 'Grant the credential access to the target knowledge bases',
-    prereqStep3Desc_ima: 'In the IMA client, authorize the credential for the knowledge bases you want to sync; unauthorized bases will not appear in the list',
-    prereqOpenConsole_ima: 'Open Tencent IMA OpenAPI console',
     prereqBotBrief: 'Add "Bot" capability to your app',
     prereqBotDesc: 'Open Platform > Add App Capability > Bot > create version and publish',
     prereqPermBrief: 'Grant API permissions',
@@ -6707,6 +6664,7 @@ export default {
   userProfile: {
     title: 'User Profile',
     description: 'View your account info (user ID, username, email, registration time) and change your password.',
+    detailsTitle: 'Account details',
     changePassword: {
       label: 'Change password',
       description: 'Verify your current password, then set a new one. All signed-in sessions will be revoked and you will need to sign in again.',

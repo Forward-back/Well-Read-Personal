@@ -36,6 +36,7 @@ import {
   batchDeleteKnowledge,
   delKnowledgeDetails,
   batchReparseKnowledge,
+  clearKnowledgeBase,
   getKnowledgeSpans,
   getKnowledgeDetails,
   listKnowledgeFolders,
@@ -261,21 +262,12 @@ const goToParserSettings = () => {
   }
 }
 
-// 个人版只有 owner 一个主体：知识库的读、写、管理权都归 owner，
-// 不再存在部门共享或跨租户授权。
-const canEdit = computed(() => true);
-const canManage = computed(() => true);
-const canMutateKnowledge = computed(() => true);
-const canManageFolders = computed(() => true);
-const canDownloadKnowledge = computed(() => true);
-
 const knowledgeList = ref<Array<{ id: string; name: string; type?: string }>>([]);
 let { cardList, total, moreIndex, details, getKnowled, openMore, onVisibleChange: _onVisibleChange, getCardDetails, getfDetails } = useKnowledgeBase(kbId.value)
 
 const showKbDetailContextualGuide = computed(() => {
   return Boolean(kbId.value)
     && !isFAQ.value
-    && canEdit.value
     && !docListLoading.value
     && cardList.value.length === 0;
 });
@@ -346,6 +338,88 @@ let page = 1;
 let pageSize = 35;
 let scrollLoading = false;
 const resetPage = () => { page = 1; scrollLoading = false; };
+
+// Header "more" menu: clear knowledge base (async move-to-trash)
+const kbMoreVisible = ref(false);
+const clearingKnowledge = ref(false);
+let clearPollTimer: ReturnType<typeof setInterval> | null = null;
+let clearPollAttempts = 0;
+let clearPollGeneration = 0;
+
+function stopClearPoll() {
+  if (clearPollTimer) clearInterval(clearPollTimer);
+  clearPollTimer = null;
+  clearPollAttempts = 0;
+}
+
+function startClearPoll(targetKbId: string, generation: number) {
+  stopClearPoll();
+  clearPollTimer = setInterval(async () => {
+    if (generation !== clearPollGeneration || kbId.value !== targetKbId) {
+      stopClearPoll();
+      return;
+    }
+    clearPollAttempts += 1;
+    try {
+      const res: any = await listKnowledgeFiles(targetKbId, { page: 1, page_size: 1 });
+      const total = Number(res?.total ?? (Array.isArray(res?.data) ? res.data.length : 0));
+      if (total === 0) {
+        stopClearPoll();
+        clearingKnowledge.value = false;
+        MessagePlugin.success(t('knowledgeBase.clearKbSuccess'));
+        await loadKnowledgeFiles(targetKbId);
+        await loadFolderTree(targetKbId);
+        return;
+      }
+    } catch {
+      /* transient poll failure: keep trying */
+    }
+    if (clearPollAttempts >= 50) {
+      stopClearPoll();
+      clearingKnowledge.value = false;
+      MessagePlugin.warning(t('knowledgeBase.clearKbTimeout'));
+      await loadKnowledgeFiles(targetKbId);
+      await loadFolderTree(targetKbId);
+    }
+  }, 1200);
+}
+
+function confirmClearKnowledgeBase() {
+  kbMoreVisible.value = false;
+  if (!kbId.value || clearingKnowledge.value) return;
+  const targetKbId = kbId.value;
+  const kbName = kbInfo.value?.name || '';
+  const dialog = DialogPlugin.confirm({
+    header: t('knowledgeBase.clearKbTitle'),
+    body: t('knowledgeBase.clearKbConfirm', { name: kbName }),
+    theme: 'danger',
+    confirmBtn: t('knowledgeBase.clearKb'),
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      dialog.hide();
+      clearingKnowledge.value = true;
+      const generation = ++clearPollGeneration;
+      try {
+        const res = await clearKnowledgeBase(targetKbId);
+        if (generation !== clearPollGeneration) return;
+        const count = res?.data?.deleted_count ?? 0;
+        if (!count) {
+          clearingKnowledge.value = false;
+          MessagePlugin.info(t('knowledgeBase.clearKbEmpty'));
+          return;
+        }
+        MessagePlugin.info(t('knowledgeBase.clearKbStarted'));
+        selectedIds.value = new Set();
+        batchMode.value = false;
+        resetPage();
+        startClearPoll(targetKbId, generation);
+      } catch (error) {
+        clearingKnowledge.value = false;
+        MessagePlugin.error(error instanceof Error ? error.message : t('knowledgeBase.clearKbFailed'));
+      }
+    },
+  });
+}
 
 // Move state — inline in card menu
 const moveMenuMode = ref<'normal' | 'targets' | 'confirm'>('normal');
@@ -621,9 +695,8 @@ const folderMoveParentId = ref('');
 const folderMoving = ref(false);
 const folderTreeCollapsed = ref(readStoredFlag(FOLDER_TREE_COLLAPSED_KEY));
 const hasFolders = computed(() => (folderTree.value?.folders?.length ?? 0) > 0);
-// The folder column only earns its space once the knowledge base actually has
-// folders, so knowledge bases filled with single-file uploads look unchanged.
-const showFolderTree = computed(() => !isFAQ.value && (hasFolders.value || canEdit.value));
+// 单 owner 版非 FAQ 知识库始终展示文件夹栏。
+const showFolderTree = computed(() => !isFAQ.value);
 // Browsing lists one folder's own contents; filtering searches its whole
 // subtree. There is no mode switch: the list follows what the user is doing.
 const isFiltering = computed(() =>
@@ -1516,6 +1589,8 @@ onUnmounted(() => {
   window.removeEventListener('gaze:knowledge-file-drop', handleKnowledgeFileDrop as EventListener);
   window.removeEventListener('gaze:open-knowledge', handleOpenKnowledgeEvent as EventListener);
   stopMovePoll();
+  clearPollGeneration += 1;
+  stopClearPoll();
   if (timeout !== null) {
     clearTimeout(timeout);
     timeout = null;
@@ -2251,7 +2326,6 @@ const handleViewTrace = (index: number, item: KnowledgeCard) => {
 
 const confirmRebuildKnowledge = async (index: number, item: KnowledgeCard) => {
   if (isFAQ.value) return;
-  if (!canEdit.value) return;
   if (!item?.id) {
     MessagePlugin.warning(t('knowledgeEditor.messages.missingId'));
     return;
@@ -2564,7 +2638,7 @@ const {
   itemSelector: '.knowledge-card[data-select-id], .doc-list-row[data-select-id]',
   selectedIds,
   getItemId: (el) => el.dataset.selectId || null,
-  enabled: computed(() => canEdit.value && !isFAQ.value && cardList.value.length > 0),
+  enabled: computed(() => !isFAQ.value && cardList.value.length > 0),
   onSelectionStart: () => {
     batchMode.value = true;
   },
@@ -2575,7 +2649,7 @@ const isManualDraftKnowledge = (item: KnowledgeCard) =>
 
 const openKnowledgeItem = (item: KnowledgeCard) => {
   if (shouldSuppressDocClick()) return;
-  if (canEdit.value && isManualDraftKnowledge(item)) {
+  if (isManualDraftKnowledge(item)) {
     const index = cardList.value.findIndex((c) => c.id === item.id);
     if (index >= 0) {
       handleManualEdit(index, item);
@@ -2933,15 +3007,9 @@ async function createNewSession(value: string): Promise<void> {
             <div class="kb-title-actions">
               <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
                 :supported-file-types="[...supportedFileTypes]" />
-              <t-tooltip v-if="canManage && kbId" content="添加代码项目" placement="top">
+              <t-tooltip v-if="kbId" content="添加代码项目" placement="top">
                 <button type="button" class="kb-settings-button" @click="codeSourceVisible = true">
                   <t-icon name="code" size="16px" />
-                </button>
-              </t-tooltip>
-              <t-tooltip v-if="canManage && kbId" :content="$t('knowledgeBase.engineSync.title')" placement="top">
-                <button type="button" class="kb-settings-button" :disabled="engineSyncing"
-                  @click="handleTriggerEngineSync">
-                  <t-icon name="refresh" size="16px" />
                 </button>
               </t-tooltip>
               <t-tooltip v-if="kbId" :content="$t('graphView.entry.tooltip')" placement="top">
@@ -2950,16 +3018,59 @@ async function createNewSession(value: string): Promise<void> {
                   <t-icon name="relation" size="16px" />
                 </button>
               </t-tooltip>
-              <t-tooltip v-if="canManage" :content="$t('knowledgeBase.settings')" placement="top">
-                <button type="button" class="kb-settings-button" :disabled="!kbId" @click="handleOpenKBSettings">
-                  <t-icon name="setting" size="16px" />
+              <t-popup v-model:visible="kbMoreVisible" trigger="click" placement="bottom-right" overlay-class-name="card-more">
+                <button
+                  type="button"
+                  class="kb-settings-button"
+                  :aria-label="$t('knowledgeBase.moreActions')"
+                  :title="$t('knowledgeBase.moreActions')"
+                  :disabled="clearingKnowledge || !kbId"
+                >
+                  <t-loading v-if="clearingKnowledge" size="small" />
+                  <t-icon v-else name="more" size="16px" />
                 </button>
-              </t-tooltip>
-              <t-tooltip v-if="canManage && kbId" :content="$t('knowledgeBase.trash.title')" placement="top">
-                <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.trash.title')" @click="openTrashDialog">
-                  <t-icon name="delete" size="16px" />
-                </button>
-              </t-tooltip>
+                <template #content>
+                  <div class="kb-more-menu" @click.stop>
+                    <button
+                      type="button"
+                      class="kb-more-menu__item"
+                      :disabled="engineSyncing || !kbId"
+                      @click="kbMoreVisible = false; handleTriggerEngineSync()"
+                    >
+                      <t-icon name="refresh" size="15px" />
+                      <span>{{ $t('knowledgeBase.engineSync.title') }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="kb-more-menu__item"
+                      :disabled="!kbId"
+                      @click="kbMoreVisible = false; handleOpenKBSettings()"
+                    >
+                      <t-icon name="setting" size="15px" />
+                      <span>{{ $t('knowledgeBase.settings') }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="kb-more-menu__item"
+                      :disabled="!kbId"
+                      @click="kbMoreVisible = false; openTrashDialog()"
+                    >
+                      <t-icon name="delete" size="15px" />
+                      <span>{{ $t('knowledgeBase.trash.title') }}</span>
+                    </button>
+                    <div class="kb-more-menu__divider" aria-hidden="true" />
+                    <button
+                      type="button"
+                      class="kb-more-menu__item kb-more-menu__item--danger"
+                      :disabled="clearingKnowledge || !kbId"
+                      @click="confirmClearKnowledgeBase"
+                    >
+                      <t-icon name="close-circle" size="15px" />
+                      <span>{{ clearingKnowledge ? $t('knowledgeBase.clearingKb') : $t('knowledgeBase.clearKb') }}</span>
+                    </button>
+                  </div>
+                </template>
+              </t-popup>
             </div>
           </template>
         </PageTopbar>
@@ -2984,14 +3095,14 @@ async function createNewSession(value: string): Promise<void> {
       <!-- Gaze Browser / Graph (shown when gaze or graph tab is active) -->
       <div v-if="isGaze && (activeKbTab === 'gaze' || activeKbTab === 'graph')" class="gaze-main-area">
         <GazeBrowser v-if="kbId" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
-          :can-edit="canEdit" @open-source-doc="openSourceDoc" @status-change="onGazeStatusChange"
+          @open-source-doc="openSourceDoc" @status-change="onGazeStatusChange"
           @view-graph="onViewGazeInGraph" />
       </div>
 
       <template v-if="activeKbTab === 'documents' || !isGaze">
         <div class="knowledge-main">
           <KbFolderTree v-if="showFolderTree && !folderTreeCollapsed" :tree="folderTree" :selected-path="selectedFolderPath"
-            :loading="folderTreeLoading" :can-edit="canManageFolders"
+            :loading="folderTreeLoading"
             @select="handleFolderSelect" @update:collapsed="handleFolderTreeCollapsedChange"
             @rename="handleFolderRename" @create="openFolderCreate" @move="openFolderMove" @delete="handleFolderDelete"
             @drop-move="handleFolderDrop" />
@@ -3089,7 +3200,7 @@ async function createNewSession(value: string): Promise<void> {
                           </div>
                         </template>
                       </div>
-                      <div v-if="canEdit" class="tag-filter-panel__footer">
+                      <div class="tag-filter-panel__footer">
                         <t-button variant="text" size="small" class="tag-manage-link" @click="openTagManageDrawer">
                           {{ $t('knowledgeBase.tagManageLink') }}
                         </t-button>
@@ -3217,7 +3328,7 @@ async function createNewSession(value: string): Promise<void> {
                       </button>
                     </t-tooltip>
                   </div>
-                  <div v-if="canEdit" class="doc-filter-actions">
+                  <div class="doc-filter-actions">
                     <KbUploadSourceDropdown ref="uploadSourceRef" :accept-file-types="acceptFileTypes"
                       :supported-file-types="[...supportedFileTypes]" include-manual trigger-icon="file-add"
                       trigger-class="content-bar-icon-btn" data-guide="kb-detail-add-doc"
@@ -3258,9 +3369,6 @@ async function createNewSession(value: string): Promise<void> {
                     :folders="currentChildFolders" :folder-options="folderOptions"
                     :selected-ids="selectedIds"
                     :batch-mode="batchMode"
-                    :can-edit="canEdit"
-                    :can-download="canDownloadKnowledge"
-                    :can-mutate-knowledge="canMutateKnowledge"
                     :trace-available-by-id="traceAvailableById"
                     :tag-list="tagList"
                     :move-menu-mode="moveMenuMode"
@@ -3286,7 +3394,6 @@ async function createNewSession(value: string): Promise<void> {
                 <template v-else-if="(cardList.length || currentChildFolders.length) && viewMode === 'list'">
                   <DocumentListView :items="cardList" :folders="currentChildFolders" :folder-options="folderOptions"
                     :selected-ids="selectedIds" :tag-list="tagList"
-                    :can-edit="canEdit" :can-download="canDownloadKnowledge" :can-mutate-knowledge="canMutateKnowledge"
                     :trace-visible-ids="traceAvailableById"
                     :move-menu-mode="moveMenuMode"
                     :move-target-kbs="moveTargetKbs"
@@ -3316,9 +3423,6 @@ async function createNewSession(value: string): Promise<void> {
                     :empty-text="$t('knowledgeBase.boardEmpty')"
                     :load-more-text="$t('knowledgeBase.boardLoadMore')"
                     :selected-ids="selectedIds"
-                    :can-edit="canEdit"
-                    :can-download="canDownloadKnowledge"
-                    :can-mutate-knowledge="canMutateKnowledge"
                     :trace-visible-ids="traceAvailableById"
                     :folder-options="folderOptions"
                     :move-menu-mode="moveMenuMode"
@@ -3357,7 +3461,7 @@ async function createNewSession(value: string): Promise<void> {
               <div class="doc-batch-bar-anchor" v-show="batchMode || selectedIds.size > 0">
                 <DocumentBatchBar :count="selectedIds.size" :delete-loading="batchDeleting"
                   :reparse-loading="batchReparsing" :tag-loading="batchTagging" :visible="batchMode || selectedIds.size > 0"
-                  :show-move-to-folder="canEdit" :folder-options="folderOptions"
+                  :folder-options="folderOptions"
                   @cancel="handleBatchCancel" @delete="confirmBatchDelete" @reparse="confirmBatchReparse"
                   @batch-tag="handleBatchTag"
                   @move-to-folder="(path: string) => moveKnowledgeIntoFolder(Array.from(selectedIds), path)" />
@@ -3368,8 +3472,7 @@ async function createNewSession(value: string): Promise<void> {
       </template>
 
       <!-- DocContent drawer (shared by documents tab and gaze source refs) -->
-      <DocContent ref="docContentRef" :visible="isCardDetails" :details="details" :canEditKB="canEdit"
-        :canManageKB="canManage" :canDownloadKB="canDownloadKnowledge" :kbId="kbId" :initialTab="docInitialTab"
+      <DocContent ref="docContentRef" :visible="isCardDetails" :details="details" :kbId="kbId" :initialTab="docInitialTab"
         :initialChunkId="pendingChunkId"
         @closeDoc="closeDoc" @getDoc="getDoc" @summaryStateChange="syncDocumentSummaryState"
         @contentCommitted="onDocContentCommitted">
@@ -3466,14 +3569,14 @@ async function createNewSession(value: string): Promise<void> {
   <!-- 标签编辑弹窗 -->
   <TagEditDialog :visible="tagEditDialogVisible"
     :knowledge-name="tagEditTarget?.display_name || tagEditTarget?.file_name || tagEditTarget?.title || ''"
-    :kb-id="kbId" :tag-list="tagList" :selected-tags="tagEditTarget?.tags || []" :can-manage="canEdit"
+    :kb-id="kbId" :tag-list="tagList" :selected-tags="tagEditTarget?.tags || []"
     @update:visible="tagEditDialogVisible = $event" @confirm="onTagEditConfirm" @tag-created="loadTags(kbId, true)"
     @open-manage="openTagManageFromEditDialog" />
 
   <!-- 批量打标签弹窗 -->
   <BatchTagDialog :visible="batchTagDialogVisible"
     :count="selectedIds.size" :kb-id="kbId" :tag-list="tagList"
-    :pre-selected-tag-ids="batchTagPreSelectedIds" :can-manage="canEdit"
+    :pre-selected-tag-ids="batchTagPreSelectedIds"
     :confirm-loading="batchTagging"
     @update:visible="batchTagDialogVisible = $event" @confirm="onBatchTagConfirm"
     @tag-created="loadTags(kbId, true)" @open-manage="openTagManageFromBatchDialog" />
@@ -4577,21 +4680,25 @@ async function createNewSession(value: string): Promise<void> {
 .kb-settings-button {
   width: 30px;
   height: 30px;
-  border: none;
-  border-radius: 50%;
-  background: var(--td-bg-color-secondarycontainer);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--td-text-color-secondary);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   padding: 0;
 
   &:hover:not(:disabled) {
-    background: var(--td-success-color-light);
-    color: var(--td-brand-color);
-    box-shadow: none;
+    background: var(--td-bg-color-secondarycontainer);
+    color: var(--td-text-color-primary);
+  }
+
+  &:focus-visible {
+    border-color: var(--td-brand-color);
+    outline: none;
   }
 
   &:disabled {
@@ -4600,7 +4707,53 @@ async function createNewSession(value: string): Promise<void> {
   }
 
   :deep(.t-icon) {
-    font-size: 18px;
+    font-size: 16px;
+  }
+}
+
+.kb-more-menu {
+  min-width: 168px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.kb-more-menu__divider {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--td-component-stroke);
+}
+
+.kb-more-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--td-text-color-primary);
+  cursor: pointer;
+  text-align: left;
+
+  &:hover:not(:disabled) {
+    background: var(--td-bg-color-container-hover);
+  }
+
+  &--danger {
+    color: var(--td-error-color);
+
+    &:hover:not(:disabled) {
+      background: var(--td-error-color-1);
+    }
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 }
 

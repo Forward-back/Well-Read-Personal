@@ -14,6 +14,7 @@ const fs = require('fs')
 const path = require('path')
 const os = require('os')
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 
 const ROOT = path.resolve(__dirname, '../../..')
 const CHROME = process.env.CHROME_PATH || 'D:/chrome-for-test/chrome/win64-157.0.8103.38/chrome-win64/chrome.exe'
@@ -64,12 +65,7 @@ async function main() {
 
   try {
     await page.goto(`${BASE}/login`, { waitUntil: 'networkidle2' })
-    await page.waitForSelector('input[type=password]', { timeout: 20000 })
-    const emailInput = (await page.$('input[type=email]')) || (await page.$('input[type=text]'))
-    await emailInput.type(env.OWNER_EMAIL)
-    await (await page.$('input[type=password]')).type(env.OWNER_PASSWORD)
-    await page.keyboard.press('Enter')
-    await page.waitForFunction(() => !!localStorage.getItem('gaze_token'), { timeout: 20000 })
+    await loginViaTerminal(page, env)
     record('login', 'ok')
 
     // The ?session= deep link only loads inside the selected workspace, so

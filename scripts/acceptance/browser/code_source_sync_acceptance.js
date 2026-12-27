@@ -18,6 +18,7 @@
  * Env: CHROME_PATH, ACCEPT_OUT, WELLREAD_API, WELLREAD_APP_CONTAINER.
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -142,17 +143,7 @@ async function main() {
 
   try {
     await page.goto(BASE + '/', { waitUntil: 'networkidle2' })
-    await page.waitForSelector('input[type=password]', { timeout: 20000 })
-    const emailInput = await page.$('input[type=text]')
-    await emailInput.click({ clickCount: 3 })
-    await emailInput.type(env.OWNER_EMAIL)
-    const pwdInput = await page.$('input[type=password]')
-    await pwdInput.click({ clickCount: 3 })
-    await pwdInput.type(env.OWNER_PASSWORD)
-    await Promise.all([
-      page.waitForFunction(() => location.pathname === '/', { timeout: 20000 }),
-      page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '登录').click()),
-    ])
+    await loginViaTerminal(page, env)
     apiToken = await page.evaluate(() => localStorage.getItem('gaze_token'))
     check('login', !!apiToken, 'owner login via UI')
 

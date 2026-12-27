@@ -8,6 +8,7 @@
  *     node scripts/acceptance/browser/review_v3_parity_acceptance.js
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -90,13 +91,7 @@ async function api(page, method, url, body) {
 
 async function login(page) {
   await page.goto(BASE + '/', { waitUntil: 'networkidle2' })
-  await page.waitForSelector('input[type="password"]', { timeout: 20000 })
-  await setInput(page, 'input[type="text"]', env.OWNER_EMAIL)
-  await setInput(page, 'input[type="password"]', env.OWNER_PASSWORD)
-  await Promise.all([
-    page.waitForFunction(() => location.pathname === '/', { timeout: 20000 }),
-    clickText(page, 'button', '登录', { exact: true }),
-  ])
+  await loginViaTerminal(page, env)
 }
 
 async function pickSelect(page, testId, text) {

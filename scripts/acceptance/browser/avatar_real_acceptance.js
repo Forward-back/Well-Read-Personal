@@ -7,6 +7,7 @@
  *     node scripts/acceptance/browser/avatar_real_acceptance.js
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const fs = require('fs')
 const path = require('path')
 
@@ -63,18 +64,7 @@ async function main() {
   let originalAvatar = ''
   try {
     await page.goto(BASE + '/', { waitUntil: 'networkidle2' })
-    await page.waitForSelector('input[type="password"]')
-    const email = await page.$('input[type="text"]')
-    await email.click({ clickCount: 3 })
-    await email.type(env.OWNER_EMAIL)
-    const password = await page.$('input[type="password"]')
-    await password.click({ clickCount: 3 })
-    await password.type(env.OWNER_PASSWORD)
-    await Promise.all([
-      page.waitForFunction(() => location.pathname === '/'),
-      page.evaluate(() => [...document.querySelectorAll('button')]
-        .find((button) => button.innerText.trim() === '登录')?.click()),
-    ])
+    await loginViaTerminal(page, env)
 
     const before = await me()
     const original = before?.avatar || ''

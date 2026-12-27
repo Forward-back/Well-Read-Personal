@@ -30,14 +30,14 @@ function evaluate(name: string): unknown {
 const navItems = evaluate('navItems') as { value: Array<{ key: string }> }
 const legacySectionMap = evaluate('LEGACY_SECTION_MAP') as Record<string, string>
 
-test('personal settings sidebar exposes exactly seven panes', () => {
+test('personal settings sidebar exposes exactly five panes', () => {
   assert.deepEqual(
     Array.from(navItems.value, (item) => item.key),
-    ['account', 'ui', 'models', 'agent', 'integrations', 'health', 'about'],
+    ['account', 'ui', 'models', 'agent', 'integrations'],
   )
 })
 
-test('legacy section links map onto the seven panes', () => {
+test('legacy section links map onto the five panes', () => {
   const paneKeys = new Set(Array.from(navItems.value, (item) => item.key))
   for (const target of Object.values(legacySectionMap)) {
     assert.ok(paneKeys.has(target), `legacy target ${target} must be a pane key`)

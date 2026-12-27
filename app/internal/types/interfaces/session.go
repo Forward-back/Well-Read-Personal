@@ -107,6 +107,9 @@ type SessionRepository interface {
 	// Returns the number of rows affected; 0 means the session doesn't exist or is
 	// not visible to this caller.
 	SetPinned(ctx context.Context, tenantID uint64, userID string, id string, pinned bool) (int64, error)
+	// TouchActivity bumps updated_at for one session without changing any other
+	// column, so unpinned session lists order by real conversation activity.
+	TouchActivity(ctx context.Context, tenantID uint64, userID string, id string) (int64, error)
 	// Delete deletes a session visible to the tenant/user scope.
 	Delete(ctx context.Context, tenantID uint64, userID string, id string) (int64, error)
 	// BatchDelete deletes multiple sessions visible to the tenant/user scope.

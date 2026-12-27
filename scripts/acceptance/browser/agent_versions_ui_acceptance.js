@@ -8,6 +8,7 @@
  *     node scripts/acceptance/browser/agent_versions_ui_acceptance.js
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -56,12 +57,7 @@ async function main() {
   page.on('pageerror', (e) => consoleErrors.push(String(e)))
 
   await page.goto(`${BASE}/login`, { waitUntil: 'networkidle2' })
-  await page.waitForSelector('input[type=password]', { timeout: 20000 })
-  const emailInput = (await page.$('input[type=email]')) || (await page.$('input[type=text]'))
-  await emailInput.type(env.OWNER_EMAIL)
-  await (await page.$('input[type=password]')).type(env.OWNER_PASSWORD)
-  await page.keyboard.press('Enter')
-  await page.waitForFunction(() => !!localStorage.getItem('gaze_token'), { timeout: 20000 })
+  await loginViaTerminal(page, env)
   record('login', 'ok')
 
   await page.goto(`${BASE}/platform/agent?session=${SESSION_ID}`, { waitUntil: 'networkidle2' })

@@ -355,7 +355,7 @@ func TestCopyKnowledgeBase_Defenses(t *testing.T) {
 		srcKB.GraphEnabled = true
 		srcKB.CardCoarseEnabled = true
 		srcKB.IndexingStrategy = types.IndexingStrategy{
-			VectorEnabled: true, KeywordEnabled: true, GraphEnabled: true,
+			VectorEnabled: true, KeywordEnabled: true,
 		}
 		srcKB.QuestionGenerationConfig = &types.QuestionGenerationConfig{Enabled: true, QuestionCount: 3}
 		repo.rows["src"] = srcKB
@@ -367,7 +367,6 @@ func TestCopyKnowledgeBase_Defenses(t *testing.T) {
 		require.NotNil(t, stored)
 		assert.True(t, stored.GraphEnabled)
 		assert.True(t, stored.CardCoarseEnabled)
-		assert.True(t, stored.IndexingStrategy.GraphEnabled)
 		require.NotNil(t, stored.QuestionGenerationConfig)
 		assert.True(t, stored.QuestionGenerationConfig.Enabled)
 	})
@@ -462,19 +461,12 @@ func TestDuplicateKnowledgeBase_CreatesSettingsOnlyDuplicate(t *testing.T) {
 		VLMConfig:             types.VLMConfig{Enabled: true, ModelID: "vlm-1"},
 		ASRConfig:             types.ASRConfig{Enabled: true, ModelID: "asr-1", Language: "zh"},
 		StorageProviderConfig: &types.StorageProviderConfig{Provider: "local"},
-		ExtractConfig: &types.ExtractConfig{
-			Enabled: true,
-			Text:    "extract entities",
-			Tags:    []string{"product"},
-			Nodes:   []*types.GraphNode{{Name: "Product"}},
-		},
 		QuestionGenerationConfig: &types.QuestionGenerationConfig{Enabled: true, QuestionCount: 5},
 		GazeConfig:               &types.GazeConfig{SynthesisModelID: "gaze-llm"},
 		IndexingStrategy: types.IndexingStrategy{
 			VectorEnabled:  true,
 			KeywordEnabled: true,
 			GazeEnabled:    true,
-			GraphEnabled:   true,
 		},
 		IsPinned:        true,
 		KnowledgeCount:  9,
@@ -502,8 +494,6 @@ func TestDuplicateKnowledgeBase_CreatesSettingsOnlyDuplicate(t *testing.T) {
 	assert.Equal(t, source.ASRConfig, target.ASRConfig)
 	require.NotNil(t, target.StorageProviderConfig)
 	assert.Equal(t, "local", target.StorageProviderConfig.Provider)
-	require.NotNil(t, target.ExtractConfig)
-	assert.Equal(t, source.ExtractConfig.Text, target.ExtractConfig.Text)
 	require.NotNil(t, target.QuestionGenerationConfig)
 	assert.Equal(t, 5, target.QuestionGenerationConfig.QuestionCount)
 	require.NotNil(t, target.GazeConfig)

@@ -23,27 +23,3 @@ type WebSearchProviderRepository interface {
 	// ClearDefault clears the default flag for all providers of a tenant, optionally excluding one
 	ClearDefault(ctx context.Context, tenantID uint64, excludeID string) error
 }
-
-// WebSearchProviderService defines the service interface for web search provider management.
-// Tenant isolation is enforced by the handler layer (getOwned pattern).
-// Service methods operate on entities whose TenantID is already verified.
-type WebSearchProviderService interface {
-	// CreateProvider creates a new web search provider.
-	// provider.TenantID must be set by the caller (handler).
-	CreateProvider(ctx context.Context, provider *types.WebSearchProviderEntity) error
-	// UpdateProvider updates an existing provider.
-	// provider.TenantID must be set by the caller (handler) for the repository WHERE clause.
-	UpdateProvider(ctx context.Context, provider *types.WebSearchProviderEntity) error
-	// DeleteProvider deletes a provider by tenant + id.
-	DeleteProvider(ctx context.Context, tenantID uint64, id string) error
-
-	// UpdateProviderCredentials writes one or more credential fields.
-	// apiKey nil means "do not touch"; empty string is a no-op (clearing
-	// goes through ClearProviderCredential). Returns the updated entity.
-	UpdateProviderCredentials(
-		ctx context.Context, tenantID uint64, id string, apiKey *string,
-	) (*types.WebSearchProviderEntity, error)
-	// ClearProviderCredential removes a single credential field. Currently
-	// only "api_key" is recognized. Idempotent on already-empty fields.
-	ClearProviderCredential(ctx context.Context, tenantID uint64, id, field string) error
-}

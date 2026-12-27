@@ -28,10 +28,10 @@ const unknownFileType = "unknown"
 // and the worker's post-download re-check. Keeping one set avoids the drift
 // that let direct upload accept xlsx while URL import rejected it (#2447).
 var supportedImportFileExtensions = map[string]struct{}{
-	"pdf": {}, "txt": {}, "docx": {}, "doc": {}, "epub": {},
+	"pdf": {}, "txt": {}, "docx": {}, "doc": {}, "docm": {}, "odt": {}, "rtf": {}, "epub": {},
 	"html": {}, "htm": {}, "mhtml": {}, "md": {}, "markdown": {},
 	"png": {}, "jpg": {}, "jpeg": {}, "gif": {},
-	"csv": {}, "xlsx": {}, "xls": {}, "pptx": {}, "ppt": {}, "json": {},
+	"csv": {}, "xlsx": {}, "xls": {}, "xlsm": {}, "ods": {}, "pptx": {}, "ppt": {}, "pptm": {}, "odp": {}, "json": {},
 	"mp3": {}, "wav": {}, "m4a": {}, "flac": {}, "ogg": {},
 }
 

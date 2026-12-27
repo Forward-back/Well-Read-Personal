@@ -370,14 +370,20 @@ onMounted(load)
 .agent-settings {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 0;
 }
 
 .block {
-  border: 1px solid var(--td-component-border);
-  border-radius: 8px;
-  padding: 20px;
-  background: var(--td-bg-color-container);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.block + .block {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--td-component-stroke);
 }
 
 .block__header {

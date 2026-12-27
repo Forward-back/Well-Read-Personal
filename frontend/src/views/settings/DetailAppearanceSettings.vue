@@ -46,6 +46,9 @@
       </div>
     </div>
 
+    <details class="appearance-advanced">
+      <summary>{{ $t('detailAppearance.advancedTitle') }}</summary>
+
     <div class="setting-row">
       <div class="setting-info">
         <label>{{ $t('detailAppearance.transparency') }}</label>
@@ -183,6 +186,8 @@
         </div>
       </div>
     </div>
+
+    </details>
 
     <div class="appearance-footer">
       <t-button variant="text" size="small" @click="handleReset">{{ $t('detailAppearance.resetAll') }}</t-button>
@@ -472,7 +477,7 @@ const handleReset = () => {
 
   &.is-active,
   &:focus-visible {
-    outline: 2px solid #07c05f;
+    outline: 2px solid var(--td-brand-color);
     outline-offset: 2px;
   }
 }
@@ -524,6 +529,19 @@ const handleReset = () => {
   font-size: 13px;
   color: var(--td-text-color-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+.appearance-advanced {
+  margin-top: 8px;
+  border-top: 1px solid var(--td-component-stroke);
+
+  summary {
+    padding: 12px 0;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--td-text-color-secondary);
+    user-select: none;
+  }
 }
 
 .appearance-footer {

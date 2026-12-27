@@ -46,7 +46,6 @@ type RouterParams struct {
 	TenantAPIKeyService          interfaces.TenantAPIKeyService
 	AgentRuntimeHandler          *handler.AgentRuntimeHandler
 	MemoryRuntimeHandler         *handler.MemoryRuntimeHandler
-	WebSearchRuntimeHandler      *handler.WebSearchRuntimeHandler
 	ChunkHandler                 *handler.ChunkHandler
 	SessionHandler               *session.Handler
 	MessageHandler               *handler.MessageHandler
@@ -173,7 +172,6 @@ func NewRouter(params RouterParams) *gin.Engine {
 		serveKBScopedFiles(v1, params.KBService, params.FileService, params.StorageBackendResolver, params.ResourceCatalog)
 		RegisterAgentRuntimeRoutes(v1, params.AgentRuntimeHandler, apiKeyGuards)
 		RegisterMemoryRuntimeRoutes(v1, params.MemoryRuntimeHandler, apiKeyGuards)
-		RegisterWebSearchRuntimeRoutes(v1, params.WebSearchRuntimeHandler, apiKeyGuards)
 		RegisterChunkRoutes(v1, params.ChunkHandler, apiKeyGuards)
 		RegisterSessionRoutes(v1, params.SessionHandler, params.MessageSuggestionHandler, apiKeyGuards)
 		RegisterChatRoutes(v1, params.SessionHandler, apiKeyGuards)

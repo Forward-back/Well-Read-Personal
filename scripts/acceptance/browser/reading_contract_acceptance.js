@@ -14,6 +14,7 @@
  *     node scripts/acceptance/browser/reading_contract_acceptance.js
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const { execSync } = require('child_process')
 const crypto = require('crypto')
 const fs = require('fs')
@@ -253,13 +254,7 @@ async function main() {
 
   const login = async () => {
     await page.goto(BASE + '/', { waitUntil: 'networkidle2' })
-    await page.waitForSelector('input[type="password"]', { timeout: 30000 })
-    await setInput('input[type="text"]', env.OWNER_EMAIL)
-    await setInput('input[type="password"]', env.OWNER_PASSWORD)
-    await Promise.all([
-      page.waitForFunction(() => location.pathname === '/', { timeout: 30000 }),
-      clickText('button', '登录', { exact: true }),
-    ])
+    await loginViaTerminal(page, env)
     record('login', 'owner signed in')
   }
 

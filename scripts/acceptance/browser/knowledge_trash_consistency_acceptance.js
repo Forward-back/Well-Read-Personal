@@ -15,6 +15,7 @@
  *     node scripts/acceptance/browser/knowledge_trash_consistency_acceptance.js
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -117,17 +118,7 @@ async function main() {
   try {
     // ---- login -------------------------------------------------------------
     await page.goto(BASE + '/', { waitUntil: 'networkidle2' })
-    await page.waitForSelector('input[type=password]', { timeout: 20000 })
-    const emailInput = await page.$('input[type=text]')
-    await emailInput.click({ clickCount: 3 })
-    await emailInput.type(env.OWNER_EMAIL)
-    const pwdInput = await page.$('input[type=password]')
-    await pwdInput.click({ clickCount: 3 })
-    await pwdInput.type(env.OWNER_PASSWORD)
-    await Promise.all([
-      page.waitForFunction(() => location.pathname === '/', { timeout: 20000 }),
-      page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '登录').click()),
-    ])
+    await loginViaTerminal(page, env)
     record('login', 'owner logged in')
 
     const tenantId = Number(psql('select id from tenants order by id limit 1'))
@@ -270,8 +261,16 @@ async function main() {
 
     // ---- browser: restore docA from trash dialog ---------------------------
     await page.goto(BASE + '/platform/knowledge-bases/' + kbId, { waitUntil: 'networkidle2' })
-    await page.waitForSelector('button[aria-label="回收站"]', { timeout: 30000 })
-    await page.click('button[aria-label="回收站"]')
+    await page.waitForSelector('button[aria-label="更多操作"]', { timeout: 30000 })
+    await page.click('button[aria-label="更多操作"]')
+    await page.waitForFunction(
+      () => [...document.querySelectorAll('.kb-more-menu__item')].some((b) => (b.innerText || '').includes('回收站')),
+      { timeout: 10000 },
+    )
+    await page.evaluate(() => {
+      const item = [...document.querySelectorAll('.kb-more-menu__item')].find((b) => (b.innerText || '').includes('回收站'))
+      item?.click()
+    })
     await page.waitForSelector('.kb-trash-dialog .kb-trash-row', { timeout: 30000 })
     const rowsBefore = await page.$$eval('.kb-trash-row', (rows) => rows.length)
     check('ui-trash-rows', rowsBefore === 3, `trash dialog rows=${rowsBefore}`)

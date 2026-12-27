@@ -78,9 +78,8 @@ func (s *gazeEnqueueFailureChunkService) ListChunksByKnowledgeID(
 
 type gazeEnqueueFailureTaskQueue struct {
 	interfaces.TaskEnqueuer
-	taskTypes       []string
-	extractChunkIDs []string
-	gazeErr         error
+	taskTypes []string
+	gazeErr   error
 }
 
 func (q *gazeEnqueueFailureTaskQueue) Enqueue(
@@ -90,12 +89,6 @@ func (q *gazeEnqueueFailureTaskQueue) Enqueue(
 	q.taskTypes = append(q.taskTypes, task.Type())
 	if task.Type() == types.TypeGazeIngest {
 		return nil, q.gazeErr
-	}
-	if task.Type() == types.TypeChunkExtract {
-		var payload types.ExtractChunkPayload
-		if err := json.Unmarshal(task.Payload(), &payload); err == nil {
-			q.extractChunkIDs = append(q.extractChunkIDs, payload.ChunkID)
-		}
 	}
 	return &asynq.TaskInfo{ID: "queued", Type: task.Type()}, nil
 }

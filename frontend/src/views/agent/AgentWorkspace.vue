@@ -409,25 +409,6 @@
             <span class="agent-chat__empty-icon"><ChatIcon /></span>
             <strong>{{ $t('agentWorkspace.emptyTitle') }}</strong>
             <p>{{ $t('agentWorkspace.chatEmpty', { name: agentName }) }}</p>
-            <div class="agent-chat__empty-actions">
-              <button
-                v-if="workspaces.length"
-                type="button"
-                class="agent-btn is-primary"
-                @click="openNewSessionFromTopbar"
-              >
-                <AddIcon />
-                {{ $t('agentWorkspace.newSession') }}
-              </button>
-              <button v-else type="button" class="agent-btn is-primary" @click="openWorkspaceDialog()">
-                <AddIcon />
-                {{ $t('agentWorkspace.newWorkspace') }}
-              </button>
-              <button v-if="workspaces.length" type="button" class="agent-btn" @click="historyDialogVisible = true">
-                <HistoryIcon />
-                {{ $t('agentWorkspace.history') }}
-              </button>
-            </div>
           </div>
           <div v-else class="agent-timeline">
             <template v-for="message in visibleHistoryMessages" :key="message.id">
@@ -5406,7 +5387,7 @@ html[theme-mode="dark"] .agent-page {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   padding: 24px;
   color: var(--ag-muted);
   font-size: 13px;
@@ -5429,16 +5410,9 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-chat__empty p {
+  max-width: 260px;
   margin: 0;
-}
-
-.agent-chat__empty-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  max-width: 220px;
-  margin-top: 8px;
+  line-height: 1.6;
 }
 
 .agent-workspaces__empty {

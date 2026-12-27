@@ -2,115 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  groupPostprocessGraphSpans,
+  CANONICAL_TRACE_STAGES,
+  describeTraceNode,
   summarizePostprocessTasks,
+  traceKindLabelKey,
   type KnowledgeTraceNode,
 } from './knowledgeTrace.ts'
-
-function graphChunk(index: number, overrides: Partial<KnowledgeTraceNode> = {}): KnowledgeTraceNode {
-  return {
-    span_id: `graph-${index}`,
-    parent_span_id: 'postprocess',
-    name: `postprocess.graph.chunk[${index}]`,
-    kind: 'subspan',
-    status: 'done',
-    started_at: `2026-07-21T08:00:0${index}.000Z`,
-    finished_at: `2026-07-21T08:00:0${index + 2}.000Z`,
-    duration_ms: 2000,
-    ...overrides,
-  }
-}
-
-test('groups graph chunks and reports their wall-clock duration', () => {
-  const summary: KnowledgeTraceNode = {
-    span_id: 'summary',
-    name: 'postprocess.summary',
-    kind: 'subspan',
-    status: 'done',
-  }
-  const stage: KnowledgeTraceNode = {
-    span_id: 'postprocess',
-    name: 'postprocess',
-    kind: 'stage',
-    status: 'done',
-    children: [summary, graphChunk(0), graphChunk(1)],
-  }
-
-  const grouped = groupPostprocessGraphSpans(stage)
-  assert.equal(grouped.children?.length, 2)
-  assert.equal(grouped.children?.[0], summary)
-
-  const graph = grouped.children?.[1]
-  assert.equal(graph?.name, 'postprocess.graph')
-  assert.equal(graph?.status, 'done')
-  assert.equal(graph?.duration_ms, 3000)
-  assert.equal(graph?.children?.length, 2)
-  assert.deepEqual(graph?.output, {
-    chunk_count: 2,
-    status_counts: { done: 2 },
-  })
-})
-
-test('keeps graph group live while any graph chunk is running', () => {
-  const stage: KnowledgeTraceNode = {
-    span_id: 'postprocess',
-    name: 'postprocess',
-    kind: 'stage',
-    status: 'done',
-    children: [
-      graphChunk(0),
-      graphChunk(1, { status: 'running', finished_at: null, duration_ms: undefined }),
-    ],
-  }
-
-  const graph = groupPostprocessGraphSpans(stage).children?.[0]
-  assert.equal(graph?.status, 'running')
-  assert.equal(graph?.finished_at, null)
-  assert.equal(graph?.duration_ms, undefined)
-})
-
-test('surfaces a failed graph chunk on the aggregate graph row', () => {
-  const stage: KnowledgeTraceNode = {
-    span_id: 'postprocess',
-    name: 'postprocess',
-    kind: 'stage',
-    status: 'done',
-    children: [graphChunk(0), graphChunk(1, { status: 'failed' })],
-  }
-
-  const graph = groupPostprocessGraphSpans(stage).children?.[0]
-  assert.equal(graph?.status, 'failed')
-  assert.equal(graph?.duration_ms, 3000)
-})
-
-test('keeps the aggregate running until all graph chunks are terminal', () => {
-  const stage: KnowledgeTraceNode = {
-    span_id: 'postprocess',
-    name: 'postprocess',
-    kind: 'stage',
-    status: 'done',
-    children: [
-      graphChunk(0, { status: 'failed' }),
-      graphChunk(1, { status: 'running', finished_at: null, duration_ms: undefined }),
-    ],
-  }
-
-  const graph = groupPostprocessGraphSpans(stage).children?.[0]
-  assert.equal(graph?.status, 'running')
-  assert.equal(graph?.duration_ms, undefined)
-})
-
-test('leaves postprocess unchanged when it has no graph chunks', () => {
-  const stage: KnowledgeTraceNode = {
-    span_id: 'postprocess',
-    name: 'postprocess',
-    kind: 'stage',
-    status: 'done',
-    children: [],
-  }
-
-  assert.equal(groupPostprocessGraphSpans(stage), stage)
-})
 
 test('summarizes asynchronous postprocess leaf tasks', () => {
   const trace: KnowledgeTraceNode = {
@@ -124,14 +21,13 @@ test('summarizes asynchronous postprocess leaf tasks', () => {
         status: 'done',
         children: [
           { name: 'postprocess.summary', kind: 'subspan', status: 'done' },
-          { name: 'postprocess.question', kind: 'subspan', status: 'running' },
           {
-            name: 'postprocess.graph',
-            kind: 'group',
-            status: 'failed',
+            name: 'postprocess.question',
+            kind: 'subspan',
+            status: 'running',
             children: [
-              { name: 'postprocess.graph.chunk[0]', kind: 'subspan', status: 'failed' },
-              { name: 'postprocess.graph.chunk[1]', kind: 'subspan', status: 'pending' },
+              { name: 'postprocess.question.batch[0]', kind: 'subspan', status: 'done' },
+              { name: 'postprocess.question.batch[1]', kind: 'subspan', status: 'running' },
             ],
           },
         ],
@@ -140,11 +36,11 @@ test('summarizes asynchronous postprocess leaf tasks', () => {
   }
 
   assert.deepEqual(summarizePostprocessTasks(trace), {
-    running: 2,
-    failed: 1,
-    completed: 1,
+    running: 1,
+    failed: 0,
+    completed: 2,
     other: 0,
-    total: 4,
+    total: 3,
   })
 })
 
@@ -156,4 +52,77 @@ test('returns an empty postprocess summary when no trace is available', () => {
     other: 0,
     total: 0,
   })
+})
+
+test('describes the root and every canonical stage', () => {
+  assert.deepEqual(describeTraceNode({ name: 'knowledge_processing', isRoot: true }), {
+    labelKey: 'knowledgeStages.root',
+    kind: 'root',
+  })
+  for (const stage of CANONICAL_TRACE_STAGES) {
+    assert.deepEqual(describeTraceNode({ name: stage, isStage: true }), {
+      labelKey: `knowledgeStages.stage.${stage}`,
+      kind: 'stage',
+    })
+  }
+  assert.deepEqual(describeTraceNode({ name: 'future_stage', isStage: true }), {
+    labelKey: null,
+    kind: 'stage',
+  })
+})
+
+test('maps current pipeline subspan names and 1-based ordinals', () => {
+  assert.deepEqual(describeTraceNode({ name: 'multimodal.image[0]', kind: 'generation' }), {
+    labelKey: 'knowledgeStages.span.image',
+    labelParams: { n: 1 },
+    kind: 'generation',
+  })
+  assert.deepEqual(describeTraceNode({ name: 'postprocess.summary', kind: 'subspan' }), {
+    labelKey: 'knowledgeStages.span.summary',
+    kind: 'subspan',
+  })
+  assert.deepEqual(describeTraceNode({ name: 'postprocess.auto_tag', kind: 'subspan' }), {
+    labelKey: 'knowledgeStages.span.autoTag',
+    kind: 'subspan',
+  })
+  assert.deepEqual(describeTraceNode({ name: 'postprocess.question.batch[2]', kind: 'subspan' }), {
+    labelKey: 'knowledgeStages.span.questionBatch',
+    labelParams: { n: 3 },
+    kind: 'subspan',
+  })
+  assert.deepEqual(describeTraceNode({ name: 'postprocess.gaze', kind: 'subspan' }), {
+    labelKey: 'knowledgeStages.span.gaze',
+    kind: 'subspan',
+  })
+})
+
+test('renders structured grouping spans as groups only when they have children', () => {
+  assert.deepEqual(describeTraceNode({ name: 'postprocess.question', kind: 'subspan', hasChildren: true }), {
+    labelKey: 'knowledgeStages.span.question',
+    kind: 'group',
+  })
+  assert.deepEqual(describeTraceNode({ name: 'postprocess.question', kind: 'subspan', hasChildren: false }), {
+    labelKey: 'knowledgeStages.span.question',
+    kind: 'subspan',
+  })
+})
+
+test('falls back to the raw name and kind for unknown spans', () => {
+  assert.deepEqual(describeTraceNode({ name: 'postprocess.future_task', kind: 'subspan' }), {
+    labelKey: null,
+    kind: 'subspan',
+  })
+  assert.deepEqual(describeTraceNode({ name: 'postprocess.future_task' }), {
+    labelKey: null,
+    kind: 'subspan',
+  })
+})
+
+test('maps known rendering kinds to localized kind keys', () => {
+  assert.equal(traceKindLabelKey('root'), 'knowledgeStages.kind.root')
+  assert.equal(traceKindLabelKey('stage'), 'knowledgeStages.kind.stage')
+  assert.equal(traceKindLabelKey('subspan'), 'knowledgeStages.kind.subspan')
+  assert.equal(traceKindLabelKey('generation'), 'knowledgeStages.kind.generation')
+  assert.equal(traceKindLabelKey('group'), 'knowledgeStages.kind.group')
+  assert.equal(traceKindLabelKey('custom'), null)
 })

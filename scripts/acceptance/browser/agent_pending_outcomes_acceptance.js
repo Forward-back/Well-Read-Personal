@@ -14,6 +14,7 @@
  *     node scripts/acceptance/browser/agent_pending_outcomes_acceptance.js
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const { execFileSync } = require('child_process')
 const fs = require('fs')
 const os = require('os')
@@ -142,13 +143,7 @@ async function main() {
 
   try {
     await page.goto(`${BASE}/login`, { waitUntil: 'networkidle2' })
-    await page.waitForSelector('input[type=password]', { timeout: 20000 })
-    const emailInput = (await page.$('input[type=email]')) || (await page.$('input[type=text]'))
-    await emailInput.type(env.OWNER_EMAIL)
-    const pwdInput = await page.$('input[type=password]')
-    await pwdInput.type(env.OWNER_PASSWORD)
-    await page.keyboard.press('Enter')
-    await page.waitForFunction(() => !!localStorage.getItem('gaze_token'), { timeout: 20000 })
+    await loginViaTerminal(page, env)
 
     // ---- temp KB + document ----------------------------------------------
     const kbs = await api('GET', '/api/v1/knowledge-bases?page=1&page_size=5')

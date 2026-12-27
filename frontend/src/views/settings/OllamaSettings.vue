@@ -1,10 +1,5 @@
 <template>
   <div class="ollama-settings">
-    <div class="section-header">
-      <h2>{{ $t('ollamaSettings.title') }}</h2>
-      <p class="section-description">{{ $t('ollamaSettings.description') }}</p>
-    </div>
-
     <div class="settings-group">
       <!-- Ollama 服务状态 -->
       <div class="setting-row">
@@ -526,7 +521,7 @@ onMounted(async () => {
   transition: all 0.2s;
 
   &:hover {
-    border-color: var(--td-brand-color);
+    border-color: var(--td-component-border);
     background: var(--td-bg-color-container);
   }
 }

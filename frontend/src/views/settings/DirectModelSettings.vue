@@ -1,13 +1,7 @@
 <template>
   <div class="direct-model-settings">
-    <header class="block__header">
-      <div>
-        <h3>{{ $t('settingsPages.directModel.title') }}</h3>
-        <p>{{ $t('settingsPages.directModel.desc') }}</p>
-      </div>
-    </header>
-
     <div class="form-row">
+      <label class="form-label">{{ $t('settingsPages.directModel.title') }}</label>
       <t-select
         v-model="selectedModelId"
         :options="options"
@@ -104,6 +98,13 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.form-label {
+  flex: none;
+  width: 112px;
+  font-size: 13px;
+  color: var(--td-text-color-secondary);
 }
 
 .model-select {

@@ -35,10 +35,6 @@ import { isKnownPreviewableExt, resolveFilePreviewExt } from '@/utils/filePrevie
 const { t } = useI18n();
 const router = useRouter();
 
-// 个人版只有一个 owner，KB 内容始终可编辑。
-const canDeleteGeneratedQuestion = computed(() => true);
-const canEditContent = canDeleteGeneratedQuestion;
-
 type MetadataValueType = 'text' | 'number' | 'boolean' | 'null';
 interface MetadataDraftRow {
   id: number;
@@ -206,7 +202,7 @@ const showSummarySection = computed(() =>
   Boolean(props.details?.description)
   || props.details?.summary_status === 'pending'
   || props.details?.summary_status === 'processing'
-  || Boolean(props.details?.id && canEditContent.value),
+  || Boolean(props.details?.id),
 );
 
 // Mermaid 初始化计数器，用于生成唯一ID
@@ -241,7 +237,7 @@ mermaid.initialize({
     topPadding: 50
   }
 });
-const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canManageKB", "canDownloadKB", "parse_status", "kbId", "initialTab", "initialChunkId"]);
+const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "parse_status", "kbId", "initialTab", "initialChunkId"]);
 const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange", "contentCommitted"]);
 
 const applySummaryState = (summaryStatus?: string, description?: string) => {
@@ -262,7 +258,7 @@ const applySummaryState = (summaryStatus?: string, description?: string) => {
 
 const isSummaryStatusInFlight = (status?: string) => status === 'pending' || status === 'processing';
 const summaryStatusRefreshing = computed(() => isSummaryStatusInFlight(props.details?.summary_status));
-const canEditSummary = computed(() => canEditContent.value && !summaryStatusRefreshing.value);
+const canEditSummary = computed(() => !summaryStatusRefreshing.value);
 let summaryStatusPollTimer: ReturnType<typeof setTimeout> | null = null;
 let summaryStatusPollGeneration = 0;
 
@@ -581,8 +577,6 @@ let editorSaveSeq = 0;
 
 // 个人版文档抽屉只保留内容视图。
 const drawerTab = ref<'content'>('content');
-
-const canManageContent = computed(() => true);
 
 const collabChunks = computed(() => (props.details?.md || []).map((chunk: any, index: number) => ({
   id: chunk.id,
@@ -2129,7 +2123,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
       :z-index="2000" :class="['doc-main-drawer', { 'doc-main-drawer--resizing': mainDrawerResizing }]"
       @close="handleClose">
       <template #header-actions>
-        <t-button v-if="canDownloadKB && (details.type === 'file' || details.type === 'manual')" class="header-action-btn" size="small"
+        <t-button v-if="details.type === 'file' || details.type === 'manual'" class="header-action-btn" size="small"
           variant="text" shape="square" theme="default" :title="$t('common.download') || 'Download'"
           @click="downloadFile()">
           <template #icon>
@@ -2229,7 +2223,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                 {{ Object.keys(details.custom_metadata || {}).length }}/20
               </span>
             </h4>
-            <t-tooltip v-if="canEditContent && !metadataEditing" :content="$t('common.edit')" placement="top">
+            <t-tooltip v-if="!metadataEditing" :content="$t('common.edit')" placement="top">
               <t-button class="icon-action-btn" size="small" variant="text" shape="square" @click="startMetadataEdit">
                 <template #icon><t-icon name="edit" size="15px" /></template>
               </t-button>
@@ -2243,11 +2237,10 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                 <span class="metadata-item-value">{{ formatMetadataValue(value) }}</span>
               </div>
             </div>
-            <button v-else-if="canEditContent" type="button" class="metadata-empty-action" @click="startMetadataEdit">
+            <button v-else type="button" class="metadata-empty-action" @click="startMetadataEdit">
               <t-icon name="add" size="15px" />
               <span>{{ $t('knowledgeBase.addMetadataField') }}</span>
             </button>
-            <span v-else class="metadata-empty">{{ $t('knowledgeBase.noCustomMetadata') }}</span>
           </div>
 
           <div v-else class="metadata-editor">
@@ -2302,7 +2295,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                 <span>{{ $t('knowledgeBase.generatingSummary') }}</span>
               </span>
             </div>
-            <div v-if="canEditContent && !summaryEditing" class="summary-title-actions">
+            <div v-if="!summaryEditing" class="summary-title-actions">
               <t-tooltip v-if="canEditSummary" :content="$t('common.edit')" placement="top">
                 <t-button class="icon-action-btn" size="small" variant="text" shape="square"
                   @click="startSummaryEdit">
@@ -2348,7 +2341,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
             <template v-else>
               <t-icon name="file-unknown" size="18px" />
               <span>{{ $t('knowledgeBase.noDocumentSummary') }}</span>
-              <t-button v-if="canEditContent" size="small" variant="text" :loading="summaryRefreshing" @click="refreshSummary">
+              <t-button size="small" variant="text" :loading="summaryRefreshing" @click="refreshSummary">
                 <template #icon><t-icon name="refresh" size="14px" /></template>
                 {{ $t('knowledgeBase.generateSummary') }}
               </t-button>
@@ -2374,7 +2367,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                   {{ t('common.cancel') }}
                 </t-button>
               </template>
-              <t-button v-else-if="canEditContent && details.type !== 'faq'" size="small" variant="outline"
+              <t-button v-else-if="details.type !== 'faq'" size="small" variant="outline"
                 @click="openDocEditor">
                 {{ t('common.edit') }}
               </t-button>
@@ -2495,7 +2488,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                     <span class="chunk-meta">{{ chunk.meta }}</span>
                   </div>
                   <div class="chunk-header-right">
-                    <t-tooltip v-if="chunk.original.index_status === 'failed' && canEditContent"
+                    <t-tooltip v-if="chunk.original.index_status === 'failed'"
                       :content="$t('knowledgeBase.retryIndex')" placement="top">
                       <t-button class="icon-action-btn" size="small" theme="danger" variant="text" shape="square"
                         @click="retryChunkIndex(chunk.original)">
@@ -2527,7 +2520,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                         </div>
                       </template>
                     </t-popup>
-                    <t-popup v-if="chunk.questions.length > 0 || canEditContent"
+                    <t-popup
                       :visible="questionPopupChunk === chunk.original.id" trigger="click" placement="bottom-right"
                       :show-arrow="true" destroy-on-close :overlay-inner-style="{ padding: 0 }"
                       overlay-class-name="chunk-questions-popup-overlay"
@@ -2548,7 +2541,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                                 {{ $t('knowledgeBase.staleGeneratedQuestions') }}
                               </span>
                             </div>
-                            <div v-if="canEditContent" class="chunk-popup-actions">
+                            <div class="chunk-popup-actions">
                               <t-tooltip :content="$t('knowledgeBase.addGeneratedQuestion')" placement="top">
                                 <t-button class="icon-action-btn" size="small" variant="text" shape="square"
                                   @click.stop="openQuestionComposer(chunk.original)">
@@ -2565,7 +2558,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                             </div>
                           </div>
                           <div class="chunk-questions-popup-body">
-                            <div v-if="canEditContent && questionComposerChunk === chunk.original.id" class="question-composer">
+                            <div v-if="questionComposerChunk === chunk.original.id" class="question-composer">
                               <t-input v-model="questionDrafts[chunk.original.id]" autofocus
                                 :placeholder="$t('knowledgeBase.addGeneratedQuestion')" @enter="addQuestion(chunk.original)" />
                               <t-tooltip :content="$t('common.cancel')" placement="top">
@@ -2594,14 +2587,14 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                                 <template v-else>
                                   <span class="question-text">{{ question.question }}</span>
                                   <div class="question-actions">
-                                    <t-tooltip v-if="canEditContent && !question.id.startsWith('legacy-')"
+                                    <t-tooltip v-if="!question.id.startsWith('legacy-')"
                                       :content="$t('common.edit')" placement="top">
                                       <t-button class="icon-action-btn" theme="default" variant="text" shape="square"
                                         size="small" @click.stop="startQuestionEdit(chunk.original, question)">
                                         <template #icon><t-icon name="edit" size="14px" /></template>
                                       </t-button>
                                     </t-tooltip>
-                                    <t-popconfirm v-if="canDeleteGeneratedQuestion && !question.id.startsWith('legacy-')"
+                                    <t-popconfirm v-if="!question.id.startsWith('legacy-')"
                                       theme="warning" :content="$t('knowledgeBase.confirmDeleteQuestion')"
                                       @confirm="handleDeleteQuestion(chunk.original, index, question)">
                                       <t-button class="icon-action-btn delete-question-btn" theme="default" variant="text"
@@ -2621,7 +2614,6 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                         </div>
                       </template>
                     </t-popup>
-                    <template v-if="canEditContent">
                       <t-popup :visible="chunkHistoryPopup === chunk.original.id" trigger="click" placement="bottom-right"
                         :show-arrow="true" destroy-on-close :overlay-inner-style="{ padding: 0 }"
                         overlay-class-name="chunk-history-popup-overlay"
@@ -2703,7 +2695,6 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
                           :disabled="chunkStatusLoading === chunk.original.id"
                           @change="(value: boolean) => toggleChunkEnabled(chunk.original, value)" />
                       </t-tooltip>
-                    </template>
                   </div>
                 </div>
                 <div class="md-content" :class="{ 'chunk-disabled': !chunk.original.is_enabled }" v-html="chunk.processedContent"></div>

@@ -9,7 +9,7 @@ WellRead Personal 是单 owner、本地部署的个人知识库系统，根目�
 | 目录 | 职责 |
 |---|---|
 | `app/` | Go 后端、docreader、CLI、Go SDK、Swagger、迁移 |
-| `frontend/` | Vue 3 SPA；共享壳层（顶栏 + 左功能栏 + 右辅助栏 + 中央窗）与七分区设置 |
+| `frontend/` | Vue 3 SPA；共享壳层（顶栏 + 左功能栏 + 右辅助栏 + 中央窗）与五分区设置 |
 | `rag/` | Flask 检索/生成侧车；语料/模型/索引在 `data/rag/`（gitignore） |
 | `mcp/` | MCP 外部接入层；17 个 MCP 工具（知识面只读，会话面仅自有会话） |
 | `deployments/` | 六服务 compose、hotreload overlay、systemd、env example |
@@ -90,6 +90,7 @@ make health
 
 ## 7. 改动流程
 
+0. 每批开工前先用大白话对齐四件事：做什么、怎么做、为什么这么做、有哪些注意要点（含待确认的边界/技术/架构问题）。
 1. 读当前进度与对应 02 文档，确认任务属于当前阶段。
 2. 涉及认证/外部接入：先改后端路由白名单与资源守卫，再改页面；补 401/403 测试。
 3. 涉及检索：确认请求不带权限参数，App 负责解析/分块，RAG 负责索引、检索与 RAG 模式答案生成。

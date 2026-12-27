@@ -326,7 +326,7 @@ function goSettings() {
 }
 
 function openGithub() {
-  window.open('https://github.com/Forward-back', '_blank', 'noopener,noreferrer')
+  window.open('https://github.com/Forward-back/Well-Read-Personal', '_blank', 'noopener,noreferrer')
 }
 
 function toggleWindow() {

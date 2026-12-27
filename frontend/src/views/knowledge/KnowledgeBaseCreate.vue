@@ -4,7 +4,6 @@
       :visible="true"
       mode="create"
       page
-      :initial-type="initialType"
       @update:visible="handleClose"
       @success="handleSuccess"
     />
@@ -23,11 +22,10 @@ const router = useRouter()
 const uiStore = useUIStore()
 const chatResources = useChatResourcesStore()
 const createdId = ref('')
-const initialType = (route.query.type === 'faq' ? 'faq' : 'document') as 'document' | 'faq'
 
 uiStore.currentKBId = null
 uiStore.kbEditorMode = 'create'
-uiStore.kbEditorType = initialType
+uiStore.kbEditorType = 'document'
 uiStore.kbEditorInitialSection = typeof route.query.section === 'string' ? route.query.section : null
 
 function handleSuccess(kbId: string) {

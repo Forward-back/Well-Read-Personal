@@ -393,3 +393,75 @@ func TestSessionRepositoryQueryPagedSeparatesAgentSurface(t *testing.T) {
 	require.Len(t, all, 1)
 	require.Equal(t, chat.ID, all[0].ID)
 }
+
+func TestSessionRepositoryPinTogglePreservesOrderAndUpdatedAt(t *testing.T) {
+	repo, db := newSessionRepositoryForTest(t)
+	ctx := context.Background()
+	require.NoError(t, db.AutoMigrate(&testIMChannelSession{}))
+
+	oldest := createSessionForTest(t, db, 1, "alice")
+	middle := createSessionForTest(t, db, 1, "alice")
+	newest := createSessionForTest(t, db, 1, "alice")
+	base := time.Now().Add(-3 * time.Hour).UTC().Truncate(time.Second)
+	require.NoError(t, db.Model(&types.Session{}).Where("id = ?", oldest.ID).UpdateColumn("updated_at", base).Error)
+	require.NoError(t, db.Model(&types.Session{}).Where("id = ?", middle.ID).UpdateColumn("updated_at", base.Add(time.Hour)).Error)
+	require.NoError(t, db.Model(&types.Session{}).Where("id = ?", newest.ID).UpdateColumn("updated_at", base.Add(2*time.Hour)).Error)
+
+	rows, err := repo.SetPinned(ctx, 1, "alice", oldest.ID, true)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, rows)
+
+	var pinned types.Session
+	require.NoError(t, db.First(&pinned, "id = ?", oldest.ID).Error)
+	require.True(t, pinned.IsPinned)
+	require.NotNil(t, pinned.PinnedAt)
+	require.WithinDuration(t, base, pinned.UpdatedAt, time.Second)
+
+	items, _, err := repo.QueryPaged(ctx, &types.SessionListQuery{TenantID: 1, UserID: "alice", Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Equal(t, []string{oldest.ID, newest.ID, middle.ID}, listItemIDsForTest(items))
+
+	rows, err = repo.SetPinned(ctx, 1, "alice", oldest.ID, false)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, rows)
+
+	var unpinned types.Session
+	require.NoError(t, db.First(&unpinned, "id = ?", oldest.ID).Error)
+	require.False(t, unpinned.IsPinned)
+	require.Nil(t, unpinned.PinnedAt)
+	require.WithinDuration(t, base, unpinned.UpdatedAt, time.Second)
+
+	items, _, err = repo.QueryPaged(ctx, &types.SessionListQuery{TenantID: 1, UserID: "alice", Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Equal(t, []string{newest.ID, middle.ID, oldest.ID}, listItemIDsForTest(items))
+}
+
+func TestSessionRepositoryMetadataUpdatesDoNotTouchActivity(t *testing.T) {
+	repo, db := newSessionRepositoryForTest(t)
+	ctx := context.Background()
+	session := &types.Session{TenantID: 1, UserID: "alice", Title: "original", Surface: types.AgentWorkspaceSurface}
+	require.NoError(t, db.Create(session).Error)
+	activity := time.Now().Add(-2 * time.Hour).UTC().Truncate(time.Second)
+	require.NoError(t, db.Model(&types.Session{}).Where("id = ?", session.ID).UpdateColumn("updated_at", activity).Error)
+
+	rows, err := repo.UpdateAgentWorkspace(ctx, 1, "alice", session.ID, "renamed", "", nil, nil, nil)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, rows)
+
+	var got types.Session
+	require.NoError(t, db.First(&got, "id = ?", session.ID).Error)
+	require.Equal(t, "renamed", got.Title)
+	require.WithinDuration(t, activity, got.UpdatedAt, time.Second)
+
+	rows, err = repo.Update(ctx, &types.Session{ID: session.ID, TenantID: 1, Title: "renamed again"}, "alice")
+	require.NoError(t, err)
+	require.EqualValues(t, 1, rows)
+	require.NoError(t, db.First(&got, "id = ?", session.ID).Error)
+	require.WithinDuration(t, activity, got.UpdatedAt, time.Second)
+
+	rows, err = repo.TouchActivity(ctx, 1, "alice", session.ID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, rows)
+	require.NoError(t, db.First(&got, "id = ?", session.ID).Error)
+	require.True(t, got.UpdatedAt.After(activity))
+}

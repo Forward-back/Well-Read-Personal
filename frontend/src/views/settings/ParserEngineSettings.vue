@@ -1,12 +1,5 @@
 <template>
   <div class="parser-engine-settings">
-    <div class="section-header">
-      <h2>{{ $t('settings.parser.title') }}</h2>
-      <p class="section-description">
-        {{ $t('settings.parser.description') }}
-      </p>
-    </div>
-
     <div v-if="loading" class="loading-state">
       <t-loading size="small" />
       <span>{{ $t('settings.parser.loading') }}</span>
@@ -98,7 +91,6 @@
       v-model:visible="drawerVisible"
       :title="drawerTitle"
       :class="currentEngine ? `parser-engine-drawer parser-engine-drawer--${currentEngine.Name}` : 'parser-engine-drawer'"
-      :hide-footer="!canManageInfra && !needsTestButton"
       :confirm-loading="saving"
       @confirm="onSave"
       @cancel="drawerVisible = false"
@@ -167,11 +159,11 @@
         </section>
 
         <!--
-          Section 2 — 状态信息（DocReader 连接 / GazeCloud 凭证）
+          Section 2 — 状态信息（DocReader 连接）
           只有有内容时才渲染，避免空 section 空底部分隔线。
         -->
         <section
-          v-if="currentEngine.Name === 'builtin' || currentEngine.Name === 'gazecloud'"
+          v-if="currentEngine.Name === 'builtin'"
           class="setting-drawer__section"
         >
           <h4 class="setting-drawer__section-title">{{ $t('settings.parser.statusSection', '状态信息') }}</h4>
@@ -370,13 +362,11 @@ import {
 
 const { t } = useI18n()
 const uiStore = useUIStore()
-const canManageInfra = computed(() => true)
 
 const CONFIGURABLE_ENGINES = new Set(['mineru', 'mineru_cloud', 'paddleocr_vl', 'paddleocr_vl_cloud'])
 
 /** 各解析引擎的项目/官方文档地址 */
 const ENGINE_DOC_LINKS: Record<string, string> = {
-  gazecloud: 'https://developers.weixin.qq.com/doc/aispeech/knowledge/atomic_capability/atomic_interface.html',
   markitdown: 'https://github.com/microsoft/markitdown',
   mineru: 'https://github.com/opendatalab/MinerU',
   mineru_cloud: 'https://mineru.net/apiManage/docs',
@@ -448,7 +438,6 @@ const needsTestButton = computed(() => {
 /** 固定展示顺序，未列出的引擎排在末尾按名称排序 */
 const ENGINE_ORDER: Record<string, number> = {
   builtin: 0,
-  gazecloud: 1,
   simple: 2,
   anydoc: 3,
   markitdown: 4,
@@ -660,7 +649,6 @@ async function onSave() {
   }
 }
 
-// ---- GazeCloud 凭证状态 ----（GazeCloud 全链路已删，§2.10）
 onMounted(loadAll)
 </script>
 
@@ -717,7 +705,7 @@ onMounted(loadAll)
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 12px;
-  margin-top: 24px;
+  margin-top: 0;
 }
 
 // 与 ModelSettings / WebSearchSettings / McpSettings 同形的提供者卡片。
@@ -728,23 +716,23 @@ onMounted(loadAll)
   gap: 12px;
   padding: 14px 14px 14px 12px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 10px;
-  background: var(--td-bg-color-container);
+  border-radius: 6px;
+  background: transparent;
   text-align: left;
   font: inherit;
   color: inherit;
   cursor: pointer;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
   min-width: 0;
 
   &:hover {
-    border-color: var(--td-brand-color-3, var(--td-brand-color));
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+    border-color: var(--td-component-border);
+    background: var(--td-bg-color-container-hover);
   }
 
   &--active {
     border-color: var(--td-brand-color);
-    background: var(--td-brand-color-1, rgba(7, 192, 95, 0.06));
+    background: var(--settings-selected-bg, var(--td-brand-color-light));
   }
 }
 
@@ -752,7 +740,7 @@ onMounted(loadAll)
   flex-shrink: 0;
   width: 36px;
   height: 36px;
-  border-radius: 9px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -760,30 +748,8 @@ onMounted(loadAll)
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  background: rgba(0, 82, 217, 0.1);
-  color: #0052D9;
-}
-
-// 解析引擎徽章配色 —— 内置/官方系绿，外部工具按性质各取一色。
-.engine-card--builtin .engine-card__badge,
-.engine-card--gazecloud .engine-card__badge {
-  background: rgba(7, 192, 95, 0.12);
-  color: #07C05F;
-}
-.engine-card--simple .engine-card__badge {
-  background: rgba(70, 70, 70, 0.1);
-  color: #464646;
-}
-.engine-card--markitdown .engine-card__badge {
-  background: rgba(0, 137, 255, 0.12);
-  color: #0089FF;
-}
-.engine-card--mineru .engine-card__badge,
-.engine-card--mineru_cloud .engine-card__badge,
-.engine-card--paddleocr_vl .engine-card__badge,
-.engine-card--paddleocr_vl_cloud .engine-card__badge {
-  background: rgba(98, 53, 187, 0.12);
-  color: #6235BB;
+  background: var(--td-bg-color-secondarycontainer);
+  color: var(--td-text-color-secondary);
 }
 
 .engine-card__body {
@@ -862,7 +828,7 @@ onMounted(loadAll)
 }
 
 // ---- 抽屉内容 — 与 ModelEditorDialog 同款约定 ----
-// .form-item / .form-label / .form-desc / .gazecloud-hint / .api-test
+// .form-item / .form-label / .form-desc / .api-test
 // 参照 frontend/src/components/ModelEditorDialog.vue 的命名与字号/间距
 .form-item {
   margin-bottom: 0;
@@ -1114,8 +1080,7 @@ onMounted(loadAll)
   .engine-card__badge from the scoped block above.
 -->
 <style lang="less">
-.parser-engine-drawer--builtin .setting-drawer__header-icon,
-.parser-engine-drawer--gazecloud .setting-drawer__header-icon {
+.parser-engine-drawer--builtin .setting-drawer__header-icon {
   background: rgba(7, 192, 95, 0.12);
   color: #07C05F;
 }

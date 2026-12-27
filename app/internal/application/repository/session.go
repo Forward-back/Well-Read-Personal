@@ -288,7 +288,9 @@ func (r *sessionRepository) QueryPaged(
 	return items, total, nil
 }
 
-// SetPinned toggles is_pinned/pinned_at for a single session.
+// SetPinned toggles is_pinned/pinned_at for a single session. updated_at is
+// left untouched so pinning never changes the session's position once it is
+// unpinned again.
 // Scope: must match tenant, and user_id (when provided) to prevent pinning
 // other users' sessions. Legacy rows with user_id NULL/” remain mutable
 // at the tenant level (same visibility rule as QueryPaged).
@@ -300,8 +302,7 @@ func (r *sessionRepository) SetPinned(
 ) (int64, error) {
 	now := time.Now()
 	updates := map[string]interface{}{
-		"is_pinned":  pinned,
-		"updated_at": now,
+		"is_pinned": pinned,
 	}
 	if pinned {
 		updates["pinned_at"] = now
@@ -315,20 +316,31 @@ func (r *sessionRepository) SetPinned(
 	if userID != "" {
 		q = q.Where("(user_id = ? OR user_id IS NULL OR user_id = '')", userID)
 	}
-	res := q.Updates(updates)
+	res := q.UpdateColumns(updates)
 	return res.RowsAffected, res.Error
 }
 
-// Update updates a session
+// TouchActivity bumps updated_at for one session. Unpinned session lists sort
+// by it, so only real conversation activity should call this.
+func (r *sessionRepository) TouchActivity(
+	ctx context.Context, tenantID uint64, userID string, id string,
+) (int64, error) {
+	res := applySessionUserScope(r.db.WithContext(ctx).
+		Model(&types.Session{}).
+		Where("tenant_id = ? AND id = ?", tenantID, id), userID).
+		UpdateColumn("updated_at", time.Now())
+	return res.RowsAffected, res.Error
+}
+
+// Update updates a session. updated_at is left untouched; metadata edits such
+// as renaming must not reorder the session list.
 func (r *sessionRepository) Update(ctx context.Context, session *types.Session, userID string) (int64, error) {
-	session.UpdatedAt = time.Now()
 	res := applySessionUserScope(r.db.WithContext(ctx).
 		Model(&types.Session{}).
 		Where("tenant_id = ? AND id = ?", session.TenantID, session.ID), userID).
-		Updates(map[string]interface{}{
+		UpdateColumns(map[string]interface{}{
 			"title":       session.Title,
 			"description": session.Description,
-			"updated_at":  session.UpdatedAt,
 		})
 	return res.RowsAffected, res.Error
 }
@@ -361,12 +373,13 @@ func (r *sessionRepository) SetOwnerID(ctx context.Context, tenantID uint64, id,
 // UpdateAgentWorkspace updates workspace-owned session fields (title, model,
 // session skill, write-mode override, scope state) within the owner scope.
 // Only surface="agent" rows match. A nil skillID/writeMode leaves the stored
-// value unchanged; an empty string clears it.
+// value unchanged; an empty string clears it. updated_at is left untouched so
+// metadata edits do not reorder sessions.
 func (r *sessionRepository) UpdateAgentWorkspace(
 	ctx context.Context, tenantID uint64, userID string, id string,
 	title, modelID string, skillID *string, writeMode *string, state *types.SessionLastRequestState,
 ) (int64, error) {
-	updates := map[string]interface{}{"updated_at": time.Now()}
+	updates := map[string]interface{}{}
 	if value := strings.TrimSpace(title); value != "" {
 		updates["title"] = value
 	}
@@ -386,10 +399,13 @@ func (r *sessionRepository) UpdateAgentWorkspace(
 		}
 		updates["agent_config"] = v
 	}
+	if len(updates) == 0 {
+		return 0, nil
+	}
 	res := applySessionUserScope(r.db.WithContext(ctx).
 		Model(&types.Session{}).
 		Where("tenant_id = ? AND id = ? AND surface = ?", tenantID, id, types.AgentWorkspaceSurface), userID).
-		Updates(updates)
+		UpdateColumns(updates)
 	return res.RowsAffected, res.Error
 }
 

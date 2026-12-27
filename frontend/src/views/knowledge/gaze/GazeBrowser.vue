@@ -247,7 +247,7 @@
                       </button>
                     </t-tooltip>
                   </div>
-                  <t-tooltip v-if="props.canEdit" :content="$t('knowledgeEditor.gazeBrowser.newRootFolder')" placement="top">
+                  <t-tooltip :content="$t('knowledgeEditor.gazeBrowser.newRootFolder')" placement="top">
                     <button type="button" class="gaze-tab-bar-action"
                       :disabled="sidebarViewMode !== 'tree' || sidebarViewSwitching || sidebarTabSwitching"
                       :aria-label="$t('knowledgeEditor.gazeBrowser.newRootFolder')"
@@ -255,7 +255,7 @@
                       <t-icon name="folder-add" />
                     </button>
                   </t-tooltip>
-                  <t-tooltip v-if="props.canEdit" :content="$t('knowledgeEditor.gazeBrowser.newPageBtn')" placement="top">
+                  <t-tooltip :content="$t('knowledgeEditor.gazeBrowser.newPageBtn')" placement="top">
                     <button type="button" class="gaze-tab-bar-action"
                       :aria-label="$t('knowledgeEditor.gazeBrowser.newPageBtn')" @click.stop="openCreatePageDialog">
                       <t-icon name="file-add" />
@@ -422,7 +422,7 @@
                                 })
                                 }}</span>
                               </div>
-                              <t-button v-if="props.canEdit" size="small" theme="primary" variant="base"
+                              <t-button size="small" theme="primary" variant="base"
                                 @click="triggerAutoFix">
                                 <template #icon><t-icon name="tools" /></template>
                                 {{ $t('knowledgeEditor.gazeBrowser.issueFixBtn') }}
@@ -456,7 +456,7 @@
                                             issue.reported_by
                                         }) }}
                                     </span>
-                                    <div v-if="props.canEdit" class="gaze-issue-popup-actions">
+                                    <div class="gaze-issue-popup-actions">
                                       <span class="gaze-issue-popup-action" @click="triggerFixIssue(issue)"
                                         style="margin-right: 12px; font-weight: 500;">
                                         <t-icon name="tools" style="margin-right: 4px;" />{{
@@ -519,7 +519,7 @@
                         </t-button>
                       </template>
                       <template v-else>
-                        <t-tooltip v-if="props.canEdit" :content="$t('knowledgeEditor.gazeBrowser.editBtn')"
+                        <t-tooltip :content="$t('knowledgeEditor.gazeBrowser.editBtn')"
                           placement="top">
                           <button type="button" class="gaze-action-btn"
                             :aria-label="$t('knowledgeEditor.gazeBrowser.editBtn')" @click="startEditPage">
@@ -539,7 +539,7 @@
                             <t-icon name="chart-bubble" />
                           </button>
                         </t-tooltip>
-                        <t-popconfirm v-if="props.canEdit" theme="danger"
+                        <t-popconfirm theme="danger"
                           :content="$t('knowledgeEditor.gazeBrowser.deletePageConfirm', { title: selectedPage.title })"
                           @confirm="confirmDeletePage">
                           <t-tooltip :content="$t('knowledgeEditor.gazeBrowser.deletePageBtn')" placement="top">
@@ -566,7 +566,7 @@
                 @click="handleContentClick">
               </div>
 
-              <!-- Inline markdown editor (canEdit only). Saves are guarded by
+              <!-- Inline markdown editor. Saves are guarded by
                    the page version captured at edit start; the backend answers
                    409 when someone (or the pipeline) edited in between. -->
               <div v-else class="gaze-page-editor">
@@ -729,7 +729,7 @@
 
     <!-- Revision history drawer -->
     <GazeRevisionDrawer v-model:visible="showRevisionDrawer" :kb-id="props.knowledgeBaseId"
-      :slug="selectedPage?.slug || ''" :current-page="selectedPage" :can-edit="props.canEdit"
+      :slug="selectedPage?.slug || ''" :current-page="selectedPage"
       @reverted="onPageReverted" />
 
     <!-- Create page dialog -->
@@ -850,9 +850,6 @@ const { t } = useI18n()
 const props = defineProps<{
   knowledgeBaseId: string
   view?: 'browser' | 'graph'
-  // canEdit 由父组件 KnowledgeBase.vue 透传，控制编辑与修复按钮的可见性；
-  // 父组件没传时按 false 兜底，避免漏 gate。
-  canEdit?: boolean
 }>()
 
 const emit = defineEmits<{

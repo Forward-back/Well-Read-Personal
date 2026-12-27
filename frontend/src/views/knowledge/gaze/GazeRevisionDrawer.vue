@@ -58,7 +58,7 @@
                   {{ option.label }}
                 </button>
               </div>
-              <t-popconfirm v-if="canEdit && selectedRevision"
+              <t-popconfirm v-if="selectedRevision"
                 :content="t('knowledgeEditor.gazeBrowser.revertConfirm', { ver: selectedRevision.version })"
                 @confirm="doRevert">
                 <t-button size="small" variant="text" theme="warning" :loading="reverting">
@@ -128,7 +128,6 @@ const props = defineProps<{
   kbId: string
   slug: string
   currentPage: GazePage | null
-  canEdit?: boolean
 }>()
 
 const emit = defineEmits<{

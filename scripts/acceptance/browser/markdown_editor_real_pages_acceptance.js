@@ -4,7 +4,7 @@
  *
  * Covers the gaps the dev harness cannot: real document load, 1.2s draft
  * autosave, draft restore after reload, draft commit (user_edit version),
- * and the 409 conflict dialog path ("加载最新版本" refill).
+ * and the stale-draft lock -> split merge pane -> 提交合并版本 path.
  *
  * Uses a temporary KB + manual markdown document (created via API, moved into
  * the folder view root). Cleanup is handled by editor_it_cleanup.js.
@@ -15,6 +15,7 @@
  *     node scripts/acceptance/browser/markdown_editor_real_pages_acceptance.js
  */
 const puppeteer = require('puppeteer-core')
+const { loginViaTerminal } = require('./login_flow')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -152,17 +153,7 @@ async function main() {
   try {
     // ---- login -------------------------------------------------------------
     await page.goto(BASE + '/', { waitUntil: 'networkidle2' })
-    await page.waitForSelector('input[type=password]', { timeout: 20000 })
-    const emailInput = await page.$('input[type=text]')
-    await emailInput.click({ clickCount: 3 })
-    await emailInput.type(env.OWNER_EMAIL)
-    const pwdInput = await page.$('input[type=password]')
-    await pwdInput.click({ clickCount: 3 })
-    await pwdInput.type(env.OWNER_PASSWORD)
-    await Promise.all([
-      page.waitForFunction(() => location.pathname === '/', { timeout: 20000 }),
-      page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '登录').click()),
-    ])
+    await loginViaTerminal(page, env)
 
     // ---- test data ---------------------------------------------------------
     let ids = fs.existsSync(IDS_FILE) ? JSON.parse(fs.readFileSync(IDS_FILE, 'utf8')) : null
@@ -285,59 +276,83 @@ async function main() {
     check('submit-toast', toastShown, 'success toast 已提交并重新入库 shown')
     await page.screenshot({ path: path.join(OUT, 'real-editor-kb-preview.png') })
 
-    // ---- 5. 409 conflict path ---------------------------------------------
+    // ---- 5. stale draft lock + split merge path ----------------------------
     await openDocEditor()
     await focusEditorEnd('.doc-main-drawer .cm-content')
     await page.keyboard.type('，联调B' + RUN_TAG)
     const draftB = await waitApi(async () => (await draftContent()).includes('联调B' + RUN_TAG), 10000)
     check('conflict-draft', Boolean(draftB), 'draft with 联调B saved before conflict setup')
-    // Simulate an out-of-band commit so the editor's base version goes stale.
+    // Simulate an out-of-band commit so the draft's base version goes stale.
     const staleBase = await contentVersion()
+    const externalMarker = '，外部替换' + RUN_TAG
+    const draftBeforeExternal = await draftContent()
     const apiCommit = await api('POST', '/api/v1/knowledge/' + knowledgeId + '/draft/commit', {
-      content: await draftContent(),
+      content: draftBeforeExternal.replace('联调B' + RUN_TAG, externalMarker),
       base_version_id: staleBase,
       message: '联调外部提交',
     })
     check('conflict-setup', apiCommit.status === 200, `out-of-band commit ok (${apiCommit.status})`)
-    await page.waitForFunction(
-      () => (document.querySelector('.doc-main-drawer .md-editor__save')?.innerText || '').trim() === '已保存',
-      { timeout: 10000 },
-    )
-    const conflictClick = await clickButtonByText('提交', '.doc-main-drawer')
-    check('conflict-submit', conflictClick, 'submit clicked with stale base')
-    const dialogShown = await page.waitForFunction(
-      () => [...document.querySelectorAll('.t-dialog button')].some(
-        (b) => (b.innerText || '').trim() === '加载最新版本' && b.getBoundingClientRect().width > 0,
-      ),
-      { timeout: 10000 },
+    // Reopen the editor: server draft conflict snapshot locks the stale draft.
+    await openDocEditor()
+    const bannerShown = await page.waitForFunction(
+      () => (document.querySelector('.doc-draft-banner')?.innerText || '').includes('已锁定'),
+      { timeout: 15000 },
     ).then(() => true).catch(() => false)
-    check('conflict-dialog', dialogShown, '409 shows the 版本冲突 dialog')
-    await page.screenshot({ path: path.join(OUT, 'real-editor-kb-409.png') })
-    await page.evaluate(() => {
-      const button = [...document.querySelectorAll('.t-dialog button')].find(
-        (b) => (b.innerText || '').trim() === '加载最新版本' && b.getBoundingClientRect().width > 0,
+    check('conflict-banner', bannerShown, 'stale draft shows locked banner')
+    await page.screenshot({ path: path.join(OUT, 'real-editor-kb-locked.png') })
+    const viewDiffClicked = await page.evaluate(() => {
+      const button = [...document.querySelectorAll('.doc-draft-banner button')].find(
+        (b) => (b.innerText || '').trim() === '查看差异' && b.getBoundingClientRect().width > 0,
       )
-      button?.click()
+      if (!button) return false
+      button.click()
+      return true
     })
-    await page.waitForFunction(
-      () => ![...document.querySelectorAll('.t-dialog button')].some(
-        (b) => (b.innerText || '').trim() === '加载最新版本' && b.getBoundingClientRect().width > 0,
-      ),
-      { timeout: 10000 },
-    )
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    const reloaded = await page.waitForFunction(
-      (marker) => (document.querySelector('.doc-main-drawer .cm-content')?.innerText || '').includes(marker),
-      { timeout: 20000 },
+    check('conflict-view-diff', viewDiffClicked, 'clicked 查看差异')
+    const mergePane = await page.waitForSelector('.doc-merge-pane', { timeout: 15000 }).then(() => true).catch(() => false)
+    check('conflict-merge-pane', mergePane, 'split merge pane opened')
+    const leftDiff = await page.waitForFunction(
+      (marker) => (document.querySelector('.doc-merge-pane__left')?.innerText || '').includes(marker),
+      { timeout: 15000 },
       '联调B' + RUN_TAG,
     ).then(() => true).catch(() => false)
-    check('conflict-reload', reloaded, 'load-latest refills editor with the server content')
+    check('conflict-left-draft', leftDiff, 'left pane shows the draft diff')
+    const rightLatest = await page.waitForFunction(
+      (marker) => (document.querySelector('.doc-merge-pane__right .cm-content')?.innerText || '').includes(marker),
+      { timeout: 15000 },
+      externalMarker,
+    ).then(() => true).catch(() => false)
+    check('conflict-right-latest', rightLatest, 'right pane edits the latest version')
+    await page.screenshot({ path: path.join(OUT, 'real-editor-kb-merge.png') })
+    // Edit the latest side and submit the merged version.
+    await focusEditorEnd('.doc-merge-pane__right .cm-content')
+    const mergeMarker = '，合并补丁' + RUN_TAG
+    await page.keyboard.type(mergeMarker)
+    await page.waitForFunction(
+      () => (document.querySelector('.doc-merge-pane__right .md-editor__save')?.innerText || '').trim() === '已保存',
+      { timeout: 10000 },
+    ).catch(() => undefined)
+    const mergeSubmitClicked = await page.evaluate(() => {
+      const button = [...document.querySelectorAll('.doc-merge-pane__actions button')].find(
+        (b) => (b.innerText || '').trim() === '提交合并版本' && b.getBoundingClientRect().width > 0,
+      )
+      if (!button) return false
+      button.click()
+      return true
+    })
+    check('conflict-merge-submit', mergeSubmitClicked, 'clicked 提交合并版本')
+    const mergeDone = await waitApi(async () => {
+      const markdown = await contentMarkdown()
+      return markdown.includes(externalMarker) && markdown.includes(mergeMarker) ? markdown : null
+    }, 40000)
+    check('conflict-merge-success', Boolean(mergeDone), 'merged version committed with latest + local markers')
 
-    // ---- 6. editor still usable after conflict reload ----------------------
+    // ---- 6. editor still usable after conflict merge -----------------------
+    await openDocEditor()
     await focusEditorEnd('.doc-main-drawer .cm-content')
     await page.keyboard.type('，联调C' + RUN_TAG)
     const draftC = await waitApi(async () => (await draftContent()).includes('联调C' + RUN_TAG), 10000)
-    check('post-conflict-edit', Boolean(draftC), 'editor keeps working after conflict reload')
+    check('post-conflict-edit', Boolean(draftC), 'editor keeps working after conflict merge')
 
     // Cancel edit mode; the draft stays for cleanup.
     await clickButtonByText('取消', '.doc-main-drawer')

@@ -2472,128 +2472,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/initialization/extract/fabri-tag": {
-            "post": {
-                "description": "随机生成一组标签",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "初始化"
-                ],
-                "summary": "生成随机标签",
-                "responses": {
-                    "200": {
-                        "description": "生成的标签",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
-                }
-            }
-        },
-        "/initialization/extract/fabri-text": {
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "根据标签生成示例文本",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "初始化"
-                ],
-                "summary": "生成示例文本",
-                "parameters": [
-                    {
-                        "description": "生成请求",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_handler.FabriTextRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "生成的文本",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "请求参数错误",
-                        "schema": {
-                            "$ref": "#/definitions/gaze_internal_errors.AppError"
-                        }
-                    }
-                }
-            }
-        },
-        "/initialization/extract/text-relation": {
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "从文本中提取实体和关系",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "初始化"
-                ],
-                "summary": "提取文本关系",
-                "parameters": [
-                    {
-                        "description": "提取请求",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_handler.TextRelationExtractionRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "提取结果",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "请求参数错误",
-                        "schema": {
-                            "$ref": "#/definitions/gaze_internal_errors.AppError"
-                        }
-                    }
-                }
-            }
-        },
         "/initialization/initialize/{kbId}": {
             "post": {
                 "security": [
@@ -10822,6 +10700,47 @@ const docTemplate = `{
                 }
             }
         },
+        "/skills/catalog/{id}/files/content": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Returns the prompt instructions stored for a catalog skill.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Skills"
+                ],
+                "summary": "Read a catalog skill file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog skill ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "File path (SKILL.md)",
+                        "name": "path",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/skills/catalog/{id}/usage": {
             "get": {
                 "security": [
@@ -12239,39 +12158,6 @@ const docTemplate = `{
                 }
             }
         },
-        "gaze_internal_types.ExtractConfig": {
-            "type": "object",
-            "properties": {
-                "custom_instructions": {
-                    "description": "CustomInstructions adds domain-specific extraction guidance while the\nsystem keeps ownership of the structured graph output protocol.",
-                    "type": "string"
-                },
-                "enabled": {
-                    "type": "boolean"
-                },
-                "nodes": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/gaze_internal_types.GraphNode"
-                    }
-                },
-                "relations": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/gaze_internal_types.GraphRelation"
-                    }
-                },
-                "tags": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "text": {
-                    "type": "string"
-                }
-            }
-        },
         "gaze_internal_types.FAQConfig": {
             "type": "object",
             "properties": {
@@ -12935,40 +12821,6 @@ const docTemplate = `{
                 }
             }
         },
-        "gaze_internal_types.GraphNode": {
-            "type": "object",
-            "properties": {
-                "attributes": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "chunks": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
-        "gaze_internal_types.GraphRelation": {
-            "type": "object",
-            "properties": {
-                "node1": {
-                    "type": "string"
-                },
-                "node2": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string"
-                }
-            }
-        },
         "gaze_internal_types.ImageProcessingConfig": {
             "type": "object",
             "properties": {
@@ -12983,10 +12835,6 @@ const docTemplate = `{
             "properties": {
                 "gaze_enabled": {
                     "description": "GazeEnabled enables automatic gaze page generation from documents",
-                    "type": "boolean"
-                },
-                "graph_enabled": {
-                    "description": "GraphEnabled enables knowledge graph entity/relation extraction",
                     "type": "boolean"
                 },
                 "keyword_enabled": {
@@ -13080,10 +12928,6 @@ const docTemplate = `{
                     "description": "CreatorID records the user ID of whoever originally created the KB.\nUsed by the workspace-level RBAC middleware to let Contributors edit\ntheir own KBs without granting them access to everyone else's.\nNullable for backward compatibility with rows created before the\nRBAC migration backfilled the column to the workspace Owner.",
                     "type": "string"
                 },
-                "creator_name": {
-                    "description": "CreatorName 是 CreatorID 对应用户的展示名（username / email 等），\n仅在列表场景由 handler 批量回填，不落库；为空表示创建者无法解析（用户已删除、\nCreatorID 为空的老数据等）。前端用它在卡片来源徽章上做 mine vs workspace 的二分。",
-                    "type": "string"
-                },
                 "deleted_at": {
                     "description": "Deletion time of the knowledge base",
                     "allOf": [
@@ -13099,14 +12943,6 @@ const docTemplate = `{
                 "embedding_model_id": {
                     "description": "ID of the embedding model",
                     "type": "string"
-                },
-                "extract_config": {
-                    "description": "Extract config",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/gaze_internal_types.ExtractConfig"
-                        }
-                    ]
                 },
                 "faq_config": {
                     "description": "FAQConfig stores FAQ specific configuration such as indexing strategy",
@@ -13182,10 +13018,6 @@ const docTemplate = `{
                             "$ref": "#/definitions/gaze_internal_types.QuestionGenerationConfig"
                         }
                     ]
-                },
-                "share_count": {
-                    "description": "ShareCount indicates the number of organizations this knowledge base is shared with (not stored in database)",
-                    "type": "integer"
                 },
                 "storage_backend_id": {
                     "description": "StorageBackendID binds this KB to one concrete storage instance. The\nlegacy provider field remains readable during migration only.",
@@ -13356,12 +13188,6 @@ const docTemplate = `{
                     "$ref": "#/definitions/gaze_internal_types.ChunkingConfig"
                 },
                 "enable_multimodel": {
-                    "type": "boolean"
-                },
-                "extract_config": {
-                    "$ref": "#/definitions/gaze_internal_types.ExtractConfig"
-                },
-                "graph_enabled": {
                     "type": "boolean"
                 },
                 "parser_engine_overrides": {
@@ -15881,23 +15707,6 @@ const docTemplate = `{
                 }
             }
         },
-        "internal_handler.FabriTextRequest": {
-            "type": "object",
-            "required": [
-                "model_id"
-            ],
-            "properties": {
-                "model_id": {
-                    "type": "string"
-                },
-                "tags": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
         "internal_handler.GetStorageEngineStatusResponse": {
             "type": "object",
             "properties": {
@@ -16060,57 +15869,6 @@ const docTemplate = `{
                         }
                     }
                 },
-                "nodeExtract": {
-                    "type": "object",
-                    "properties": {
-                        "enabled": {
-                            "type": "boolean"
-                        },
-                        "nodes": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "attributes": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "string"
-                                        }
-                                    },
-                                    "name": {
-                                        "type": "string"
-                                    }
-                                }
-                            }
-                        },
-                        "relations": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "node1": {
-                                        "type": "string"
-                                    },
-                                    "node2": {
-                                        "type": "string"
-                                    },
-                                    "type": {
-                                        "type": "string"
-                                    }
-                                }
-                            }
-                        },
-                        "tags": {
-                            "type": "array",
-                            "items": {
-                                "type": "string"
-                            }
-                        },
-                        "text": {
-                            "type": "string"
-                        }
-                    }
-                },
                 "questionGeneration": {
                     "type": "object",
                     "properties": {
@@ -16212,39 +15970,6 @@ const docTemplate = `{
                     "properties": {
                         "enabled": {
                             "type": "boolean"
-                        }
-                    }
-                },
-                "nodeExtract": {
-                    "description": "知识图谱配置",
-                    "type": "object",
-                    "properties": {
-                        "customInstructions": {
-                            "type": "string"
-                        },
-                        "enabled": {
-                            "type": "boolean"
-                        },
-                        "nodes": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/gaze_internal_types.GraphNode"
-                            }
-                        },
-                        "relations": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/gaze_internal_types.GraphRelation"
-                            }
-                        },
-                        "tags": {
-                            "type": "array",
-                            "items": {
-                                "type": "string"
-                            }
-                        },
-                        "text": {
-                            "type": "string"
                         }
                     }
                 },
@@ -16769,28 +16494,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "suggestion_set_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "internal_handler.TextRelationExtractionRequest": {
-            "type": "object",
-            "required": [
-                "model_id",
-                "tags",
-                "text"
-            ],
-            "properties": {
-                "model_id": {
-                    "type": "string"
-                },
-                "tags": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "text": {
                     "type": "string"
                 }
             }

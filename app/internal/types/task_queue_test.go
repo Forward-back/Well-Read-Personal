@@ -99,7 +99,7 @@ func TestQueueMaintenanceKeepsLegacyPhysicalName(t *testing.T) {
 
 func TestEveryAsynqTaskTypeHasADeclaredQueue(t *testing.T) {
 	taskTypes := []string{
-		TypeChunkExtract, TypeDocumentProcess, TypeFAQImport,
+		TypeDocumentProcess, TypeFAQImport,
 		TypeQuestionGeneration, TypeSummaryGeneration, TypeKBClone,
 		TypeIndexDelete, TypeKBDelete, TypeKnowledgeListDelete, TypeKnowledgeListTrash,
 		TypeKnowledgeListReparse, TypeKnowledgeMove, TypeDataTableSummary,

@@ -15,18 +15,15 @@ type IndexingStrategy struct {
 	KeywordEnabled bool `yaml:"keyword_enabled" json:"keyword_enabled"`
 	// GazeEnabled enables automatic gaze page generation from documents
 	GazeEnabled bool `yaml:"gaze_enabled" json:"gaze_enabled"`
-	// GraphEnabled enables knowledge graph entity/relation extraction
-	GraphEnabled bool `yaml:"graph_enabled" json:"graph_enabled"`
 }
 
 // DefaultIndexingStrategy returns the default strategy matching the legacy behavior:
-// vector and keyword indexing enabled, gaze and graph disabled.
+// vector and keyword indexing enabled, gaze disabled.
 func DefaultIndexingStrategy() IndexingStrategy {
 	return IndexingStrategy{
 		VectorEnabled:  true,
 		KeywordEnabled: true,
 		GazeEnabled:    false,
-		GraphEnabled:   false,
 	}
 }
 
@@ -36,19 +33,19 @@ func (s IndexingStrategy) NeedsEmbedding() bool {
 }
 
 // NeedsChunks returns true if any pipeline that requires document chunks is enabled.
-// Chunks are needed for vector indexing, keyword indexing, gaze generation, and graph extraction.
+// Chunks are needed for vector indexing, keyword indexing, and gaze generation.
 func (s IndexingStrategy) NeedsChunks() bool {
-	return s.VectorEnabled || s.KeywordEnabled || s.GazeEnabled || s.GraphEnabled
+	return s.VectorEnabled || s.KeywordEnabled || s.GazeEnabled
 }
 
 // HasAnyIndexing returns true if at least one indexing pipeline is enabled.
 func (s IndexingStrategy) HasAnyIndexing() bool {
-	return s.VectorEnabled || s.KeywordEnabled || s.GazeEnabled || s.GraphEnabled
+	return s.VectorEnabled || s.KeywordEnabled || s.GazeEnabled
 }
 
 // IsZero returns true if the strategy has no pipelines enabled (zero value).
 func (s IndexingStrategy) IsZero() bool {
-	return !s.VectorEnabled && !s.KeywordEnabled && !s.GazeEnabled && !s.GraphEnabled
+	return !s.VectorEnabled && !s.KeywordEnabled && !s.GazeEnabled
 }
 
 // Value implements the driver.Valuer interface for GORM serialization.

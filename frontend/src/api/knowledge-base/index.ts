@@ -107,20 +107,15 @@ export function createKnowledgeBase(data: {
     model_id?: string;
     language?: string;
   };
-  extract_config?: any;
   faq_config?: { index_mode: string; question_index_mode?: string };
   gaze_config?: {
     synthesis_model_id?: string;
-    max_pages_per_ingest?: number;
-    extraction_granularity?: 'focused' | 'standard' | 'exhaustive';
     content_instructions?: string;
-    extraction_instructions?: string;
   };
   indexing_strategy?: {
     vector_enabled: boolean;
     keyword_enabled: boolean;
     gaze_enabled: boolean;
-    graph_enabled: boolean;
   };
   graph_enabled?: boolean;
   card_coarse_enabled?: boolean;
@@ -145,17 +140,13 @@ export function updateKnowledgeBase(id: string, data: {
     faq_config?: any;
     gaze_config?: {
       synthesis_model_id?: string;
-      max_pages_per_ingest?: number;
-      extraction_granularity?: 'focused' | 'standard' | 'exhaustive';
       content_instructions?: string;
-      extraction_instructions?: string;
     };
     auto_tag_config?: { enabled: boolean; model_id?: string; max_tags?: number; skip_if_tagged?: boolean };
     indexing_strategy?: {
       vector_enabled: boolean;
       keyword_enabled: boolean;
       gaze_enabled: boolean;
-      graph_enabled: boolean;
     };
     graph_enabled?: boolean;
     card_coarse_enabled?: boolean;
@@ -170,6 +161,20 @@ export function rebuildKBIndex(kbId: string) {
 
 export function deleteKnowledgeBase(id: string) {
   return del(`/api/v1/knowledge-bases/${id}`);
+}
+
+export interface ClearKnowledgeBaseResult {
+  deleted_count: number;
+  task_id?: string;
+}
+
+/** Move all active documents of a knowledge base into the recycle bin (async task). */
+export function clearKnowledgeBase(kbId: string) {
+  return del(`/api/v1/knowledge-bases/${kbId}/knowledge`) as unknown as Promise<{
+    success: boolean;
+    message?: string;
+    data?: ClearKnowledgeBaseResult;
+  }>;
 }
 
 export function copyKnowledgeBase(data: { source_id: string; target_id?: string }) {

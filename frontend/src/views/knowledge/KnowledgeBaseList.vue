@@ -126,16 +126,14 @@
                         <t-icon class="menu-icon" name="file-copy" />
                         <span>{{ $t('knowledgeList.menu.duplicate') }}</span>
                       </div>
-                      <template v-if="canManageKBCard(kb)">
-                        <div class="popup-menu-item" @click.stop="handleSettingsById(kb.id)">
-                          <t-icon class="menu-icon" name="setting" />
-                          <span>{{ $t('knowledgeBase.settings') }}</span>
-                        </div>
-                        <div class="popup-menu-item delete" @click.stop="handleDeleteById(kb.id)">
-                          <t-icon class="menu-icon" name="delete" />
-                          <span>{{ $t('common.delete') }}</span>
-                        </div>
-                      </template>
+                      <div class="popup-menu-item" @click.stop="handleSettingsById(kb.id)">
+                        <t-icon class="menu-icon" name="setting" />
+                        <span>{{ $t('knowledgeBase.settings') }}</span>
+                      </div>
+                      <div class="popup-menu-item delete" @click.stop="handleDeleteById(kb.id)">
+                        <t-icon class="menu-icon" name="delete" />
+                        <span>{{ $t('common.delete') }}</span>
+                      </div>
                     </div>
                   </template>
                 </t-popup>
@@ -163,7 +161,7 @@
                         <t-icon v-if="kb.isProcessing" name="loading" size="12px" class="processing-icon" />
                       </div>
                     </t-tooltip>
-                    <t-tooltip v-if="kb.extract_config?.enabled" :content="$t('knowledgeList.features.knowledgeGraph')"
+                    <t-tooltip v-if="kb.graph_enabled" :content="$t('knowledgeList.features.knowledgeGraph')"
                       placement="top">
                       <div class="feature-badge kg">
                         <t-icon name="relation" size="14px" />
@@ -190,7 +188,7 @@
 
         <!-- 无知识库空态 -->
         <div v-if="filteredKnowledgeBases.length === 0 && !loading" class="empty-state">
-          <img class="empty-img empty-img--sketch" src="@/assets/img/menu-kb.png" alt="">
+          <span class="empty-icon" aria-hidden="true"><t-icon name="folder" size="22px" /></span>
           <span class="empty-txt">{{ $t('knowledgeList.empty.title') }}</span>
           <span class="empty-desc">{{ $t('knowledgeList.empty.description') }}</span>
           <t-button v-if="canCreateKb" class="kb-create-btn empty-state-btn"
@@ -270,7 +268,7 @@ interface KB {
   summary_model_id?: string;
   type?: 'document' | 'faq';
   vlm_config?: { enabled?: boolean; model_id?: string };
-  extract_config?: { enabled?: boolean };
+  graph_enabled?: boolean;
   storage_provider_config?: { provider?: string };
   storage_config?: { provider?: string; bucket_name?: string }; // legacy
   question_generation_config?: { enabled?: boolean; question_count?: number };
@@ -415,11 +413,6 @@ watch(() => route.query.highlightKbId, (newKbId) => {
     router.replace({ query: rest })
   }
 })
-
-// 个人版只有一个 owner：所有卡片都可设置、删除、复制。
-function canManageKBCard(_kb: KB): boolean {
-  return true
-}
 
 function canDuplicateKBCard(_kb: KB): boolean {
   return canCreateKb
@@ -772,12 +765,12 @@ const handleUploadFinishedEvent = (event: Event) => {
 }
 
 .kb-create-btn {
-  background: linear-gradient(135deg, var(--td-brand-color) 0%, #00a67e 100%);
+  background: var(--td-brand-color);
   border: none;
   color: var(--td-text-color-anti);
 
   &:hover {
-    background: linear-gradient(135deg, var(--td-brand-color) 0%, var(--td-brand-color-active) 100%);
+    background: var(--td-brand-color-hover);
   }
 }
 
@@ -804,29 +797,28 @@ const handleUploadFinishedEvent = (event: Event) => {
 
 .header-action-btn {
   padding: 0 !important;
-  min-width: 28px !important;
-  width: 28px !important;
-  height: 28px !important;
+  min-width: 30px !important;
+  width: 30px !important;
+  height: 30px !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  background: var(--td-bg-color-secondarycontainer) !important;
-  border: 1px solid var(--td-component-stroke) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
   border-radius: 6px !important;
   color: var(--td-text-color-secondary);
   cursor: pointer;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--td-bg-color-container) 72%, transparent);
-  transition: background 0.2s, border-color 0.2s, color 0.2s;
+  transition: background-color 0.15s ease, color 0.15s ease;
 
   &:hover {
     background: var(--td-bg-color-secondarycontainer) !important;
-    border-color: var(--td-component-stroke) !important;
+    border-color: transparent !important;
     color: var(--td-text-color-primary);
   }
 
   :deep(.t-icon),
   :deep(.btn-icon-wrapper) {
-    color: var(--td-brand-color);
+    color: inherit;
   }
 }
 
@@ -834,14 +826,15 @@ const handleUploadFinishedEvent = (event: Event) => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 16px;
-  margin-bottom: 20px;
-  background: var(--td-warning-color-light);
-  border: 1px solid var(--td-warning-color-focus);
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  background: transparent;
+  border: 1px solid var(--td-component-stroke);
   border-radius: 6px;
-  color: var(--td-warning-color);
+  color: var(--td-text-color-secondary);
   font-family: var(--app-font-family);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 20px;
 
   .t-icon {
     color: var(--td-warning-color);
@@ -1013,19 +1006,19 @@ const handleUploadFinishedEvent = (event: Event) => {
 }
 
 .kb-card {
-  border: 1px solid var(--w-hairline, var(--td-component-stroke));
-  border-radius: var(--w-card-radius, 12px);
+  border: 1px solid var(--td-component-stroke);
+  border-radius: 6px;
   overflow: hidden;
   box-sizing: border-box;
   background: var(--td-bg-color-container);
   position: relative;
   cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  height: 136px;
-  min-height: 136px;
+  height: 128px;
+  min-height: 128px;
 
   &.kb-card-skeleton {
     cursor: default;
@@ -1044,60 +1037,22 @@ const handleUploadFinishedEvent = (event: Event) => {
   }
 
   &:hover {
-    border-color: var(--td-brand-color);
-    box-shadow: 0 4px 12px rgba(7, 192, 95, 0.12);
+    border-color: var(--td-component-border);
+    background: var(--td-bg-color-container-hover);
   }
 
   &.uninitialized {
     opacity: 0.9;
   }
 
-  // 文档类型样式
-  &.kb-type-document {
-    background: linear-gradient(135deg, var(--td-bg-color-container) 0%, rgba(7, 192, 95, 0.04) 100%);
-
-    &:hover {
-      border-color: var(--td-brand-color);
-      background: linear-gradient(135deg, var(--td-bg-color-container) 0%, rgba(7, 192, 95, 0.08) 100%);
-    }
-
-    // 右上角装饰
-    &::after {
-      content: '';
-      position: absolute;
-      top: 0;
-      right: 0;
-      width: 60px;
-      height: 60px;
-      background: linear-gradient(135deg, rgba(7, 192, 95, 0.08) 0%, transparent 100%);
-      border-radius: 0 12px 0 100%;
-      pointer-events: none;
-      z-index: 0;
-    }
-  }
-
-  // 问答类型样式
+  // 全部卡片统一发丝线平铺：不再按类型加渐变或右上角装饰。
+  &.kb-type-document,
   &.kb-type-faq {
-    background: linear-gradient(135deg, var(--td-bg-color-container) 0%, rgba(0, 82, 217, 0.04) 100%);
+    background: var(--td-bg-color-container);
 
     &:hover {
-      border-color: var(--td-brand-color);
-      box-shadow: 0 4px 12px rgba(0, 82, 217, 0.12);
-      background: linear-gradient(135deg, var(--td-bg-color-container) 0%, rgba(0, 82, 217, 0.08) 100%);
-    }
-
-    // 右上角装饰
-    &::after {
-      content: '';
-      position: absolute;
-      top: 0;
-      right: 0;
-      width: 60px;
-      height: 60px;
-      background: linear-gradient(135deg, rgba(0, 82, 217, 0.08) 0%, transparent 100%);
-      border-radius: 0 12px 0 100%;
-      pointer-events: none;
-      z-index: 0;
+      border-color: var(--td-component-border);
+      background: var(--td-bg-color-container-hover);
     }
   }
 
@@ -1296,9 +1251,9 @@ const handleUploadFinishedEvent = (event: Event) => {
   overflow: hidden;
   color: var(--td-text-color-secondary);
   font-family: var(--app-font-family);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 18px;
+  line-height: 19px;
 }
 
 .card-bottom {
@@ -1307,7 +1262,7 @@ const handleUploadFinishedEvent = (event: Event) => {
   justify-content: space-between;
   margin-top: auto;
   padding-top: 8px;
-  border-top: .5px solid var(--td-component-stroke);
+  border-top: 1px solid var(--td-component-stroke);
 }
 
 .bottom-left {
@@ -1330,41 +1285,21 @@ const handleUploadFinishedEvent = (event: Event) => {
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 5px;
+  border-radius: 4px;
+  background: var(--td-bg-color-secondarycontainer);
+  color: var(--td-text-color-secondary);
   cursor: default;
-  transition: background 0.2s ease;
+  transition: background-color 0.15s ease;
 
-  &.type-document {
-    background: rgba(7, 192, 95, 0.08);
-    color: var(--td-brand-color-active);
-    width: auto;
-    padding: 0 6px;
-    gap: 3px;
-
-    &:hover {
-      background: rgba(7, 192, 95, 0.12);
-    }
-
-    .badge-count {
-      font-size: 11px;
-      font-weight: 500;
-    }
-
-    .processing-icon {
-      animation: spin 1s linear infinite;
-    }
+  &:hover {
+    background: var(--td-bg-color-secondarycontainer-hover);
   }
 
+  &.type-document,
   &.type-faq {
-    background: rgba(0, 82, 217, 0.08);
-    color: var(--td-brand-color);
     width: auto;
     padding: 0 6px;
     gap: 3px;
-
-    &:hover {
-      background: rgba(0, 82, 217, 0.12);
-    }
 
     .badge-count {
       font-size: 11px;
@@ -1373,33 +1308,6 @@ const handleUploadFinishedEvent = (event: Event) => {
 
     .processing-icon {
       animation: spin 1s linear infinite;
-    }
-  }
-
-  &.kg {
-    background: rgba(124, 77, 255, 0.08);
-    color: var(--td-brand-color);
-
-    &:hover {
-      background: rgba(124, 77, 255, 0.12);
-    }
-  }
-
-  &.multimodal {
-    background: rgba(255, 152, 0, 0.08);
-    color: var(--td-warning-color);
-
-    &:hover {
-      background: rgba(255, 152, 0, 0.12);
-    }
-  }
-
-  &.question {
-    background: rgba(0, 150, 136, 0.08);
-    color: var(--td-success-color);
-
-    &:hover {
-      background: rgba(0, 150, 136, 0.12);
     }
   }
 }
@@ -1456,27 +1364,33 @@ const handleUploadFinishedEvent = (event: Event) => {
   align-items: center;
   padding: 60px 20px;
 
-  .empty-img {
-    width: 162px;
-    height: 162px;
-    margin-bottom: 20px;
+  .empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 12px;
+    border-radius: 50%;
+    background: var(--td-bg-color-secondarycontainer);
+    color: var(--td-text-color-secondary);
   }
 
   .empty-txt {
-    color: var(--td-text-color-placeholder);
+    color: var(--td-text-color-primary);
     font-family: var(--app-font-family);
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
-    line-height: 26px;
-    margin-bottom: 8px;
+    line-height: 22px;
+    margin-bottom: 4px;
   }
 
   .empty-desc {
-    color: var(--td-text-color-disabled);
+    color: var(--td-text-color-placeholder);
     font-family: var(--app-font-family);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 400;
-    line-height: 22px;
+    line-height: 20px;
     margin-bottom: 0;
   }
 
