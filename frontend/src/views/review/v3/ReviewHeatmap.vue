@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ReviewHeatmap, ReviewHeatmapCell } from '@/api/review'
 import { formatIntensity, normalizeVulnerability, vulnerabilityLabelKey } from './vulnerability'
@@ -27,6 +27,22 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const levels = ['severe', 'warning', 'observe', 'healthy', 'none'] as const
+
+const rowPickRef = ref<HTMLDetailsElement | null>(null)
+
+function closeRowPickOnOutside(event: MouseEvent) {
+  const el = rowPickRef.value
+  if (el?.open && !el.contains(event.target as Node)) el.open = false
+}
+
+function onRowPickKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && rowPickRef.value) {
+    rowPickRef.value.open = false
+  }
+}
+
+onMounted(() => document.addEventListener('mousedown', closeRowPickOnOutside))
+onBeforeUnmount(() => document.removeEventListener('mousedown', closeRowPickOnOutside))
 
 const rows = computed(() => props.heatmap?.rows ?? [])
 const columns = computed(() => props.heatmap?.columns ?? [])
@@ -56,7 +72,7 @@ const emptyMode = computed<'cards' | 'reviews' | ''>(() => {
 })
 
 const gridStyle = computed(() => ({
-  gridTemplateColumns: `var(--heatmap-row-width, 168px) repeat(${Math.max(columns.value.length, 1)}, minmax(26px, 1fr))`,
+  gridTemplateColumns: `var(--heatmap-row-width, 168px) repeat(${Math.max(columns.value.length, 1)}, minmax(44px, 1fr))`,
 }))
 
 function cellKey(rowId: string, columnKey: string) {
@@ -102,10 +118,10 @@ function resetRows() {
     <div class="heatmap__head">
       <div class="rv-h2">
         {{ t('review.v3.heatmapTitle') }}
-        <span class="rv-note">{{ t('review.v3.heatmapSubtitle') }}</span>
+        <span class="rv-note">{{ rowGroupIds.length ? t('review.v3.heatmapSubtitleCustom') : t('review.v3.heatmapSubtitle') }}</span>
       </div>
       <div class="heatmap__actions">
-        <details class="heatmap__rowpick">
+        <details ref="rowPickRef" class="heatmap__rowpick" @keydown="onRowPickKeydown">
           <summary class="rv-btn rv-btn--ghost rv-btn--sm">
             {{ rowGroupIds.length
               ? t('review.v3.heatmapRowsSelected', { count: rowGroupIds.length })
@@ -213,7 +229,12 @@ function resetRows() {
                     :aria-disabled="!getCell(row.id, column.key)?.clickable"
                     :aria-label="cellLabel(getCell(row.id, column.key))"
                     @click="onCellClick(getCell(row.id, column.key))"
-                  />
+                  >
+                    <span
+                      v-if="normalizeVulnerability(getCell(row.id, column.key)?.level) !== 'none'"
+                      class="heatmap__cell-value"
+                    >{{ formatIntensity(getCell(row.id, column.key)?.intensity) }}</span>
+                  </button>
                   <template #content>
                     <div class="heatmap__tip">
                       <div class="heatmap__tip-title">{{ row.path }} · {{ column.title }}</div>
@@ -308,7 +329,7 @@ function resetRows() {
   padding: 10px;
   overflow-y: auto;
   background: var(--rvn-paper);
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(63, 58, 52, 0.12);
 }
@@ -376,7 +397,7 @@ function resetRows() {
   color: var(--rvn-muted);
   text-align: center;
   background: var(--rvn-surface);
-  border: 1px dashed var(--rvn-line-strong);
+  border: 1.3px dashed var(--rvn-line-strong);
   border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
 }
 
@@ -485,10 +506,19 @@ button.heatmap__rowhead {
 }
 
 .heatmap__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: 22px;
-  padding: 0;
+  padding: 0 2px;
+  overflow: hidden;
   font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--rvn-ink);
+  white-space: nowrap;
   cursor: default;
   background: var(--rvn-gray-soft);
   border: 1px solid transparent;
@@ -514,6 +544,7 @@ button.heatmap__rowhead {
 }
 
 .heatmap__cell--severe {
+  color: #fbf9f5;
   background: #a96b64;
 }
 
@@ -542,7 +573,7 @@ button.heatmap__rowhead {
 }
 
 :global(html[theme-mode="dark"] .heatmap__cell--observe) {
-  background: color-mix(in srgb, var(--rvn-accent) 38%, var(--rvn-paper));
+  background: color-mix(in srgb, var(--rvn-info) 38%, var(--rvn-paper));
 }
 
 :global(html[theme-mode="dark"] .heatmap__cell--healthy) {
@@ -595,6 +626,6 @@ button.heatmap__rowhead {
 }
 
 .heatmap__tip-note {
-  color: var(--rvn-muted);
+  color: var(--td-text-color-placeholder, #756c60);
 }
 </style>

@@ -84,12 +84,13 @@ function select(groupId: string) {
 </script>
 
 <template>
-  <aside class="group-rail" data-testid="review-v3-group-rail">
+  <aside class="group-rail" role="tree" data-testid="review-v3-group-rail">
     <div class="group-rail__label">{{ t('review.v3.groupTree') }}</div>
     <div
       class="group-row group-row--root"
       :class="{ 'group-row--active': selectedGroupId === '' }"
       role="treeitem"
+      aria-level="1"
       :aria-selected="selectedGroupId === ''"
       tabindex="0"
       @click="select('')"
@@ -131,6 +132,8 @@ function select(groupId: string) {
         :class="{ 'group-row--active': selectedGroupId === item.group.id }"
         :style="{ paddingLeft: `${8 + item.depth * 14}px` }"
         role="treeitem"
+        :aria-level="item.depth + 2"
+        :aria-expanded="hasChildren(item.group.id) ? !collapsed.has(item.group.id) : undefined"
         :aria-selected="selectedGroupId === item.group.id"
         tabindex="0"
         @click="select(item.group.id)"
@@ -142,7 +145,7 @@ function select(groupId: string) {
           type="button"
           class="group-row__chevron"
           :class="{ 'group-row__chevron--collapsed': collapsed.has(item.group.id) }"
-          :aria-label="item.group.name"
+          :aria-label="collapsed.has(item.group.id) ? t('review.v3.expandGroup', { name: item.group.name }) : t('review.v3.collapseGroup', { name: item.group.name })"
           @click.stop="toggle(item.group.id)"
         >
           <ReviewIcon :name="collapsed.has(item.group.id) ? 'chevron-right' : 'chevron-down'" :size="12" />

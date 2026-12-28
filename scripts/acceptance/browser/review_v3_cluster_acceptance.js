@@ -199,14 +199,14 @@ async function main() {
 
     const actions = await page.evaluate(() => ({
       count: document.querySelectorAll('.cluster-action').length,
-      sourceEnabled: !document.querySelector('[data-testid="review-v3-action-source"]')?.disabled,
+      relearnEnabled: !document.querySelector('[data-testid="review-v3-action-relearn"]')?.disabled,
       splitEnabled: !document.querySelector('[data-testid="review-v3-action-split"]')?.disabled,
       anglesEnabled: !document.querySelector('[data-testid="review-v3-action-angles"]')?.disabled,
     }))
-    if (actions.count !== 4 || !actions.sourceEnabled || !actions.splitEnabled || !actions.anglesEnabled) {
+    if (actions.count !== 3 || !actions.relearnEnabled || !actions.splitEnabled || !actions.anglesEnabled) {
       throw new Error(`cluster actions unavailable: ${JSON.stringify(actions)}`)
     }
-    record('actions', 'all four exits enabled for the selected card')
+    record('actions', 'all three exits enabled for the selected card')
 
     await page.click('[data-testid="review-v3-action-split"]')
     await page.waitForSelector('[data-testid="review-v3-ai-dialog"]', { timeout: 10000 })

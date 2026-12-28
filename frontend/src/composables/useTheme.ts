@@ -17,6 +17,9 @@ function loadTheme(): ThemeMode {
 
 // Shared reactive state across all consumers
 const currentTheme = ref<ThemeMode>(loadTheme())
+const effectiveTheme = ref<'light' | 'dark'>(
+  typeof document !== 'undefined' && document.documentElement.getAttribute('theme-mode') === 'dark' ? 'dark' : 'light',
+)
 
 let lastEffective: 'light' | 'dark' | null = null
 
@@ -64,6 +67,7 @@ function applyTheme(mode: ThemeMode) {
   const effective = mode === 'system' ? getSystemTheme() : mode
   if (lastEffective === effective) return
   lastEffective = effective
+  effectiveTheme.value = effective
   document.documentElement.setAttribute('theme-mode', effective)
   document.documentElement.classList.toggle('dark', effective === 'dark')
   syncWailsNativeChrome(effective)
@@ -78,7 +82,7 @@ export function useTheme() {
     return true
   }
 
-  return { currentTheme, setTheme }
+  return { currentTheme, effectiveTheme, setTheme }
 }
 
 /** Call once in main.ts to initialise theme and listen for OS changes. */

@@ -74,9 +74,11 @@ const taskTitle = computed(() => {
   return t('review.v3.nothingToday')
 })
 
+const hasPriorities = computed(() => (props.heatmap?.priorities?.length ?? 0) > 0)
+
 const taskHint = computed(() => {
-  if (hasActiveSession.value) return t('review.v3.continueSession')
-  if (hasQueue.value) return t('review.v3.todayDueHint', { count: dueCount.value })
+  if (hasActiveSession.value) return t('review.v3.activeSessionHint')
+  if (hasQueue.value) return hasPriorities.value ? t('review.v3.todayDueHint', { count: dueCount.value }) : t('review.v3.todayDueHintPlain')
   if (completedToday.value > 0) return t('review.v3.completedHint', { count: completedToday.value })
   return t('review.v3.nothingHint')
 })
@@ -274,12 +276,12 @@ function onGroupChange(value: string | number | Array<string | number>) {
   align-items: flex-start;
   padding: 14px 16px;
   background: var(--rvn-paper);
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
 }
 
 .today-review__card--blue {
-  background: var(--rvn-accent-soft);
+  background: var(--rvn-info-soft);
   border-color: #c9d6de;
 }
 
@@ -289,7 +291,7 @@ function onGroupChange(value: string | number | Array<string | number>) {
 }
 
 :global(html[theme-mode="dark"] .today-review__card--blue) {
-  border-color: color-mix(in srgb, var(--rvn-accent) 32%, var(--rvn-line));
+  border-color: color-mix(in srgb, var(--rvn-info) 32%, var(--rvn-line));
 }
 
 :global(html[theme-mode="dark"] .today-review__card--green) {
@@ -399,7 +401,7 @@ function onGroupChange(value: string | number | Array<string | number>) {
   }
 
   .is-due { background: var(--rvn-red); }
-  .is-new { background: var(--rvn-accent); }
+  .is-new { background: var(--rvn-info); }
   .is-done { background: var(--rvn-green); }
 }
 
@@ -424,7 +426,7 @@ function onGroupChange(value: string | number | Array<string | number>) {
   border-radius: 2px;
 
   &.is-due { background: var(--rvn-red); }
-  &.is-new { background: var(--rvn-accent); }
+  &.is-new { background: var(--rvn-info); }
   &.is-done { background: var(--rvn-green); }
 }
 
@@ -451,7 +453,7 @@ function onGroupChange(value: string | number | Array<string | number>) {
   i {
     display: block;
     height: 100%;
-    background: var(--rvn-accent);
+    background: var(--rvn-primary);
     border-radius: 999px;
   }
 }

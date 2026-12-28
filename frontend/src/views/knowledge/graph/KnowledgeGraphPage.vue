@@ -35,7 +35,7 @@
       :folder-options="folderOptions"
       :folder-path="filters.folderPath"
       :show-orphans="filters.showOrphans"
-      :selected-node-id="selectedId"
+      :can-center="selectedId !== null && selectedId !== centerNodeId"
       :display="display"
       :is-local="isLocal"
       :local-depth="localDepth"
@@ -135,7 +135,7 @@
           <t-loading size="small" />
         </div>
 
-        <div class="graph-legend" data-testid="graph-legend" aria-hidden="true">
+        <div class="graph-legend" data-testid="graph-legend" role="group" :aria-label="$t('graphView.legend.title')">
           <span class="graph-legend__item">
             <i class="graph-legend__dot graph-legend__dot--code_file" :style="legendDotStyle('code_file')" />{{ $t('graphView.legend.code_file') }}
           </span>
@@ -289,6 +289,7 @@ let loadSeq = 0
 let detailSeq = 0
 let layoutSeed = 1
 let serverFilterTimer: number | null = null
+let displayApplyTimer: number | null = null
 let layout: GraphLayoutClient | null = null
 let resizeObserver: ResizeObserver | null = null
 let themeObserver: MutationObserver | null = null
@@ -573,7 +574,9 @@ function retryNodeDetail() {
 
 function onCanvasReady() {
   if (data.value) pushDataset()
-}function onHover(id: string | null) {
+}
+
+function onHover(id: string | null) {
   hoveredId.value = id
 }
 
@@ -651,7 +654,7 @@ function onSearchNext() {
   const next = nextSearchMatch(searchIds.value, searchCurrentId.value)
   if (!next) return
   searchCurrentId.value = next
-  canvasRef.value?.centerOnNode(next, Math.max(0.9, 0.9))
+  canvasRef.value?.centerOnNode(next, 0.9)
 }
 
 function onFit() {
@@ -720,8 +723,6 @@ function goEnableGraph() {
   })
 }
 
-
-
 function onLayoutTick(tick: LayoutTick) {
   const started = performance.now()
   canvasRef.value?.applyPositions(tick.positions, tick.settled)
@@ -763,7 +764,11 @@ watch(
 watch(
   () => ({ ...display }),
   (next) => {
-    canvasRef.value?.setDisplay(next)
+    if (displayApplyTimer) window.clearTimeout(displayApplyTimer)
+    displayApplyTimer = window.setTimeout(() => {
+      displayApplyTimer = null
+      canvasRef.value?.setDisplay(next)
+    }, 120)
   },
   { deep: true },
 )
@@ -904,6 +909,7 @@ onBeforeUnmount(() => {
   loadSeq++
   detailSeq++
   if (serverFilterTimer) window.clearTimeout(serverFilterTimer)
+  if (displayApplyTimer) window.clearTimeout(displayApplyTimer)
   layout?.destroy()
   layout = null
   resizeObserver?.disconnect()

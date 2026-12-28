@@ -43,8 +43,8 @@ const normalized = computed(() => normalizeVulnerability(props.level))
 }
 
 .rv-level-tag--observe {
-  color: var(--rvn-accent-deep, #47677a);
-  background: var(--rvn-accent-soft, #dfe7ea);
+  color: var(--rvn-info-deep, #47677a);
+  background: var(--rvn-info-soft, #dfe7ea);
 }
 
 .rv-level-tag--healthy {

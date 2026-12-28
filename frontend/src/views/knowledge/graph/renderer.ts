@@ -3,8 +3,11 @@ import { quadtree, type Quadtree } from 'd3-quadtree'
 import type { KnowledgeGraphEdge, KnowledgeGraphNode } from '@/api/knowledge-base/graph'
 import { mulberry32 } from './layoutMessages'
 import {
+  GRAPH_MAX_SCALE,
+  GRAPH_MIN_SCALE,
   buildAdjacency,
   edgeStrokeWidth,
+  fitGraphCamera,
   nodeRadius,
 } from './model'
 import { DEFAULT_GRAPH_DISPLAY_SETTINGS, type GraphDisplaySettings } from './settings'
@@ -1112,7 +1115,7 @@ export class GraphRenderer {
   setCamera(tx: number, ty: number, scale: number): void {
     this.tx = tx
     this.ty = ty
-    this.scale = Math.max(0.08, Math.min(4, scale))
+    this.scale = Math.max(GRAPH_MIN_SCALE, Math.min(GRAPH_MAX_SCALE, scale))
     if (this.viewport) {
       this.viewport.position.set(tx, ty)
       this.viewport.scale.set(this.scale)
@@ -1140,7 +1143,7 @@ export class GraphRenderer {
 
   zoomAt(screenX: number, screenY: number, factor: number): void {
     this.userAdjustedCamera = true
-    const next = Math.max(0.08, Math.min(4, this.scale * factor))
+    const next = Math.max(GRAPH_MIN_SCALE, Math.min(GRAPH_MAX_SCALE, this.scale * factor))
     const wx = (screenX - this.tx) / this.scale
     const wy = (screenY - this.ty) / this.scale
     this.setCamera(screenX - wx * next, screenY - wy * next, next)
@@ -1162,15 +1165,9 @@ export class GraphRenderer {
       maxY = Math.max(maxY, y)
     }
     if (!Number.isFinite(minX)) return
-    const w = Math.max(1, maxX - minX)
-    const h = Math.max(1, maxY - minY)
-    const scale = Math.min(this.width / w, this.height / h) * 0.9
+    const camera = fitGraphCamera({ minX, minY, maxX, maxY }, this.width, this.height)
     this.userAdjustedCamera = false
-    this.setCamera(
-      this.width / 2 - ((minX + maxX) / 2) * scale,
-      this.height / 2 - ((minY + maxY) / 2) * scale,
-      scale,
-    )
+    this.setCamera(camera.tx, camera.ty, camera.scale)
   }
 
   centerOnNode(id: string, minScale = 0.9): void {

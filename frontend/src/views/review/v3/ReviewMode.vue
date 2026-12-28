@@ -309,7 +309,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <i :style="{ width: `${total ? Math.min(100, Math.round((ratedCount / total) * 100)) : 0}%` }" />
         </div>
         <span v-if="streakDays > 0" class="rv-note">{{ t('review.v3.streakDays', { count: streakDays }) }}</span>
-        <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" data-testid="review-v3-suspend" @click="suspend">          <ReviewIcon name="arrow-left" :size="13" />
+        <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" data-testid="review-v3-suspend" @click="suspend">
+          <ReviewIcon name="arrow-left" :size="13" />
           {{ t('review.v3.suspendExit') }}
         </button>
       </header>
@@ -500,9 +501,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </template>
 
 <style lang="less" scoped>
-.inline-hand-icon { width: 16px; height: 16px; object-fit: contain; }
-.inline-hand-icon--13 { width: 13px; height: 13px; }
-
 .review-mode,
 .review-mode *,
 .review-mode *::before,
@@ -531,7 +529,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--td-component-stroke);
+  border-bottom: 1.3px solid var(--td-component-stroke);
 }
 
 .review-mode__progress {
@@ -550,7 +548,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   margin-bottom: auto;
   padding: 22px 24px 20px;
   background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-medium);
 }
 
@@ -592,7 +590,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   gap: 10px;
   margin-top: 16px;
   padding: 10px 12px;
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-default);
   background: var(--td-bg-color-container-hover);
 
@@ -616,17 +614,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   }
 }
 
-.review-mode__flip {
-  width: 100%;
-  margin-top: 22px;
-}
-
 .review-mode__answer {
   max-height: min(48vh, 430px);
   overflow-y: auto;
   margin-top: 18px;
   padding: 14px 16px;
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-default);
   background: var(--td-bg-color-container-hover);
 }
@@ -663,7 +656,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     overflow-x: auto;
     border-radius: var(--td-radius-default);
     background: var(--td-bg-color-container);
-    border: 1px solid var(--td-component-stroke);
+    border: 1.3px solid var(--td-component-stroke);
     font-size: 14px;
     line-height: 19px;
   }
@@ -694,7 +687,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   :deep(th),
   :deep(td) {
     padding: 6px 8px;
-    border: 1px solid var(--td-component-stroke);
+    border: 1.3px solid var(--td-component-stroke);
     text-align: left;
   }
 
@@ -709,7 +702,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .review-mode__source {
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid var(--td-component-stroke);
+  border-top: 1.3px solid var(--td-component-stroke);
 
   p {
     margin: 4px 0 0;
@@ -748,34 +741,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   }
 }
 
-.review-mode__ratings {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 16px;
-}
-
-.rating-btn {
-  width: 100%;
-}
-
-.rating-btn--easy {
-  background: var(--rv-vuln-observe);
-  border-color: var(--rv-vuln-observe);
-  color: var(--td-text-color-anti);
-}
-
-.rating-btn--easy:hover {
-  background: color-mix(in srgb, var(--rv-vuln-observe) 86%, black);
-  border-color: color-mix(in srgb, var(--rv-vuln-observe) 86%, black);
-}
-
-.rating-btn__key {
-  margin-left: 6px;
-  font-size: 14px;
-  opacity: 0.7;
-}
-
 .review-mode__hint {
   display: flex;
   align-items: center;
@@ -795,7 +760,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   margin-bottom: auto;
   padding: 32px 24px;
   background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-medium);
   text-align: center;
 
@@ -843,7 +808,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   max-width: 460px;
   margin-top: 10px;
   overflow: hidden;
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-default);
   background: var(--td-component-stroke);
 }
@@ -908,17 +873,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     padding: 16px 14px;
   }
 
-  .review-mode__ratings {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .review-mode__params {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-</style>
 
-<style lang="less" scoped>
 /* Paper-journal layout for the review overlay. */
 .review-mode {
   color: var(--rvn-ink, #3f3a34);
@@ -939,7 +898,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   align-items: center;
   margin-bottom: 26px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--rvn-line);
+  border-bottom: 1.3px solid var(--rvn-line);
 }
 
 .review-mode__progress {
@@ -959,7 +918,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   i {
     display: block;
     height: 100%;
-    background: var(--rvn-accent);
+    background: var(--rvn-primary);
     border-radius: 999px;
     transition: width 0.25s ease;
   }
@@ -1065,7 +1024,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .answer-zone__source {
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid var(--rvn-line);
+  border-top: 1.3px solid var(--rvn-line);
 
   p {
     margin: 4px 0 0;
@@ -1141,7 +1100,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   height: 76px;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: var(--rvn-radius-sm);
   background: var(--rvn-surface);
   cursor: pointer;
@@ -1214,11 +1173,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   background: currentColor;
 }
 
-.rate__interval {
-  font-size: 14px;
-  color: var(--rvn-muted);
-}
-
 .rate__key {
   position: absolute;
   top: 5px;
@@ -1247,9 +1201,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .rate--easy {
-  color: var(--rvn-accent-deep);
-  background: var(--rvn-accent-soft);
-  border-color: var(--rvn-accent);
+  color: var(--rvn-info-deep);
+  background: var(--rvn-info-soft);
+  border-color: var(--rvn-info);
 }
 
 .review-mode__hint {
@@ -1345,7 +1299,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   &.is-forgot strong { color: var(--rvn-red-deep); }
   &.is-fuzzy strong { color: var(--rvn-orange-deep); }
   &.is-remembered strong { color: var(--rvn-green-deep); }
-  &.is-easy strong { color: var(--rvn-accent-deep); }
+  &.is-easy strong { color: var(--rvn-info-deep); }
 }
 
 .review-mode__done-meta {

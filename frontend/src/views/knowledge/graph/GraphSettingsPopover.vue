@@ -1,11 +1,22 @@
 <template>
-  <t-popup trigger="click" placement="bottom-right" :overlay-inner-style="{ padding: 0 }">
-    <t-button size="small" variant="outline" data-testid="graph-settings-trigger">
+  <t-popup
+    trigger="click"
+    placement="bottom-right"
+    :overlay-inner-style="{ padding: 0 }"
+    :visible="popupVisible"
+    @visible-change="onPopupVisibleChange"
+  >
+    <t-button
+      size="small"
+      variant="outline"
+      data-testid="graph-settings-trigger"
+      @keydown.escape="onEscapeKey"
+    >
       <template #icon><t-icon name="setting" /></template>
       {{ $t('graphView.settings.title') }}
     </t-button>
     <template #content>
-      <div class="graph-settings-panel" data-testid="graph-settings-panel">
+      <div class="graph-settings-panel" data-testid="graph-settings-panel" @keydown.escape="onEscapeKey">
         <label class="graph-settings-row">
           <span>{{ $t('graphView.settings.arrows') }}</span>
           <t-switch size="small" :model-value="display.arrows" @change="onArrows" />
@@ -31,7 +42,7 @@
           </div>
           <div class="graph-settings-color-row">
             <span class="graph-settings-color-label">
-              <i class="graph-settings-color-dot" :style="dotStyle(display.nodeColors.code_file)" />
+              <i class="graph-settings-color-dot" :style="dotStyle(effective.node.code_file)" />
               {{ $t('graphView.type.code_file') }}
             </span>
             <t-color-picker
@@ -39,13 +50,13 @@
               format="HEX"
               :enable-alpha="false"
               :swatch-colors="swatchColors"
-              :model-value="display.nodeColors.code_file"
+              :model-value="effective.node.code_file"
               @change="onCodeColor"
             />
           </div>
           <div class="graph-settings-color-row">
             <span class="graph-settings-color-label">
-              <i class="graph-settings-color-dot graph-settings-color-dot--doc" :style="dotStyle(display.nodeColors.doc)" />
+              <i class="graph-settings-color-dot graph-settings-color-dot--doc" :style="dotStyle(effective.node.doc)" />
               {{ $t('graphView.type.doc') }}
             </span>
             <t-color-picker
@@ -53,13 +64,13 @@
               format="HEX"
               :enable-alpha="false"
               :swatch-colors="swatchColors"
-              :model-value="display.nodeColors.doc"
+              :model-value="effective.node.doc"
               @change="onDocColor"
             />
           </div>
           <div class="graph-settings-color-row">
             <span class="graph-settings-color-label">
-              <i class="graph-settings-color-dot graph-settings-color-dot--section" :style="dotStyle(display.nodeColors.doc_section)" />
+              <i class="graph-settings-color-dot graph-settings-color-dot--section" :style="dotStyle(effective.node.doc_section)" />
               {{ $t('graphView.type.doc_section') }}
             </span>
             <t-color-picker
@@ -67,7 +78,7 @@
               format="HEX"
               :enable-alpha="false"
               :swatch-colors="swatchColors"
-              :model-value="display.nodeColors.doc_section"
+              :model-value="effective.node.doc_section"
               @change="onSectionColor"
             />
           </div>
@@ -81,7 +92,7 @@
           </div>
           <div class="graph-settings-color-row">
             <span class="graph-settings-color-label">
-              <i class="graph-settings-line" :style="edgeLineStyle(display.edgeColors.contains, 'contains')" />
+              <i class="graph-settings-line" :style="{ borderTopColor: effective.edge.contains }" />
               {{ $t('graphView.edgeType.contains') }}
             </span>
             <t-color-picker
@@ -89,13 +100,13 @@
               format="HEX"
               :enable-alpha="false"
               :swatch-colors="swatchColors"
-              :model-value="display.edgeColors.contains"
+              :model-value="effective.edge.contains"
               @change="onContainsColor"
             />
           </div>
           <div class="graph-settings-color-row">
             <span class="graph-settings-color-label">
-              <i class="graph-settings-line" :style="edgeLineStyle(display.edgeColors.imports, 'imports')" />
+              <i class="graph-settings-line" :style="{ borderTopColor: effective.edge.imports }" />
               {{ $t('graphView.edgeType.imports') }}
             </span>
             <t-color-picker
@@ -103,13 +114,13 @@
               format="HEX"
               :enable-alpha="false"
               :swatch-colors="swatchColors"
-              :model-value="display.edgeColors.imports"
+              :model-value="effective.edge.imports"
               @change="onImportsColor"
             />
           </div>
           <div class="graph-settings-color-row">
             <span class="graph-settings-color-label">
-              <i class="graph-settings-line" :style="edgeLineStyle(display.edgeColors.references, 'references')" />
+              <i class="graph-settings-line" :style="{ borderTopColor: effective.edge.references }" />
               {{ $t('graphView.edgeType.references') }}
             </span>
             <t-color-picker
@@ -117,7 +128,7 @@
               format="HEX"
               :enable-alpha="false"
               :swatch-colors="swatchColors"
-              :model-value="display.edgeColors.references"
+              :model-value="effective.edge.references"
               @change="onReferencesColor"
             />
           </div>
@@ -140,15 +151,84 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useTheme } from '@/composables/useTheme'
 import type { GraphNodeSizeMode } from './model'
-import type { GraphDisplaySettings } from './settings'
+import { graphDefaultColors, type GraphDisplaySettings } from './settings'
 
 defineOptions({ name: 'GraphSettingsPopover' })
 
 const props = defineProps<{ display: GraphDisplaySettings }>()
 
 const emit = defineEmits<{ (e: 'update:display', value: GraphDisplaySettings): void }>()
+
+const popupVisible = ref(false)
+
+function onPopupVisibleChange(next: boolean) {
+  popupVisible.value = next
+}
+
+function closePopup() {
+  popupVisible.value = false
+}
+
+function hasOpenColorPicker(): boolean {
+  return [...document.querySelectorAll('.t-popup.t-color-picker')].some((el) => {
+    const rect = el.getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0
+  })
+}
+
+function closeOpenColorPicker() {
+  const active = document.activeElement
+  const trigger = active instanceof Element ? active.closest('.t-color-picker__trigger') : null
+  if (trigger instanceof HTMLElement) {
+    trigger.click()
+    return
+  }
+  const anchor = document.querySelector('[data-testid="graph-settings-panel"] .graph-settings-row')
+  anchor?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+}
+
+function onEscapeKey(event: KeyboardEvent) {
+  if (hasOpenColorPicker()) {
+    event.preventDefault()
+    event.stopPropagation()
+    closeOpenColorPicker()
+    return
+  }
+  event.stopPropagation()
+  closePopup()
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !popupVisible.value || !hasOpenColorPicker()) return
+  const target = event.target
+  if (target instanceof Element && target.closest('.t-popup.t-color-picker')) {
+    event.preventDefault()
+    event.stopPropagation()
+    closeOpenColorPicker()
+  }
+}
+
+onMounted(() => document.addEventListener('keydown', onDocumentKeydown))
+onBeforeUnmount(() => document.removeEventListener('keydown', onDocumentKeydown))
+
+const { effectiveTheme } = useTheme()
+const isDark = computed(() => effectiveTheme.value === 'dark')
+const defaults = computed(() => graphDefaultColors(isDark.value))
+const effective = computed(() => ({
+  node: {
+    code_file: props.display.nodeColors.code_file || defaults.value.node.code_file,
+    doc: props.display.nodeColors.doc || defaults.value.node.doc,
+    doc_section: props.display.nodeColors.doc_section || defaults.value.node.doc_section,
+  },
+  edge: {
+    contains: props.display.edgeColors.contains || defaults.value.edge.contains,
+    imports: props.display.edgeColors.imports || defaults.value.edge.imports,
+    references: props.display.edgeColors.references || defaults.value.edge.references,
+  },
+}))
 
 function update(patch: Partial<GraphDisplaySettings>) {
   emit('update:display', { ...props.display, ...patch })
@@ -171,10 +251,11 @@ function onNodeSizeMode(v: unknown) {
 }
 
 const swatchColors = [
-  '#0f4a85', '#5f8792', '#74b9ff',
-  '#07c05f', '#5edb95', '#8fa88b',
-  '#8f9a94', '#6b655b', '#a48fa8',
-  '#b08966', '#c9a876', '#b5200d',
+  ...Object.values(graphDefaultColors(false).node),
+  ...Object.values(graphDefaultColors(false).edge),
+  ...Object.values(graphDefaultColors(true).node),
+  ...Object.values(graphDefaultColors(true).edge),
+  '#8fa88b', '#6b655b', '#a48fa8', '#c9a876', '#b5200d',
 ]
 
 function normalizeHex(value: unknown): string {
@@ -223,12 +304,6 @@ const hasEdgeColorOverrides = computed(() => {
 
 function resetEdgeColors() {
   update({ edgeColors: { contains: '', imports: '', references: '' } })
-}
-
-function edgeLineStyle(override: string, type: 'contains' | 'imports' | 'references'): Record<string, string> | undefined {
-  if (override) return { borderTopColor: override }
-  void type
-  return undefined
 }
 </script>
 
@@ -313,13 +388,5 @@ function edgeLineStyle(override: string, type: 'contains' | 'imports' | 'referen
   height: 0;
   flex: none;
   border-top: 2px solid var(--graph-edge-contains, #a9a397);
-}
-
-.graph-settings-color-row:nth-of-type(3) .graph-settings-line {
-  border-top-color: var(--graph-edge-imports, #5f8792);
-}
-
-.graph-settings-color-row:nth-of-type(4) .graph-settings-line {
-  border-top-color: var(--graph-edge-references, #b08966);
 }
 </style>

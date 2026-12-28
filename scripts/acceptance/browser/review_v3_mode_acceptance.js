@@ -236,7 +236,7 @@ async function openCluster(page) {
   })
   await page.waitForFunction(() => location.pathname.includes('/review/cluster/'), { timeout: 15000 })
   await page.waitForSelector('[data-testid="review-v3-cluster-page"]', { timeout: 15000 })
-  await page.waitForSelector('[data-testid="review-v3-cluster-relearn"]', { timeout: 15000 })
+  await page.waitForSelector('[data-testid="review-v3-action-relearn"]', { timeout: 15000 })
 }
 
 async function main() {
@@ -394,7 +394,7 @@ async function main() {
       return { counts, text: document.querySelector('[data-testid="review-v3-mode-done"]')?.innerText || '' }
     })
     if (done.counts.join(',') !== '1,0,0,1') throw new Error(`unexpected completion counts: ${done.counts.join(',')}`)
-    if (!done.text.includes('连续 4 天')) throw new Error('streak missing on completion page')
+    if (!done.text.includes('连续天数') || !done.text.includes('4 天')) throw new Error('streak missing on completion page')
     record('mode-done', 'completion page shows four-tier counts and streak')
     await page.screenshot({ path: path.join(OUT, 'review_v3_mode_done.png'), fullPage: true })
 
@@ -406,7 +406,7 @@ async function main() {
     activeState = existingState()
     await gotoV3(page)
     await openCluster(page)
-    await clickText(page, '[data-testid="review-v3-cluster-relearn"]', '重学这 2 张')
+    await clickText(page, '[data-testid="review-v3-action-relearn"]', '重学这 2 张')
     await page.waitForFunction(() => document.body.innerText.includes('已有进行中的复习'), { timeout: 10000 })
     record('conflict-dialog', 'relearn with active session asks continue or abandon')
 
@@ -419,7 +419,7 @@ async function main() {
     record('conflict-continue', 'continues the existing session and Esc suspends')
 
     await openCluster(page)
-    await clickText(page, '[data-testid="review-v3-cluster-relearn"]', '重学这 2 张')
+    await clickText(page, '[data-testid="review-v3-action-relearn"]', '重学这 2 张')
     await page.waitForFunction(() => document.body.innerText.includes('已有进行中的复习'), { timeout: 10000 })
     await clickText(page, '.t-dialog button', '放弃并开始补强')
     await page.waitForSelector('[data-testid="review-v3-mode"]', { timeout: 10000 })

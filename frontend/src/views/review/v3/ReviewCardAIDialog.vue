@@ -228,7 +228,7 @@ async function apply() {
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-default);
   cursor: pointer;
 

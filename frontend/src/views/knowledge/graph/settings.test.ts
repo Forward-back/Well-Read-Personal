@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   DEFAULT_GRAPH_DISPLAY_SETTINGS,
   defaultGraphViewSettings,
+  graphDefaultColors,
   graphSettingsStorageKey,
   loadGraphSettings,
   saveGraphSettings,
@@ -82,4 +83,15 @@ test('missing storage or kb id returns defaults without throwing', () => {
   assert.deepEqual(loadGraphSettings(null, 'u1', 'kb-1'), defaultGraphViewSettings())
   assert.deepEqual(loadGraphSettings(memoryStorage(), 'u1', ''), defaultGraphViewSettings())
   saveGraphSettings(null, 'u1', 'kb-1', defaultGraphViewSettings())
+})
+
+test('graphDefaultColors exposes light and dark defaults as copies', () => {
+  const light = graphDefaultColors(false)
+  assert.deepEqual(light.node, { code_file: '#0f4a85', doc: '#07c05f', doc_section: '#8f9a94' })
+  assert.deepEqual(light.edge, { contains: '#a9a397', imports: '#5f8792', references: '#b08966' })
+  const dark = graphDefaultColors(true)
+  assert.deepEqual(dark.node, { code_file: '#74b9ff', doc: '#5edb95', doc_section: '#9aa39c' })
+  assert.deepEqual(dark.edge, { contains: '#7a7266', imports: '#8fb3bd', references: '#c2a184' })
+  light.node.doc = '#000000'
+  assert.equal(graphDefaultColors(false).node.doc, '#07c05f')
 })

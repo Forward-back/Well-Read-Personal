@@ -412,7 +412,7 @@ async function importSelected() {
   align-items: center;
   gap: 8px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--rvn-border);
+  border-bottom: 1.3px solid var(--rvn-border);
 
   h2 {
     margin: 0;
@@ -451,7 +451,7 @@ async function importSelected() {
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-default);
   cursor: pointer;
 
@@ -530,9 +530,7 @@ async function importSelected() {
     grid-template-columns: 1fr;
   }
 }
-</style>
 
-<style lang="less" scoped>
 /* Paper-journal layout for knowledge-base card generation. */
 .gen-page {
   gap: 0;
@@ -564,7 +562,7 @@ async function importSelected() {
   gap: 16px;
   align-items: end;
   padding-bottom: 20px;
-  border-bottom: 1px solid var(--rvn-line);
+  border-bottom: 1.3px solid var(--rvn-line);
 }
 
 .gen-field {
@@ -694,7 +692,7 @@ async function importSelected() {
   align-items: flex-start;
   padding: 14px 16px;
   background: var(--rvn-paper);
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-style: solid;
 
   input[type='checkbox'] {
@@ -776,13 +774,13 @@ async function importSelected() {
     color: var(--rvn-ink);
     resize: vertical;
     background: var(--rvn-paper);
-    border: 1px solid var(--rvn-line-strong);
+    border: 1.3px solid var(--rvn-line-strong);
     border-radius: 4px;
     outline: none;
 
     &:focus {
-      border-color: var(--rvn-accent);
-      box-shadow: 0 0 0 2px var(--rvn-accent-soft);
+      border-color: var(--rvn-brand);
+      box-shadow: none;
     }
   }
 }
@@ -805,7 +803,7 @@ async function importSelected() {
   padding: 44px 16px;
   color: var(--rvn-muted);
   background: var(--rvn-surface);
-  border: 1px dashed var(--rvn-line-strong);
+  border: 1.3px dashed var(--rvn-line-strong);
   border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
 }
 
@@ -815,7 +813,7 @@ async function importSelected() {
   align-items: center;
   margin-top: 26px;
   padding-top: 18px;
-  border-top: 1px solid var(--rvn-line);
+  border-top: 1.3px solid var(--rvn-line);
 }
 
 @media (max-width: 960px) {

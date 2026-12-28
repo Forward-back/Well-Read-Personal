@@ -46,7 +46,7 @@ const emit = defineEmits<{
   (e: 'detail', open: boolean): void
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const confirmDelete = useConfirmDelete()
 
 const PAGE_SIZE = 100
@@ -211,7 +211,13 @@ const statusOptions = computed(() => [
   { label: t('review.status.deleted'), value: 'deleted' },
 ])
 
-const hasMore = computed(() => cards.value.length > 0 && cards.value.length % PAGE_SIZE === 0)
+const hasMore = ref(false)
+
+const selectableIds = computed(() => cards.value.filter(card => card.status !== 'deleted').map(card => card.id))
+const allSelectableSelected = computed(
+  () => selectableIds.value.length > 0 && selectableIds.value.every(id => selectedIds.value.includes(id)),
+)
+const partiallySelected = computed(() => selectedIds.value.length > 0 && !allSelectableSelected.value)
 
 function cardTags(card: ReviewCard): string[] {
   if (Array.isArray(card.tags)) return card.tags
@@ -246,6 +252,10 @@ function showsLevel(card: ReviewCard) {
   return card.status === 'active' && (level === 'severe' || level === 'warning' || level === 'observe')
 }
 
+function isNeverReviewed(card: ReviewCard) {
+  return card.status === 'active' && levelOf(card) === 'none'
+}
+
 function dueLabel(card: ReviewCard) {
   if (!card.due_at || card.status !== 'active') return '—'
   const due = new Date(card.due_at)
@@ -253,7 +263,7 @@ function dueLabel(card: ReviewCard) {
   const today = new Date()
   const sameDay = due.toDateString() === today.toDateString()
   if (sameDay) return t('review.v3.cardsPage.dueToday')
-  return due.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
+  return due.toLocaleDateString(locale.value, { month: '2-digit', day: '2-digit' })
 }
 
 function isDueToday(card: ReviewCard) {
@@ -327,17 +337,22 @@ async function loadCards({ append = false } = {}) {
       keyword: filters.keyword.trim() || undefined,
       tag: filters.tag.trim() || undefined,
       due_only: filters.dueOnly || undefined,
-      limit: PAGE_SIZE,
+      limit: PAGE_SIZE + 1,
       offset: append ? cards.value.length : 0,
     })
     if (seq !== loadSeq) return
-    const next = response.data || []
+    const raw = response.data || []
+    const next = raw.slice(0, PAGE_SIZE)
+    hasMore.value = raw.length > PAGE_SIZE
     cards.value = append ? cards.value.concat(next) : next
     if (!append) selectedIds.value = []
   } catch (err: any) {
     if (seq !== loadSeq) return
     error.value = err?.message || t('review.loadFailed')
-    if (!append) cards.value = []
+    if (!append) {
+      cards.value = []
+      hasMore.value = false
+    }
   } finally {
     if (seq === loadSeq) {
       loading.value = false
@@ -383,6 +398,26 @@ function clearSelection() {
   selectedIds.value = []
 }
 
+function toggleSelectAll(value: boolean) {
+  if (!value) {
+    selectedIds.value = []
+    return
+  }
+  const ids = selectableIds.value
+  if (ids.length > MAX_SELECTION) {
+    MessagePlugin.warning(t('review.v3.cardsPage.selectionLimit', { count: MAX_SELECTION }))
+  }
+  selectedIds.value = ids.slice(0, MAX_SELECTION)
+}
+
+function onRowKeydown(event: KeyboardEvent, card: ReviewCard) {
+  if (event.target !== event.currentTarget) return
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    void openPerformance(card)
+  }
+}
+
 async function runBatch(action: ReviewBatchAction, extra: { group_id?: string; tags?: string[] } = {}) {
   const ids = [...selectedIds.value]
   if (!ids.length) return 0
@@ -401,8 +436,12 @@ function confirmBatchDelete() {
     title: t('review.v3.cardsPage.batchDelete'),
     body: t('review.v3.cardsPage.batchDeleteConfirm', { count }),
     onConfirm: async () => {
-      const affected = await runBatch('delete')
-      MessagePlugin.success(t('review.v3.cardsPage.batchDone', { count: affected }))
+      try {
+        const affected = await runBatch('delete')
+        MessagePlugin.success(t('review.v3.cardsPage.batchDone', { count: affected }))
+      } catch (err: any) {
+        MessagePlugin.error(err?.message || t('review.actionFailed'))
+      }
     },
   })
 }
@@ -418,11 +457,15 @@ function mergeSelected() {
     body: t('review.mergeConfirm', { count: ids.length - 1 }),
     confirmText: t('review.mergeCards'),
     onConfirm: async () => {
-      await mergeReviewCards({ target_card_id: ids[0], source_card_ids: ids.slice(1) })
-      MessagePlugin.success(t('review.merged'))
-      clearSelection()
-      await loadCards()
-      emit('updated')
+      try {
+        await mergeReviewCards({ target_card_id: ids[0], source_card_ids: ids.slice(1) })
+        MessagePlugin.success(t('review.merged'))
+        clearSelection()
+        await loadCards()
+        emit('updated')
+      } catch (err: any) {
+        MessagePlugin.error(err?.message || t('review.actionFailed'))
+      }
     },
   })
 }
@@ -435,8 +478,12 @@ function confirmBatchReset() {
     body: t('review.v3.cardsPage.batchResetConfirm', { count }),
     confirmText: t('review.v3.cardsPage.batchReset'),
     onConfirm: async () => {
-      const affected = await runBatch('reset')
-      MessagePlugin.success(t('review.v3.cardsPage.batchDone', { count: affected }))
+      try {
+        const affected = await runBatch('reset')
+        MessagePlugin.success(t('review.v3.cardsPage.batchDone', { count: affected }))
+      } catch (err: any) {
+        MessagePlugin.error(err?.message || t('review.actionFailed'))
+      }
     },
   })
 }
@@ -605,7 +652,7 @@ function suspendLabel(card: ReviewCard) {
   const date = new Date(card.suspended_until)
   if (Number.isNaN(date.getTime())) return t('review.status.suspended')
   return t('review.v3.cardsPage.suspendUntil', {
-    date: date.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }),
+    date: date.toLocaleDateString(locale.value, { year: 'numeric', month: '2-digit', day: '2-digit' }),
   })
 }
 
@@ -614,11 +661,15 @@ function removeCard(card: ReviewCard) {
     title: t('review.deleteCard'),
     body: t('review.deleteCardConfirm'),
     onConfirm: async () => {
-      await deleteReviewCard(card.id)
-      MessagePlugin.success(t('review.cardDeleted'))
-      performanceVisible.value = false
-      await loadCards()
-      emit('updated')
+      try {
+        await deleteReviewCard(card.id)
+        MessagePlugin.success(t('review.cardDeleted'))
+        performanceVisible.value = false
+        await loadCards()
+        emit('updated')
+      } catch (err: any) {
+        MessagePlugin.error(err?.message || t('review.actionFailed'))
+      }
     },
   })
 }
@@ -683,11 +734,15 @@ function resetCard(card: ReviewCard) {
     body: t('review.v3.cardsPage.resetConfirm'),
     confirmText: t('review.v3.cardsPage.reset'),
     onConfirm: async () => {
-      await resetReviewCardSchedule(card.id)
-      MessagePlugin.success(t('review.v3.cardsPage.resetDone'))
-      await loadCards()
-      await reloadPerformance()
-      emit('updated')
+      try {
+        await resetReviewCardSchedule(card.id)
+        MessagePlugin.success(t('review.v3.cardsPage.resetDone'))
+        await loadCards()
+        await reloadPerformance()
+        emit('updated')
+      } catch (err: any) {
+        MessagePlugin.error(err?.message || t('review.actionFailed'))
+      }
     },
   })
 }
@@ -904,13 +959,13 @@ watch(
             <div class="rv-chart-card">
               <div class="rv-chart-card__title">{{ t('review.v3.cardsPage.retentionTrend') }}</div>
               <div class="rv-chart-card__sub">{{ t('review.v3.cardsPage.retentionTrendSub') }}</div>
-              <svg v-if="performanceTrend" class="perf-trend" viewBox="0 0 320 110" preserveAspectRatio="none">
-                <line x1="0" y1="20" x2="320" y2="20" stroke="#E0DBD1" stroke-dasharray="3 3" />
-                <line x1="0" y1="62" x2="320" y2="62" stroke="#E0DBD1" stroke-dasharray="3 3" />
-                <line x1="0" y1="104" x2="320" y2="104" stroke="#E0DBD1" />
-                <text x="2" y="17" font-size="14" fill="#9C948A">100%</text>
-                <text x="2" y="59" font-size="14" fill="#9C948A">50%</text>
-                <polyline fill="none" stroke="#5C7E92" stroke-width="2" :points="performanceTrend" />
+              <svg v-if="performanceTrend" class="perf-trend" viewBox="0 0 320 110" preserveAspectRatio="none" role="img" :aria-label="t('review.v3.cardsPage.retentionTrend')">
+                <line class="perf-trend__grid" x1="0" y1="20" x2="320" y2="20" stroke-dasharray="3 3" />
+                <line class="perf-trend__grid" x1="0" y1="62" x2="320" y2="62" stroke-dasharray="3 3" />
+                <line class="perf-trend__base" x1="0" y1="104" x2="320" y2="104" />
+                <text class="perf-trend__label" x="2" y="17" font-size="14">100%</text>
+                <text class="perf-trend__label" x="2" y="59" font-size="14">50%</text>
+                <polyline class="perf-trend__line" fill="none" stroke-width="2" :points="performanceTrend" />
               </svg>
               <p v-else class="cards-state__hint">{{ t('review.noHistory') }}</p>
             </div>
@@ -920,7 +975,7 @@ watch(
               <div v-if="performance.logs.length" class="perf-history-list">
                 <div v-for="log in performance.logs.slice(0, 8)" :key="log.id" class="perf-history-row">
                   <span class="rv-tag" :class="`rv-tag--${ratingTone(log.rating)}`">{{ t(`review.v3.rating.${log.rating}`) }}</span>
-                  <span class="rv-note">{{ new Date(log.reviewed_at).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) }}</span>
+                  <span class="rv-note">{{ new Date(log.reviewed_at).toLocaleDateString(locale, { month: '2-digit', day: '2-digit' }) }}</span>
                   <span class="rv-note perf-history-row__interval">{{ t('review.v3.cardsPage.holdDays', { count: log.interval_days || 0 }) }}</span>
                 </div>
               </div>
@@ -1104,7 +1159,7 @@ watch(
       <div class="rv-props">
         <div class="rv-prop">
           <span class="cards-total">
-            <b>{{ t('review.v3.cardsPage.total') }} {{ cards.length }} {{ t('review.v3.cardsPage.totalCards') }}</b>
+            <b>{{ (hasMore ? t('review.v3.cardsPage.loaded') : t('review.v3.cardsPage.total')) }} {{ cards.length }} {{ t('review.v3.cardsPage.totalCards') }}</b>
             <i>·</i>
             <span>{{ props.flatGroups.length }} {{ t('review.v3.cardsPage.groupsUnit') }}</span>
           </span>
@@ -1224,7 +1279,15 @@ watch(
       <table v-if="cards.length" class="rv-db card-table" data-testid="review-v3-card-list">
         <thead>
           <tr>
-            <th class="card-table__check"><ReviewIcon name="box" :size="15" /></th>
+            <th class="card-table__check">
+              <t-checkbox
+                :checked="allSelectableSelected"
+                :indeterminate="partiallySelected"
+                :disabled="!selectableIds.length || selectableIds.length > MAX_SELECTION"
+                :aria-label="t('review.v3.cardsPage.selectAll')"
+                @change="(value: boolean) => toggleSelectAll(Boolean(value))"
+              />
+            </th>
             <th>{{ t('review.v3.cardsPage.question') }}</th>
             <th>{{ t('review.v3.cardsPage.group') }}</th>
             <th>{{ t('review.v3.cardsPage.status') }}</th>
@@ -1241,7 +1304,9 @@ watch(
             :class="{ 'is-selected': selectedIds.includes(card.id), 'is-deleted': card.status === 'deleted' }"
             :data-card-id="card.id"
             data-testid="review-v3-card-row"
+            tabindex="0"
             @click="openPerformance(card)"
+            @keydown="onRowKeydown($event, card)"
           >
             <td class="card-table__check" @click.stop>
               <t-checkbox
@@ -1266,7 +1331,8 @@ watch(
               <span v-if="card.status === 'suspended'" class="rv-tag rv-tag--gray">{{ suspendLabel(card) }}</span>
               <span v-else-if="card.status === 'orphaned'" class="rv-tag rv-tag--red">{{ t('review.status.orphaned') }}</span>
               <span v-else-if="card.status === 'deleted'" class="rv-tag rv-tag--gray">{{ t('review.status.deleted') }}</span>
-              <span v-else-if="!showsLevel(card)" class="rv-tag rv-tag--gray">{{ t('review.v3.level.healthy') }}</span>
+              <span v-else-if="isNeverReviewed(card)" class="rv-tag rv-tag--gray">{{ t('review.v3.cardsPage.neverReviewed') }}</span>
+              <span v-else class="rv-tag rv-tag--gray">{{ t('review.v3.level.healthy') }}</span>
             </td>
             <td>{{ t('review.v3.cardsPage.holdDays', { count: holdDays(card.stability) }) }}</td>
             <td :class="{ 'is-due-today': isDueToday(card) }">{{ dueLabel(card) }}</td>
@@ -1381,12 +1447,6 @@ watch(
 </template>
 
 <style lang="less" scoped>
-.inline-hand-icon {
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
-}
-
 .cards-page {
   display: flex;
   flex-direction: column;
@@ -1410,7 +1470,7 @@ watch(
 .suspend-dialog__date {
   height: 34px;
   padding: 0 12px;
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: var(--rvn-radius-sm);
   background: var(--rvn-paper);
   color: var(--rvn-ink);
@@ -1432,7 +1492,7 @@ watch(
 .cards-panel {
   padding: 16px 20px 18px;
   background: transparent;
-  border: 1px solid var(--rvn-border);
+  border: 1.3px solid var(--rvn-border);
   border-radius: var(--rvn-radius);
 
   &__head {
@@ -1478,7 +1538,7 @@ watch(
   gap: 8px;
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--td-component-stroke);
+  border-top: 1.3px solid var(--td-component-stroke);
 
   &__search { width: 220px; }
   &__select { width: 132px; }
@@ -1491,7 +1551,7 @@ watch(
     height: 32px;
     padding: 0 10px;
     overflow: hidden;
-    border: 1px solid var(--td-component-stroke);
+    border: 1.3px solid var(--td-component-stroke);
     border-radius: 3px;
     background: var(--td-bg-color-container);
     color: var(--td-text-color-primary);
@@ -1523,7 +1583,7 @@ watch(
   overflow-y: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: 0;
   background: var(--td-bg-color-container);
   box-shadow: var(--td-shadow-1);
@@ -1636,7 +1696,7 @@ watch(
 .card-list {
   overflow: hidden;
   background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: 0 0 var(--td-radius-medium) var(--td-radius-medium);
 
   &__head {
@@ -1649,7 +1709,7 @@ watch(
     font-size: 14px;
     color: var(--td-text-color-secondary);
     background: var(--td-bg-color-secondarycontainer);
-    border-bottom: 1px solid var(--td-component-stroke);
+    border-bottom: 1.3px solid var(--td-component-stroke);
   }
 }
 
@@ -1660,7 +1720,7 @@ watch(
   align-items: center;
   min-height: 56px;
   padding: 8px 14px;
-  border-bottom: 1px solid var(--td-component-stroke);
+  border-bottom: 1.3px solid var(--td-component-stroke);
   cursor: pointer;
   transition: background-color 0.15s ease;
 
@@ -1762,7 +1822,7 @@ watch(
   font-size: 14px;
   color: var(--td-text-color-secondary);
   background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-medium);
 
   &__hint {
@@ -1832,7 +1892,7 @@ watch(
   align-items: center;
   gap: 8px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--rvn-border);
+  border-bottom: 1.3px solid var(--rvn-border);
 
   h2 {
     margin: 0;
@@ -1852,7 +1912,7 @@ watch(
   justify-content: flex-end;
   gap: 8px;
   padding-top: 16px;
-  border-top: 1px solid var(--rvn-border);
+  border-top: 1.3px solid var(--rvn-border);
 }
 
 .perf-page {
@@ -1862,7 +1922,7 @@ watch(
 
 .perf-card {
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--td-component-stroke);
+  border-bottom: 1.3px solid var(--td-component-stroke);
 
   h3 {
     margin: 0 0 8px;
@@ -1944,7 +2004,7 @@ watch(
 .perf-log-list {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-default);
 }
 
@@ -1954,7 +2014,7 @@ watch(
   justify-content: space-between;
   padding: 7px 10px;
   font-size: 14px;
-  border-bottom: 1px solid var(--td-component-stroke);
+  border-bottom: 1.3px solid var(--td-component-stroke);
 
   &:last-child { border-bottom: 0; }
 
@@ -2004,9 +2064,7 @@ watch(
 
   .form-grid { grid-template-columns: 1fr; }
 }
-</style>
 
-<style lang="less" scoped>
 /* Paper-journal presentation for card management and its detail pages. */
 .cards-page {
   gap: 0;
@@ -2027,7 +2085,7 @@ watch(
   :deep(.t-input),
   :deep(.t-select__wrap) {
     background: var(--rvn-surface);
-    border: 1px solid var(--rvn-line);
+    border: 1.3px solid var(--rvn-line);
     border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
     box-shadow: none;
   }
@@ -2048,8 +2106,8 @@ watch(
   :deep(.t-input:focus-within),
   :deep(.t-select__wrap:focus-within),
   :deep(.t-is-focused) {
-    border-color: var(--rvn-accent) !important;
-    box-shadow: 0 0 0 2px var(--rvn-accent-soft) !important;
+    border-color: var(--rvn-brand) !important;
+    box-shadow: none !important;
   }
 
   &__search {
@@ -2059,7 +2117,7 @@ watch(
     height: 38px;
     padding: 0 12px;
     background: var(--rvn-surface);
-    border: 1px solid var(--rvn-line);
+    border: 1.3px solid var(--rvn-line);
     border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
 
     input {
@@ -2132,7 +2190,7 @@ watch(
     padding: 10px 10px;
     font-size: 14px;
     text-align: left;
-    border-bottom: 1px solid var(--rvn-line);
+    border-bottom: 1.3px solid var(--rvn-line);
   }
 
   th {
@@ -2150,6 +2208,11 @@ watch(
     background: var(--rvn-surface);
   }
 
+  tbody tr:focus-visible {
+    outline: 2px solid var(--rvn-brand);
+    outline-offset: -2px;
+  }
+
   tbody tr.is-selected td {
     background: var(--rvn-brand-bg);
   }
@@ -2162,6 +2225,17 @@ watch(
 .card-table__check {
   width: 34px;
   color: var(--rvn-muted);
+}
+
+.card-table tbody .card-table__check :deep(.t-checkbox) {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.card-table tbody tr:hover .card-table__check :deep(.t-checkbox),
+.card-table tbody tr:focus-within .card-table__check :deep(.t-checkbox),
+.card-table tbody tr.is-selected .card-table__check :deep(.t-checkbox) {
+  opacity: 1;
 }
 
 .card-table__question {
@@ -2225,7 +2299,7 @@ watch(
   font-size: 14px;
   color: var(--rvn-ink-soft);
   background: var(--rvn-gray-soft);
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
 }
 
@@ -2278,7 +2352,7 @@ watch(
   width: min(920px, 100%);
   margin: 26px auto 0;
   padding-top: 18px;
-  border-top: 1px solid var(--rvn-line);
+  border-top: 1.3px solid var(--rvn-line);
 }
 
 .form-stack {
@@ -2323,8 +2397,8 @@ watch(
   }
 
   :deep(.t-textarea__inner:focus) {
-    border-color: var(--rvn-accent);
-    box-shadow: 0 0 0 2px var(--rvn-accent-soft);
+    border-color: var(--rvn-brand);
+    box-shadow: none;
   }
 
   :deep(.t-select__wrap) {
@@ -2352,7 +2426,7 @@ watch(
   min-height: 40px;
   padding: 6px 10px;
   background: var(--rvn-paper);
-  border: 1px solid var(--rvn-line-strong);
+  border: 1.3px solid var(--rvn-line-strong);
   border-radius: 4px;
 }
 
@@ -2390,7 +2464,7 @@ watch(
   padding: 12px 14px;
   font-size: 14px;
   background: var(--rvn-surface);
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: 4px;
 
   b {
@@ -2504,7 +2578,7 @@ watch(
 .perf-kpi {
   padding: 18px 20px;
   background: var(--rvn-paper);
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: 8px;
 }
 
@@ -2538,6 +2612,22 @@ watch(
   margin-top: 8px;
 }
 
+.perf-trend__grid {
+  stroke: var(--rvn-line);
+}
+
+.perf-trend__base {
+  stroke: var(--rvn-line-strong);
+}
+
+.perf-trend__label {
+  fill: var(--rvn-muted);
+}
+
+.perf-trend__line {
+  stroke: var(--rvn-info);
+}
+
 .perf-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2568,7 +2658,7 @@ watch(
     &.is-red { background: var(--rvn-red); }
     &.is-orange { background: var(--rvn-orange); }
     &.is-green { background: var(--rvn-green); }
-    &.is-blue { background: var(--rvn-accent); }
+    &.is-blue { background: var(--rvn-info); }
   }
 }
 
@@ -2585,7 +2675,7 @@ watch(
     &.is-red { background: var(--rvn-red); }
     &.is-orange { background: var(--rvn-orange); }
     &.is-green { background: var(--rvn-green); }
-    &.is-blue { background: var(--rvn-accent); }
+    &.is-blue { background: var(--rvn-info); }
   }
 }
 

@@ -476,7 +476,6 @@ function onAIDialogApplied() {
 </template>
 
 <style lang="less" scoped>
-.inline-hand-icon { width: 16px; height: 16px; object-fit: contain; }
 
 .cluster-page,
 .cluster-page *,
@@ -508,7 +507,7 @@ function onAIDialogApplied() {
   gap: 10px;
   padding: 36px 16px;
   background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-medium);
 }
 
@@ -519,7 +518,7 @@ function onAIDialogApplied() {
   gap: 24px;
   padding: 20px 24px 18px;
   background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-medium);
 }
 
@@ -620,14 +619,14 @@ function onAIDialogApplied() {
   padding: 1px 8px;
   border-radius: var(--td-radius-round);
   background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
 }
 
 .cluster-panel {
   margin-top: 14px;
   overflow: hidden;
   background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-medium);
 }
 
@@ -649,7 +648,7 @@ function onAIDialogApplied() {
   padding: 0 12px;
   text-align: left;
   white-space: nowrap;
-  border-bottom: 1px solid var(--td-component-stroke);
+  border-bottom: 1.3px solid var(--td-component-stroke);
 }
 
 .cluster-table th {
@@ -699,7 +698,7 @@ function onAIDialogApplied() {
   margin-top: 14px;
   padding: 16px 20px;
   background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-medium);
 }
 
@@ -795,7 +794,7 @@ function onAIDialogApplied() {
   gap: 4px;
   min-height: 112px;
   padding: 14px 16px;
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-medium);
   background: var(--td-bg-color-container);
   color: var(--td-text-color-primary);
@@ -911,69 +910,13 @@ function onAIDialogApplied() {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-</style>
 
-<style lang="less" scoped>
 /* Paper-journal presentation of the cluster detail page. */
 .cluster-page {
   min-height: 100%;
   background: transparent;
   color: var(--rvn-ink, #3f3a34);
   font-size: 15px;
-  --rvn-paper: #fbf9f5;
-  --rvn-surface: #f0ece5;
-  --rvn-surface-deep: #e9e4db;
-  --rvn-ink: #3f3a34;
-  --rvn-ink-soft: #6e675e;
-  --rvn-muted: #857c70;
-  --rvn-line: var(--w-hairline, #e0dbd1);
-  --rvn-line-strong: rgba(63, 58, 52, 0.15);
-  --rvn-gray-soft: #ede7dd;
-  --rvn-accent: var(--w-page-accent, #6e93a8);
-  --rvn-accent-deep: var(--w-page-accent-active, #47677a);
-  --rvn-accent-soft: var(--w-page-accent-soft, #dfe7ea);
-  --rvn-red: #b0716b;
-  --rvn-red-deep: #8a4e47;
-  --rvn-red-soft: #ebdcd7;
-  --rvn-orange: #b18e6e;
-  --rvn-orange-deep: #7e5e42;
-  --rvn-orange-soft: #ece3d8;
-  --rvn-yellow: #b3a26e;
-  --rvn-yellow-deep: #7c6e42;
-  --rvn-yellow-soft: #ede8da;
-  --rvn-green: #8ca08c;
-  --rvn-green-deep: #5e7261;
-  --rvn-green-soft: #e3e9df;
-  --rvn-purple-deep: #6b5f7a;
-  --rvn-purple-soft: #e6e1ea;
-  --rvn-brand: var(--w-page-accent, #5a7688);
-  --rvn-brand-deep: var(--w-page-accent-active, #4c6678);
-  --rvn-brand-bg: var(--w-page-accent-soft, #e7ecef);
-  --rvn-brand-line: var(--w-page-accent-line, #c9d4db);
-}
-
-:global(html[theme-mode='light'] .cluster-page) {
-  --rvn-ink: var(--w-detail-text-primary, #3f3a34);
-  --rvn-ink-soft: var(--w-detail-text-secondary, #6e675e);
-  --rvn-muted: var(--w-detail-text-placeholder, #857c70);
-}
-
-:global(html[theme-mode='dark'] .cluster-page) {
-  color: var(--w-ink, #f3efe8);
-  --rvn-paper: var(--w-surface, #211e1a);
-  --rvn-surface: var(--w-surface-raised, #2a2621);
-  --rvn-surface-deep: var(--w-surface-hover, #2e2923);
-  --rvn-ink: var(--w-ink, #f3efe8);
-  --rvn-ink-soft: var(--w-body, #c8c1b5);
-  --rvn-muted: var(--w-muted, #978e80);
-  --rvn-line: var(--w-hairline, #3a342c);
-  --rvn-line-strong: var(--w-line-strong, #4b4338);
-  --rvn-gray-soft: var(--w-surface-raised, #2a2621);
-  --rvn-red-soft: #332523;
-  --rvn-orange-soft: #30291f;
-  --rvn-yellow-soft: #333026;
-  --rvn-green-soft: #253029;
-  --rvn-purple-soft: #2e2936;
 }
 
 .cluster-page__inner {
@@ -1092,13 +1035,13 @@ function onAIDialogApplied() {
   font-weight: 500;
   color: var(--rvn-muted);
   text-align: left;
-  border-bottom: 1px solid var(--rvn-line);
+  border-bottom: 1.3px solid var(--rvn-line);
 }
 
 .cluster-table td {
   padding: 9px 10px;
   vertical-align: middle;
-  border-bottom: 1px solid var(--rvn-line);
+  border-bottom: 1.3px solid var(--rvn-line);
 }
 
 .cluster-table tbody tr {
@@ -1183,7 +1126,7 @@ function onAIDialogApplied() {
   text-align: left;
   cursor: pointer;
   background: var(--rvn-paper);
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
   transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
 
@@ -1222,22 +1165,6 @@ function onAIDialogApplied() {
 
   span {
     color: var(--rvn-red-deep);
-    opacity: 0.82;
-  }
-}
-
-.cluster-action--source {
-  color: var(--rvn-accent-deep);
-  background: var(--rvn-accent-soft);
-  border-color: #c9d6de;
-
-  strong {
-    color: var(--rvn-accent-deep);
-  }
-
-  span {
-    color: var(--rvn-accent-deep);
-    opacity: 0.82;
   }
 }
 
@@ -1252,7 +1179,6 @@ function onAIDialogApplied() {
 
   span {
     color: var(--rvn-yellow-deep);
-    opacity: 0.82;
   }
 }
 
@@ -1267,16 +1193,11 @@ function onAIDialogApplied() {
 
   span {
     color: var(--rvn-purple-deep);
-    opacity: 0.82;
   }
 }
 
 :global(html[theme-mode="dark"] .cluster-action--relearn) {
   border-color: color-mix(in srgb, var(--rvn-red) 32%, var(--rvn-line));
-}
-
-:global(html[theme-mode="dark"] .cluster-action--source) {
-  border-color: color-mix(in srgb, var(--rvn-accent) 32%, var(--rvn-line));
 }
 
 :global(html[theme-mode="dark"] .cluster-action--split) {

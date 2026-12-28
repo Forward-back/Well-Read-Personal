@@ -6913,6 +6913,7 @@ export default {
     title: 'Relationship Graph',
     rootFolder: 'Root folder',
     legend: {
+      title: 'Legend',
       code_file: 'Code file',
       doc: 'Document',
       doc_section: 'Section',

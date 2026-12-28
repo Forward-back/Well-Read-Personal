@@ -42,6 +42,24 @@ export const DEFAULT_GRAPH_EDGE_COLORS: GraphEdgeColors = {
   references: '',
 }
 
+export const GRAPH_DEFAULT_NODE_COLORS: Record<'light' | 'dark', GraphNodeColors> = {
+  light: { code_file: '#0f4a85', doc: '#07c05f', doc_section: '#8f9a94' },
+  dark: { code_file: '#74b9ff', doc: '#5edb95', doc_section: '#9aa39c' },
+}
+
+export const GRAPH_DEFAULT_EDGE_COLORS: Record<'light' | 'dark', GraphEdgeColors> = {
+  light: { contains: '#a9a397', imports: '#5f8792', references: '#b08966' },
+  dark: { contains: '#7a7266', imports: '#8fb3bd', references: '#c2a184' },
+}
+
+export function graphDefaultColors(dark: boolean): { node: GraphNodeColors; edge: GraphEdgeColors } {
+  const mode = dark ? 'dark' : 'light'
+  return {
+    node: { ...GRAPH_DEFAULT_NODE_COLORS[mode] },
+    edge: { ...GRAPH_DEFAULT_EDGE_COLORS[mode] },
+  }
+}
+
 export interface GraphViewSettingsState {
   display: GraphDisplaySettings
   filters: GraphFilters

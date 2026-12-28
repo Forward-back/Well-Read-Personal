@@ -330,13 +330,13 @@ async function main() {
     const cluster = await page.evaluate(() => ({
       rows: document.querySelectorAll('.cluster-table tbody tr').length,
       actions: document.querySelectorAll('[data-testid="review-v3-cluster-actions"] .cluster-action').length,
-      relearn: Boolean(document.querySelector('[data-testid="review-v3-cluster-relearn"]')),
+      relearn: Boolean(document.querySelector('[data-testid="review-v3-action-relearn"]')),
       formula: document.body.innerText.includes('72%'),
     }))
     if (cluster.rows !== 4) throw new Error(`expected 4 cluster cards, got ${cluster.rows}`)
-    if (cluster.actions !== 4) throw new Error(`expected 4 action exits, got ${cluster.actions}`)
+    if (cluster.actions !== 3) throw new Error(`expected 3 action exits, got ${cluster.actions}`)
     if (!cluster.relearn || !cluster.formula) throw new Error('cluster header/relearn missing')
-    record('cluster-route', 'standalone cluster page shows table, reasons, formula and 4 exits')
+    record('cluster-route', 'standalone cluster page shows table, reasons, formula and 3 exits')
     await page.screenshot({ path: path.join(OUT, 'review_v3_cluster_page_1440.png'), fullPage: true })
 
     await page.click('[data-testid="review-v3-cluster-ai"]')

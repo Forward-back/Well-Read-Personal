@@ -8,7 +8,34 @@ import type {
 
 export const GRAPH_NODE_TYPES: GraphNodeType[] = ['code_file', 'doc', 'doc_section']
 export const GRAPH_NODE_SIZE_MODES = ['degree', 'uniform'] as const
+export const GRAPH_MIN_SCALE = 0.08
+export const GRAPH_MAX_SCALE = 4
 export type GraphNodeSizeMode = (typeof GRAPH_NODE_SIZE_MODES)[number]
+
+export interface GraphCamera {
+  tx: number
+  ty: number
+  scale: number
+}
+
+export interface GraphBounds {
+  minX: number
+  minY: number
+  maxX: number
+  maxY: number
+}
+
+export function fitGraphCamera(bounds: GraphBounds, width: number, height: number): GraphCamera {
+  const w = Math.max(1, bounds.maxX - bounds.minX)
+  const h = Math.max(1, bounds.maxY - bounds.minY)
+  const rawScale = Math.min(width / w, height / h) * 0.9
+  const scale = Math.max(GRAPH_MIN_SCALE, Math.min(GRAPH_MAX_SCALE, rawScale))
+  return {
+    tx: width / 2 - ((bounds.minX + bounds.maxX) / 2) * scale,
+    ty: height / 2 - ((bounds.minY + bounds.maxY) / 2) * scale,
+    scale,
+  }
+}
 
 export const GRAPH_NODE_TYPE_ORDER: Record<string, number> = {
   doc: 0,

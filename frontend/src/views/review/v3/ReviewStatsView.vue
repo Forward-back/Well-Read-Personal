@@ -43,7 +43,6 @@ let loadSeq = 0
 
 const distributionTotal = computed(() => stats.value?.rating_distribution.total ?? 0)
 const hasDistribution = computed(() => distributionTotal.value >= 5)
-const hasTrend = computed(() => stats.value?.rating_trend?.some(point => point.total > 0) ?? false)
 const hasDueForecast = computed(() => stats.value?.due_forecast?.some(point => point.count > 0) ?? false)
 const curveSamples = computed(() =>
   (stats.value?.forgetting_curve ?? []).reduce((total, point) => total + (point.sample || 0), 0),
@@ -117,22 +116,20 @@ function cssVar(name: string, fallback: string) {
 function palette() {
   const dark = document.documentElement.getAttribute('theme-mode') === 'dark'
   return {
-    brand: cssVar('--w-page-accent', '#07c05f'),
-    success: cssVar('--w-page-accent', '#07c05f'),
-    warning: '#c9a96e',
-    error: '#c9a4a0',
-    info: '#9db0be',
+    warning: cssVar('--rvn-orange', '#b18e6e'),
+    error: cssVar('--rvn-red', '#b0716b'),
+    info: cssVar('--rvn-info', '#47677a'),
     text: cssVar('--td-text-color-secondary', '#787774'),
     primary: cssVar('--td-text-color-primary', '#373530'),
     border: cssVar('--td-component-stroke', '#e9e7e2'),
-    background: dark ? '#211e1a' : '#ffffff',
+    background: cssVar('--rvn-paper', dark ? '#211e1a' : '#fbf9f5'),
   }
 }
 
 function baseOption() {
   const c = palette()
   return {
-    color: [c.info, c.success, c.warning, c.error],
+    color: [c.info, c.warning, c.error],
     textStyle: { color: c.text, fontSize: 14 },
     grid: { left: 8, right: 12, top: 28, bottom: 34, containLabel: true },
     tooltip: {
@@ -324,6 +321,7 @@ onBeforeUnmount(() => {
           :key="option"
           type="button"
           :class="{ 'is-active': days === option }"
+          :aria-pressed="days === option"
           :data-testid="`review-v3-stats-days-${option}`"
           @click="changeDays(option)"
         >
@@ -547,7 +545,7 @@ onBeforeUnmount(() => {
 .stats-days {
   display: inline-flex;
   overflow: hidden;
-  border: 1px solid var(--td-component-stroke);
+  border: 1.3px solid var(--td-component-stroke);
   border-radius: var(--td-radius-default);
 
   button {
@@ -558,7 +556,7 @@ onBeforeUnmount(() => {
     color: var(--td-text-color-secondary);
     background: var(--td-bg-color-container);
     border: 0;
-    border-left: 1px solid var(--td-component-stroke);
+    border-left: 1.3px solid var(--td-component-stroke);
     cursor: pointer;
 
     &:first-child { border-left: 0; }
@@ -686,13 +684,13 @@ onBeforeUnmount(() => {
     align-items: center;
     padding: 8px 4px;
     font-size: 14px;
-    border-bottom: 1px solid var(--td-component-stroke);
+    border-bottom: 1.3px solid var(--td-component-stroke);
   }
 
   &__head {
     font-size: 14px;
     color: var(--td-text-color-secondary);
-    border-bottom: 1px solid var(--td-border-level-2-color);
+    border-bottom: 1.3px solid var(--td-border-level-2-color);
   }
 
   &__row:last-child { border-bottom: 0; }
@@ -734,7 +732,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 4px;
-  border-bottom: 1px solid var(--td-component-stroke);
+  border-bottom: 1.3px solid var(--td-component-stroke);
 
   &:last-child { border-bottom: 0; }
 
@@ -776,13 +774,13 @@ onBeforeUnmount(() => {
     align-items: center;
     padding: 8px 4px;
     font-size: 14px;
-    border-bottom: 1px solid var(--td-component-stroke);
+    border-bottom: 1.3px solid var(--td-component-stroke);
   }
 
   &__head {
     font-size: 14px;
     color: var(--td-text-color-secondary);
-    border-bottom: 1px solid var(--td-border-level-2-color);
+    border-bottom: 1.3px solid var(--td-border-level-2-color);
   }
 
   &__row:last-child { border-bottom: 0; }
@@ -800,9 +798,7 @@ onBeforeUnmount(() => {
     &__head, &__row { min-width: 620px; }
   }
 }
-</style>
 
-<style lang="less" scoped>
 /* Paper-journal presentation for the stats tab. */
 .stats-page {
   gap: 18px;
@@ -835,7 +831,7 @@ onBeforeUnmount(() => {
     color: var(--rvn-ink-soft);
     cursor: pointer;
     background: transparent;
-    border: 1px solid var(--rvn-line);
+    border: 1.3px solid var(--rvn-line);
     border-radius: 0;
 
     &:hover {
@@ -868,7 +864,7 @@ onBeforeUnmount(() => {
 
   :deep(.t-card) {
     background: var(--rvn-paper);
-    border: 1px solid var(--rvn-line);
+    border: 1.3px solid var(--rvn-line);
     border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
   }
 }
@@ -903,7 +899,7 @@ onBeforeUnmount(() => {
 
   :deep(.t-card) {
     background: var(--rvn-paper);
-    border: 1px solid var(--rvn-line);
+    border: 1.3px solid var(--rvn-line);
     border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
     box-shadow: none;
   }
@@ -960,12 +956,12 @@ onBeforeUnmount(() => {
 .session-table__head {
   font-size: 14px;
   color: var(--rvn-muted);
-  border-bottom: 1px solid var(--rvn-line);
+  border-bottom: 1.3px solid var(--rvn-line);
 }
 
 .stats-table__row,
 .session-table__row {
-  border-bottom: 1px solid var(--rvn-line);
+  border-bottom: 1.3px solid var(--rvn-line);
 
   &:hover {
     background: var(--rvn-surface);
@@ -984,7 +980,7 @@ onBeforeUnmount(() => {
 }
 
 .priority-row {
-  border-bottom: 1px solid var(--rvn-line);
+  border-bottom: 1.3px solid var(--rvn-line);
 }
 
 .priority-row__name {
@@ -1016,7 +1012,7 @@ onBeforeUnmount(() => {
 .stat-kpi {
   padding: 18px 20px;
   background: var(--rvn-paper);
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: 8px;
 }
 
@@ -1107,7 +1103,7 @@ onBeforeUnmount(() => {
 .stat-card {
   padding: 18px 20px;
   background: var(--rvn-paper);
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: 8px;
 }
 
@@ -1150,7 +1146,7 @@ onBeforeUnmount(() => {
     &.is-red { background: var(--rvn-red); }
     &.is-orange { background: var(--rvn-orange); }
     &.is-green { background: var(--rvn-green); }
-    &.is-blue { background: var(--rvn-accent); }
+    &.is-blue { background: var(--rvn-info); }
   }
 }
 
@@ -1167,7 +1163,7 @@ onBeforeUnmount(() => {
     &.is-red { background: var(--rvn-red); }
     &.is-orange { background: var(--rvn-orange); }
     &.is-green { background: var(--rvn-green); }
-    &.is-blue { background: var(--rvn-accent); }
+    &.is-blue { background: var(--rvn-info); }
   }
 }
 
@@ -1205,8 +1201,8 @@ onBeforeUnmount(() => {
     display: block;
     width: 100%;
     max-width: 34px;
-    background: var(--rvn-accent-soft);
-    border: 1px solid var(--rvn-accent);
+    background: var(--rvn-brand-bg);
+    border: 1px solid var(--rvn-brand);
   }
 
   b {
@@ -1275,13 +1271,13 @@ onBeforeUnmount(() => {
 }
 
 .cal-cell--0 { background: var(--rvn-gray-soft); }
-.cal-cell--1 { background: var(--rvn-accent-soft); }
-.cal-cell--2 { background: #aec3cf; }
+.cal-cell--1 { background: var(--rvn-info-soft); }
+.cal-cell--2 { background: var(--rvn-info-mid); }
 
 :global(html[theme-mode="dark"] .cal-cell--2) {
-  background: color-mix(in srgb, var(--rvn-accent) 52%, var(--rvn-paper));
+  background: var(--rvn-info-mid);
 }
-.cal-cell--3 { background: var(--rvn-accent); }
+.cal-cell--3 { background: var(--rvn-info); }
 
 .cal-legend {
   display: flex;

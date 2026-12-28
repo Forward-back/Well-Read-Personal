@@ -79,12 +79,12 @@
       <t-button
         size="small"
         variant="outline"
-        :disabled="!selectedNodeId"
+        :disabled="!canCenter"
         data-testid="graph-open-local"
         @click="emit('open-local')"
       >
         <template #icon><t-icon name="relation" /></template>
-        {{ $t('graphView.toolbar.openLocal') }}
+        {{ isLocal ? $t('graphView.sidePanel.centerHere') : $t('graphView.toolbar.openLocal') }}
       </t-button>
       <t-button size="small" variant="outline" data-testid="graph-fit" @click="emit('fit')">
         {{ $t('graphView.toolbar.fit') }}
@@ -115,7 +115,7 @@ const props = defineProps<{
   folderOptions: Array<{ label: string; value: string }>
   folderPath: string
   showOrphans: boolean
-  selectedNodeId: string | null
+  canCenter: boolean
   display: GraphDisplaySettings
   isLocal: boolean
   localDepth: GraphLocalDepth

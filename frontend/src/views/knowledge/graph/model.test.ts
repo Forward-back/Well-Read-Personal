@@ -8,6 +8,7 @@ import {
   edgeKey,
   edgeStrokeWidth,
   filterGraph,
+  fitGraphCamera,
   folderMatches,
   graphQueryParams,
   isDefaultServerFilters,
@@ -182,4 +183,15 @@ test('nodeDocumentNodeId maps doc vs code node ids', () => {
   assert.equal(nodeDocumentNodeId(node({ id: 'd1', knowledge_id: 'k1', node_type: 'doc' })), 'd:k1')
   assert.equal(nodeDocumentNodeId(node({ id: 'c1', knowledge_id: 'k2', node_type: 'code_file' })), 'k:k2')
   assert.equal(nodeDocumentNodeId(node({ id: 'o1', knowledge_id: '', node_type: 'doc' })), '')
+})
+
+test('fitGraphCamera clamps scale before centering small graphs', () => {
+  const small = fitGraphCamera({ minX: 700, minY: 400, maxX: 760, maxY: 440 }, 1210, 691)
+  assert.equal(small.scale, 4)
+  assert.ok(Math.abs(730 * small.scale + small.tx - 605) < 1e-6)
+  assert.ok(Math.abs(420 * small.scale + small.ty - 345.5) < 1e-6)
+
+  const large = fitGraphCamera({ minX: 0, minY: 0, maxX: 2000, maxY: 1000 }, 1000, 500)
+  assert.ok(large.scale > 0 && large.scale <= 4)
+  assert.ok(2000 * large.scale + large.tx <= 1000)
 })

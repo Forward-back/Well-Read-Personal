@@ -25,6 +25,7 @@ import { useI18n } from 'vue-i18n'
 import type { KnowledgeGraphEdge, KnowledgeGraphNode } from '@/api/knowledge-base/graph'
 import { GraphRenderer, resolveGraphTheme, type GraphHit } from './renderer'
 import type { GraphDisplaySettings } from './settings'
+import { GRAPH_MAX_SCALE, GRAPH_MIN_SCALE } from './model'
 
 defineOptions({ name: 'GraphCanvas' })
 
@@ -130,7 +131,7 @@ function onPointerMove(e: PointerEvent) {
     const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
     const midX = (a.x + b.x) / 2
     const midY = (a.y + b.y) / 2
-    const nextScale = Math.max(0.08, Math.min(4, pinchStart.scale * (dist / pinchStart.dist)))
+    const nextScale = Math.max(GRAPH_MIN_SCALE, Math.min(GRAPH_MAX_SCALE, pinchStart.scale * (dist / pinchStart.dist)))
     const wx = (pinchStart.midX - pinchStart.tx) / pinchStart.scale
     const wy = (pinchStart.midY - pinchStart.ty) / pinchStart.scale
     r.setCamera(midX - wx * nextScale, midY - wy * nextScale, nextScale)

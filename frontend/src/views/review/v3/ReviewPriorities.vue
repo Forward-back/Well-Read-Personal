@@ -111,7 +111,7 @@ function nameOf(cell: ReviewHeatmapCell) {
   text-align: left;
   cursor: pointer;
   background: var(--rvn-paper);
-  border: 1px solid var(--rvn-line);
+  border: 1.3px solid var(--rvn-line);
   border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
   transition: background 0.18s ease, border-color 0.18s ease;
 
@@ -137,7 +137,7 @@ function nameOf(cell: ReviewHeatmapCell) {
 }
 
 .priority-item--observe {
-  background: var(--rvn-accent-soft);
+  background: var(--rvn-info-soft);
   border-color: #c9d6de;
 }
 
@@ -160,7 +160,7 @@ function nameOf(cell: ReviewHeatmapCell) {
 }
 
 :global(html[theme-mode="dark"] .priority-item--observe) {
-  border-color: color-mix(in srgb, var(--rvn-accent) 32%, var(--rvn-line));
+  border-color: color-mix(in srgb, var(--rvn-info) 32%, var(--rvn-line));
 }
 
 :global(html[theme-mode="dark"] .priority-item--healthy) {
@@ -224,7 +224,7 @@ function nameOf(cell: ReviewHeatmapCell) {
   font-size: 14px;
   color: var(--rvn-muted);
   background: var(--rvn-surface);
-  border: 1px dashed var(--rvn-line-strong);
+  border: 1.3px dashed var(--rvn-line-strong);
   border-radius: 7px 6px 8px 7px / 6px 8px 7px 6px;
 
   p {
