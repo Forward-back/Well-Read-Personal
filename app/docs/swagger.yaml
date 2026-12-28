@@ -4520,6 +4520,16 @@ paths:
       summary: 更新智能体会话
       tags:
       - 智能体工作区
+  /agent-workspace/sessions/{id}/events:
+    get:
+      produces:
+      - text/event-stream
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 会话事件流（SSE）
+      tags:
+      - 智能体工作区
   /agent-workspace/sessions/{id}/messages:
     get:
       produces:
@@ -4539,6 +4549,16 @@ paths:
       security:
       - Bearer: []
       summary: 智能体对话（SSE）
+      tags:
+      - 智能体工作区
+  /agent-workspace/sessions/{id}/pending:
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 会话 pending 列表
       tags:
       - 智能体工作区
   /agent-workspace/workspaces:

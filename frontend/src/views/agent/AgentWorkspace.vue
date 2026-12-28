@@ -1082,6 +1082,8 @@ import {
   streamAgentWorkspaceMessage,
   updateAgentWorkspaceSession,
   getAgentPending,
+  listAgentSessionPending,
+  streamAgentSessionPendingEvents,
   confirmAgentPending,
   rejectAgentPending,
   resumeAgentWorkspaceStream,
@@ -1276,6 +1278,7 @@ const compareTo = ref('')
 const compareData = ref<DocVersionCompare | null>(null)
 const comparing = ref(false)
 const pendingMap = ref<Record<string, AgentPendingView>>({})
+let pendingEventsHandle: { close: () => void } | null = null
 const sessionMenu = reactive({
   visible: false,
   x: 0,
@@ -1944,7 +1947,6 @@ async function loadMessages() {
       }
     }
     messageEvents.value = map
-    syncPendingStatusesFromMessages(messages)
     await nextTick()
     scrollChatToBottom()
     maybeResumeTurn()
@@ -2513,6 +2515,7 @@ watch(
   (sessionID) => {
     planTabActive.value = false
     void loadSessionPlan(sessionID || '')
+    void connectSessionPending(sessionID || '')
   },
 )
 
@@ -2772,17 +2775,66 @@ async function syncPendingStatuses(ids: string[]) {
   pendingMap.value = next
 }
 
-function syncPendingStatusesFromMessages(messages: AgentWorkspaceMessage[]) {
-  const ids: string[] = []
-  for (const message of messages) {
-    if (message.role !== 'assistant') continue
-    for (const event of eventsFromAgentSteps(message.agent_steps)) {
-      if (event.type !== 'tool_call') continue
-      const pendingId = String((event.tool_data || {}).pending_task_id || '')
-      if (pendingId) ids.push(pendingId)
-    }
+function applyPendingView(view: AgentPendingView, live = false) {
+  if (!view?.id) return
+  const previous = pendingMap.value[view.id]
+  if (previous && previous.status === view.status) return
+  pendingMap.value = { ...pendingMap.value, [view.id]: view }
+  if (!live) return
+  const wasOpen = !previous || previous.status === 'pending'
+  if (wasOpen && previewDiff.value?.pendingId === view.id) previewDiff.value = null
+  if (!wasOpen) return
+  if (view.status === 'applied') {
+    void refreshAfterPendingChange()
+  } else if (activePlan.value) {
+    void refreshActivePlan()
   }
-  void syncPendingStatuses(ids)
+}
+
+async function syncSessionPending(sessionID: string) {
+  try {
+    const response = await listAgentSessionPending(sessionID)
+    if (activeSession.value?.id !== sessionID) return
+    const next: Record<string, AgentPendingView> = {}
+    for (const view of response.data?.pending || []) {
+      if (view?.id) next[view.id] = view
+    }
+    pendingMap.value = next
+  } catch (error) {
+    console.warn('[AgentWorkspace] load session pending failed', error)
+  }
+}
+
+function closePendingEvents() {
+  pendingEventsHandle?.close()
+  pendingEventsHandle = null
+}
+
+async function connectSessionPending(sessionID: string) {
+  closePendingEvents()
+  pendingMap.value = {}
+  if (!sessionID) return
+  await syncSessionPending(sessionID)
+  if (activeSession.value?.id !== sessionID) return
+  pendingEventsHandle = streamAgentSessionPendingEvents(sessionID, {
+    onEvent: (event) => {
+      if (activeSession.value?.id !== sessionID) return
+      if (event.type === 'pending_snapshot') {
+        const next: Record<string, AgentPendingView> = {}
+        for (const view of event.pending || []) {
+          if (view?.id) next[view.id] = view
+        }
+        pendingMap.value = next
+        return
+      }
+      if (event.type === 'pending_terminal' && event.task) {
+        applyPendingView(event.task, true)
+      }
+    },
+    onError: (error) => {
+      console.warn('[AgentWorkspace] pending stream error', error)
+    },
+  })
 }
 
 function pendingStatusLabel(status: string): string {
@@ -3556,6 +3608,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', syncWorkbenchWidth)
   workbenchObserver?.disconnect()
   workbenchObserver = null
+  closePendingEvents()
   streamHandle?.close()
 })
 </script>

@@ -364,6 +364,119 @@ func (h *Handler) AgentWorkspaceChat(c *gin.Context) {
 	h.handleAgentEventsForSSE(c.Request.Context(), c, sessionID, assistantMessage.ID, requestID, eventBus, needsTitle, nil)
 }
 
+// ListAgentSessionPending returns every pending task of one workspace session
+// (all statuses), normalizing read-observed expired tasks first.
+// @Summary      会话 pending 列表
+// @Tags         智能体工作区
+// @Produce      json
+// @Security     Bearer
+// @Router       /agent-workspace/sessions/{id}/pending [get]
+func (h *Handler) ListAgentSessionPending(c *gin.Context) {
+	ctx := c.Request.Context()
+	sessionID := secutils.SanitizeForLog(c.Param("id"))
+	if _, ok := h.requireOwnedAgentWorkspaceSession(c, sessionID); !ok {
+		return
+	}
+	views, err := h.agentPendingService.ListBySession(ctx, sessionID)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"pending": views}})
+}
+
+// StreamAgentSessionEvents pushes pending terminal states for one workspace
+// session over SSE. The first frame is a snapshot so a GET/list race cannot
+// miss a transition.
+// @Summary      会话事件流（SSE）
+// @Tags         智能体工作区
+// @Produce      text/event-stream
+// @Security     Bearer
+// @Router       /agent-workspace/sessions/{id}/events [get]
+func (h *Handler) StreamAgentSessionEvents(c *gin.Context) {
+	ctx := c.Request.Context()
+	sessionID := secutils.SanitizeForLog(c.Param("id"))
+	if _, ok := h.requireOwnedAgentWorkspaceSession(c, sessionID); !ok {
+		return
+	}
+	views, err := h.agentPendingService.ListBySession(ctx, sessionID)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	setSSEHeaders(c)
+	c.Writer.Flush()
+	c.SSEvent("message", types.AgentPendingEvent{
+		Type:      types.AgentPendingEventSnapshot,
+		SessionID: sessionID,
+		Pending:   views,
+	})
+	c.Writer.Flush()
+	known := make(map[string]string, len(views))
+	for _, view := range views {
+		if view != nil {
+			known[view.ID] = view.Status
+		}
+	}
+	poll := time.NewTicker(time.Second)
+	defer poll.Stop()
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-heartbeat.C:
+			_, _ = c.Writer.Write([]byte(": ping\n\n"))
+			c.Writer.Flush()
+		case <-poll.C:
+			latest, err := h.agentPendingService.ListBySession(ctx, sessionID)
+			if err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				logger.Warnf(ctx, "agent session events: list pending failed session=%s: %v", sessionID, err)
+				continue
+			}
+			current := make(map[string]struct{}, len(latest))
+			for _, view := range latest {
+				if view == nil {
+					continue
+				}
+				current[view.ID] = struct{}{}
+				prev, seen := known[view.ID]
+				known[view.ID] = view.Status
+				if !types.IsTerminalAgentPendingStatus(view.Status) {
+					continue
+				}
+				if seen && prev == view.Status {
+					continue
+				}
+				c.SSEvent("message", types.AgentPendingEvent{
+					Type:      types.AgentPendingEventTerminal,
+					SessionID: sessionID,
+					Task:      view,
+				})
+				c.Writer.Flush()
+			}
+			for id := range known {
+				if _, ok := current[id]; !ok {
+					delete(known, id)
+				}
+			}
+		}
+	}
+}
+
+func (h *Handler) requireOwnedAgentWorkspaceSession(c *gin.Context, sessionID string) (*types.Session, bool) {
+	session, err := h.sessionService.GetOwnedSession(c.Request.Context(), sessionID)
+	if err != nil || session == nil || session.Surface != types.AgentWorkspaceSurface {
+		c.Error(errors.NewNotFoundError("会话不存在"))
+		return nil, false
+	}
+	return session, true
+}
+
 // GetAgentPending returns one L2/L3 dry-run task with its preview.
 // @Summary      待确认任务详情
 // @Tags         智能体工作区

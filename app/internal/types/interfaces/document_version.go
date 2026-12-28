@@ -7,7 +7,7 @@ import (
 )
 
 // DocumentVersionRepository persists immutable document snapshots and applies
-// rollback transactions.
+// content replacement transactions.
 type DocumentVersionRepository interface {
 	CreateDocVersion(ctx context.Context, version *types.DocVersion, chunks []*types.DocVersionChunk) error
 	// CreateDocVersionsBatch inserts several cloned snapshots in one
@@ -17,7 +17,6 @@ type DocumentVersionRepository interface {
 	ListDocVersions(ctx context.Context, tenantID uint64, knowledgeID string) ([]*types.DocVersion, error)
 	GetDocVersion(ctx context.Context, tenantID uint64, knowledgeID string, versionID string) (*types.DocVersion, []*types.DocVersionChunk, error)
 	ListVersionChunkContents(ctx context.Context, tenantID uint64, knowledgeID string) ([]string, error)
-	ApplyDocVersionRollback(ctx context.Context, payload *types.DocVersionRollbackTx) error
 	ApplyDocContentReplace(ctx context.Context, payload *types.DocContentReplaceTx) error
 }
 

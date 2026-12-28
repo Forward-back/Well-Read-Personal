@@ -128,16 +128,3 @@ type AgentContentCommit struct {
 type RollbackDocVersionRequest struct {
 	Comment string `json:"comment"`
 }
-
-// DocVersionRollbackTx atomically restores a snapshot and records the new
-// rollback version.
-type DocVersionRollbackTx struct {
-	Version               *DocVersion
-	KnowledgeID           string
-	Chunks                []*Chunk
-	NewChunks             []*Chunk
-	Revisions             []*ChunkRevision
-	DisableChunkIDs       []string
-	MarkEngineSyncPending bool
-	Now                   time.Time
-}

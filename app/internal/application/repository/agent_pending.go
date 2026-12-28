@@ -80,6 +80,35 @@ func (r *agentPendingRepository) ListExpired(
 	return rows, err
 }
 
+func (r *agentPendingRepository) ListBySession(
+	ctx context.Context, tenantID uint64, sessionID string,
+) ([]*types.AgentPendingTask, error) {
+	sessionID = strings.TrimSpace(sessionID)
+	if tenantID == 0 || sessionID == "" {
+		return nil, nil
+	}
+	var rows []*types.AgentPendingTask
+	err := r.db.WithContext(ctx).
+		Where("tenant_id = ? AND session_id = ?", tenantID, sessionID).
+		Order("created_at ASC").
+		Find(&rows).Error
+	return rows, err
+}
+
+func (r *agentPendingRepository) ExpireIfPending(
+	ctx context.Context, tenantID uint64, id string, now time.Time,
+) (bool, error) {
+	res := r.db.WithContext(ctx).
+		Model(&types.AgentPendingTask{}).
+		Where("tenant_id = ? AND id = ? AND status = ?",
+			tenantID, id, types.AgentPendingStatusPending).
+		Updates(map[string]interface{}{
+			"status":     types.AgentPendingStatusExpired,
+			"updated_at": now,
+		})
+	return res.RowsAffected > 0, res.Error
+}
+
 func (r *agentPendingRepository) ListOpenBySession(
 	ctx context.Context, tenantID uint64, sessionID string,
 ) ([]*types.AgentPendingTask, error) {

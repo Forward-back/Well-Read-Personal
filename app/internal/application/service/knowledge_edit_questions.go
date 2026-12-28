@@ -11,6 +11,7 @@ import (
 
 	"gaze/internal/logger"
 	"gaze/internal/types"
+	"gaze/internal/types/interfaces"
 )
 
 // buildQuestionGenerationBatches turns the document's text chunks into batched
@@ -80,14 +81,27 @@ func buildQuestionGenerationBatches(
 func (s *knowledgeService) enqueueQuestionRegenerationAfterEdit(
 	ctx context.Context, kb *types.KnowledgeBase, knowledge *types.Knowledge,
 ) {
-	if s == nil || s.task == nil || kb == nil || knowledge == nil {
+	if s == nil {
+		return
+	}
+	enqueueQuestionRegeneration(ctx, s.chunkRepo, s.task, kb, knowledge)
+}
+
+func enqueueQuestionRegeneration(
+	ctx context.Context,
+	chunkRepo interfaces.ChunkRepository,
+	task interfaces.TaskEnqueuer,
+	kb *types.KnowledgeBase,
+	knowledge *types.Knowledge,
+) {
+	if chunkRepo == nil || task == nil || kb == nil || knowledge == nil {
 		return
 	}
 	qg := kb.QuestionGenerationConfig
 	if qg == nil || !qg.Enabled {
 		return
 	}
-	chunks, err := s.chunkRepo.ListChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID)
+	chunks, err := chunkRepo.ListChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID)
 	if err != nil {
 		logger.Warnf(ctx, "[QuestionRegen] list chunks for %s failed: %v", knowledge.ID, err)
 		return
@@ -101,9 +115,9 @@ func (s *knowledgeService) enqueueQuestionRegenerationAfterEdit(
 		if err != nil {
 			continue
 		}
-		task := asynq.NewTask(types.TypeQuestionGeneration, raw,
+		job := asynq.NewTask(types.TypeQuestionGeneration, raw,
 			asynq.Queue(types.QueueQuestion), asynq.MaxRetry(3), asynq.Timeout(30*time.Minute))
-		if _, err := s.task.Enqueue(task); err != nil {
+		if _, err := task.Enqueue(job); err != nil {
 			logger.Warnf(ctx, "[QuestionRegen] enqueue batch %d for %s failed: %v",
 				payload.BatchIndex, knowledge.ID, err)
 			continue

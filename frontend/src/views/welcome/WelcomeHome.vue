@@ -100,6 +100,7 @@
                   <span class="product__nav-row"><BookOpenIcon /> {{ $t('menu.reading') }}</span>
                   <span class="product__nav-row"><ChartIcon /> {{ $t('menu.review') }}</span>
                   <span class="product__nav-row"><StarIcon /> {{ $t('menu.skills') }}</span>
+                  <span class="product__nav-row"><AiTerminalIcon /> {{ $t('menu.agent') }}</span>
                 </div>
                 <div class="product__side-foot">
                   <LockOnIcon />
@@ -221,30 +222,41 @@
             <h2>{{ $t('welcomeHome.arch.title') }}</h2>
           </header>
 
-          <div class="architecture__switch" role="tablist" :aria-label="$t('welcomeHome.arch.title')">
+          <div class="architecture__switch" role="tablist" :aria-label="$t('welcomeHome.arch.title')" @keydown="onArchTabKeydown">
             <button
+              id="arch-tab-platform"
               type="button"
               role="tab"
               class="architecture__tab"
               :class="{ 'is-active': activeDiagram === 'platform' }"
               :aria-selected="activeDiagram === 'platform'"
+              aria-controls="architecture-panel"
+              :tabindex="activeDiagram === 'platform' ? 0 : -1"
               @click="activeDiagram = 'platform'"
             >
               {{ $t('welcomeHome.arch.platform') }}
             </button>
             <button
+              id="arch-tab-rag"
               type="button"
               role="tab"
               class="architecture__tab"
               :class="{ 'is-active': activeDiagram === 'rag' }"
               :aria-selected="activeDiagram === 'rag'"
+              aria-controls="architecture-panel"
+              :tabindex="activeDiagram === 'rag' ? 0 : -1"
               @click="activeDiagram = 'rag'"
             >
               {{ $t('welcomeHome.arch.rag') }}
             </button>
           </div>
 
-          <div class="architecture__frame">
+          <div
+            id="architecture-panel"
+            class="architecture__frame"
+            role="tabpanel"
+            :aria-labelledby="activeDiagram === 'platform' ? 'arch-tab-platform' : 'arch-tab-rag'"
+          >
             <iframe
               ref="diagramFrame"
               :key="`${activeDiagram}-${diagramTheme}`"
@@ -307,7 +319,7 @@
             <t-button class="landing-btn landing-btn--primary" theme="primary" size="large" @click="goChat">
               {{ $t('welcomeHome.finalCta.primary') }}
             </t-button>
-            <t-button class="landing-btn" theme="default" variant="outline" size="large" @click="go('/platform/knowledge-bases')">
+            <t-button class="landing-btn" theme="default" variant="outline" size="large" @click="go('/platform/knowledge-bases/new')">
               {{ $t('welcomeHome.finalCta.secondary') }}
             </t-button>
           </div>
@@ -322,6 +334,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
+  AiTerminalIcon,
   BookOpenIcon,
   ChartIcon,
   ChatIcon,
@@ -448,6 +461,17 @@ const scenarios = computed(() => [
   { key: 'code', title: t('welcomeHome.scenarios.codeTitle'), desc: t('welcomeHome.scenarios.codeDesc'), tone: 'blue', icon: CodeIcon, path: '/platform/knowledge-bases' },
   { key: 'learn', title: t('welcomeHome.scenarios.learnTitle'), desc: t('welcomeHome.scenarios.learnDesc'), tone: 'amber', icon: StarIcon, path: '/platform/review' },
 ])
+
+function onArchTabKeydown(event: KeyboardEvent) {
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+  if (!keys.includes(event.key)) return
+  event.preventDefault()
+  const next = event.key === 'Home' ? 'platform' : event.key === 'End' ? 'rag' : activeDiagram.value === 'platform' ? 'rag' : 'platform'
+  activeDiagram.value = next
+  nextTick(() => {
+    pageEl.value?.querySelector<HTMLElement>(`#arch-tab-${next}`)?.focus()
+  })
+}
 
 function go(path: string) {
   router.push(path)
@@ -1818,6 +1842,59 @@ onBeforeUnmount(() => {
 
 :global(html[theme-mode="dark"] .architecture__frame) {
   border-color: #2c2d28;
+}
+
+:global(html[theme-mode="dark"] .bento__icon--green),
+:global(html[theme-mode="dark"] .how__icon--green),
+:global(html[theme-mode="dark"] .scenario__icon--green),
+:global(html[theme-mode="dark"] .float-card__icon--green) {
+  background: #123a25;
+  color: #7de2a9;
+}
+
+:global(html[theme-mode="dark"] .bento__icon--blue),
+:global(html[theme-mode="dark"] .how__icon--blue),
+:global(html[theme-mode="dark"] .scenario__icon--blue) {
+  background: #182a44;
+  color: #8fb8ff;
+}
+
+:global(html[theme-mode="dark"] .bento__icon--amber),
+:global(html[theme-mode="dark"] .how__icon--amber),
+:global(html[theme-mode="dark"] .scenario__icon--amber),
+:global(html[theme-mode="dark"] .float-card__icon--amber) {
+  background: #35290f;
+  color: #f0c27a;
+}
+
+:global(html[theme-mode="dark"] .bento__icon--lilac),
+:global(html[theme-mode="dark"] .scenario__icon--lilac) {
+  background: #2a2140;
+  color: #c9b2f2;
+}
+
+:global(html[theme-mode="dark"] .bento__icon--ink) {
+  background: #2a2b27;
+  color: #c9c7bf;
+}
+
+:global(html[theme-mode="dark"] .product__cite),
+:global(html[theme-mode="dark"] .mini-chat__ai em) {
+  color: #7de2a9;
+}
+
+:global(html[theme-mode="dark"] .hero__stage-lines path),
+:global(html[theme-mode="dark"] .how__line path) {
+  stroke: #2e2f2a;
+}
+
+:global(html[theme-mode="dark"] .bento-visual--mcp) {
+  border: 1px solid #33342f;
+  background: #111210;
+}
+
+:global(html[theme-mode="dark"] .float-card__dots i) {
+  background: #44453f;
 }
 
 @media (max-width: 1100px) {

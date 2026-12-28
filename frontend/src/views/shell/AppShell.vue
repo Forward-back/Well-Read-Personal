@@ -402,7 +402,7 @@ function isPrimaryActive(item: PrimaryNavItem) {
 function scrollToTop() {
   const root = contentEl.value
   if (!root) return
-  const landingScroller = root.querySelector<HTMLElement>('.welcome-home__scroll')
+  const landingScroller = root.querySelector<HTMLElement>('.landing__scroll')
   if (landingScroller) {
     landingScroller.scrollTo({ top: 0, behavior: 'smooth' })
     return

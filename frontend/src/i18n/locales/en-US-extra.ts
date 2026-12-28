@@ -1682,7 +1682,6 @@ export default {
   "welcomeHome.preview.kbMeta": "3 sources · indexed",
   "welcomeHome.preview.reviewTitle": "Today’s review",
   "welcomeHome.preview.reviewMeta": "9 cards to strengthen",
-  "welcomeHome.preview.reviewTag": "Severe",
   "welcomeHome.preview.localNote": "Local deployment",
   "welcomeHome.features.title": "From capture to recall",
   "welcomeHome.features.askTag": "Ask",

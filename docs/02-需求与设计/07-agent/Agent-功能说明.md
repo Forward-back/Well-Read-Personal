@@ -171,7 +171,7 @@ token 与例外规则见[界面规范](../00-通用与界面/界面规范.md) §
 - 工具面：L0 `list_documents`/`list_folders`/`get_document`/`search_documents`/`extract_knowledge_points`/`use_skill`/`web_fetch`；L1 `edit_document_section`（replace/append/prepend/delete，自动提交版本）与 `create_document`；L2 `split`/`merge`/`revert`；L3 `delete`/`restore`/`overwrite`，L2/L3 均先 dry-run。不限制每回合 L1 编辑次数（2026-12-01），失控循环由引擎 MaxIterations 上限兜底。
 - 写入模式（2026-12-02 已实现，2026-12-03 镜像核验）：会话级三档，迁移 17；设置页存新会话默认，输入栏切换并随会话持久化；跨回合开放 pending 阻塞同文档新写入，驳回/过期落终态 system 消息；计划绑定的 pending 在外部更新后确认返回 409、步骤 blocked。详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
 - 实时刷新与草稿冲突（2026-12-02）：SSE 变更刷新目录/当前文档并对其余文档弹 toast，窗口焦点补校验；草稿与外部改动冲突走服务端锁定、冲突快照、双入口分屏合并与「让 Gaze 合并」，不再只在提交时报 409 删草稿。
-- 版本：扩展 `doc_versions` 快照链（迁移 11 审计列 `session_id/message_id/tool_name`），版本对话框支持列表、对比与任意版本回滚；工具卡支持「撤销本次修改」。
+- 版本：扩展 `doc_versions` 快照链（迁移 11 审计列 `session_id/message_id/tool_name`），版本对话框支持列表、对比与任意版本回滚；工具卡支持「撤销本次修改」。2026-12-27：回滚统一走全文替换管线（目标版本启用分块拼 Markdown → 全量重切新 chunk ID → 清 `chunk_revisions` → 新 `rollback` 版本 → 重建文档图/发布入库/异步全量重生成辅助问题），界面回滚、Agent L2 `revert_document` 与 L1 撤销共用，不再还原旧 chunk ID；旧 `ApplyDocVersionRollback` 路径已删除。
 - 写后索引：每次 L1 全文重切分、单事务替换 chunk 集与快照；`PublishKnowledgeChange` 等待 ≤5s 转后台，入库状态在工具卡与编辑器可见。
 - 会话排序（2026-12-25 修复）：置顶会话在前按 `pinned_at` 降序，未置顶按 `updated_at`（最近对话活动时间）降序；置顶/取消置顶、改名与模型/技能/写入模式修改不刷新 `updated_at`；Agent 回合开始时 `TouchActivity` 刷新 `updated_at`。
 - 人工编辑（2026-11-29）：全局 `MarkdownEditor` 与 `doc_drafts`（迁移 14）；Agent 文档标签行与知识库详情页各一个提交按钮；草稿独立于 chunks，不参与检索与 Agent 工具，提交生成 `user_edit` 版本。
@@ -180,13 +180,14 @@ token 与例外规则见[界面规范](../00-通用与界面/界面规范.md) §
 - 会话级技能（2026-11-30，迁移 16）：会话最多绑定一项技能；`use_skill` 只读加载技能说明，不执行脚本；前端输入栏选择器与 `/` 技能卡片。
 - 技能使用统计（2026-12-07，迁移 18）：成功且绑定技能的回合记一条流水；`GET /api/v1/skills/catalog/:id/usage` 返回近 30 天次数、最近调用与 12 周分桶；详见[技能](../06-技能/技能.md) §6。
 - 确认链：`agent_pending_tasks`（迁移 12）+ dry-run；confirm 时服务端签发一次性 token（10 分钟、只存哈希）并立即消费，pending 24h 过期；执行前复核 base_version，不一致 409；拆分/合并生成新文档、源文档进回收站，`doc_lineage` 记 split_from/merged_from。
+- pending 主动通知（P1-E，2026-12-27 源码完成）：`GET /agent-workspace/sessions/:id/pending` 返回会话全部状态任务并读时把过期 pending 归一为 expired（写入终态系统消息并阻塞计划步骤，与后台清理一致）；`GET /agent-workspace/sessions/:id/events` SSE 首帧发 `pending_snapshot`，随后轮询推送 `pending_terminal`（expired/applied/failed/rejected）与 15s 心跳；前端打开会话拉一次列表再订阅 SSE，实时更新待确认卡片并在终态后刷新文档/计划，会话切换与卸载断开重连；不做跨会话全局入口或角标。
 - 回收站：人工单删/批删与 Agent 删除统一进回收站，保留 30 天；知识库页提供列表、恢复与彻底删除；每日 housekeeping 清理过期任务与到期文档。2026-12-22 源码补齐：清空知识库异步进回收站（只清活跃文档）；彻底删除保留 `doc_versions` 审计链并清理草稿/开放 pending/lineage、扣减空间；删库一并清理该库回收站文档；恢复用保留 chunks 重推向量/引擎并重建图（失败回退重解析）；30 天清理翻页扫描。2026-12-23 后端已部署并应用迁移 22（修复异步清空 worker 缺少 KB 写入授权），回收站真实浏览器/后端验收 47/47 通过，临时数据已清理。
 
 未落地：
 
 - 行级 diff 仅在版本对话框与编辑器变更预览面板展示，不落 patch；fingerprint 增量重切未做（当前全文重切）。
-- pending 过期与执行结果主动推送未做（P1-E，当前靠确认/轮询发现）；pending 终态已按消息内联显示。2026-12-25 owner 对齐范围：会话内闭环——按会话 `GET /agent-workspace/sessions/:id/pending` 列表 + 读时过期归一 + 会话内 SSE 推送 pending 终态（过期/已应用/失败/驳回），不做跨会话全局入口或角标。2026-12-27 owner 确认落地：新增独立会话 SSE 端点（如 `GET /api/v1/agent-workspace/sessions/:id/events`）；前端打开会话先拉一次 pending 列表再监听事件；现有单回合消息流不承担跨回合 pending 推送。
-- 版本回滚不重生成辅助召回问题；快照仅 text chunk，回滚不恢复 parent-text 展开元数据。2026-12-25 owner 对齐：回滚统一走全文替换 + 全量重切 + 问题重生成（生成 `revert` 新版本，不再还原旧 chunk ID），parent-text 元数据仍不恢复。2026-12-27 owner 确认：辅助召回问题按全量 chunk 重新生成，仅对变更分块生成的增量方案不做。
+- pending 主动通知已落地（2026-12-27）；已知：SSE 服务端以 1s 轮询会话 pending 任务比对状态推送终态，不做跨会话全局入口或角标。
+- 版本回滚已完成统一管线（2026-12-27）；已落地缺口：快照仅 text chunk，回滚后 parent-text 展开元数据不恢复（记已知差距）；目标版本中禁用分块不回滚。
 
 验收记录：owner 于 2026-11-28 通过真实链路验收（建任务 → L0 列文档 → L1 编辑 → 撤销回滚）。工作区批次验证（2026-11-29）：迁移 13 dirty=false、dev 313 路由；后端测试全绿，前端 type-check/602/build 通过；5173 真实登录验收双库创建、范围编辑、双会话、重命名、置顶、删除回全库，控制台 0 错误；真实回合绑定双库完成。其余批次验证见对应阶段记录：[后端 MVP](../../03-进度与交接/阶段记录/2026-11-28-Agent后端MVP.md)、[工作区与多知识库](../../03-进度与交接/阶段记录/2026-11-29-Agent工作区多知识库与目录.md)、[智能体设置](../../03-进度与交接/阶段记录/2026-11-30-Agent智能体设置与抽屉统一.md)、[会话级技能](../../03-进度与交接/阶段记录/2026-11-30-Agent会话级技能.md)。
 

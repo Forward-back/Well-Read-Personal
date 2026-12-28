@@ -93,6 +93,31 @@ type AgentPendingExecuteResult struct {
 	Message        string   `json:"message"`
 }
 
+// Session-scoped pending SSE event types.
+const (
+	AgentPendingEventSnapshot = "pending_snapshot"
+	AgentPendingEventTerminal = "pending_terminal"
+)
+
+// AgentPendingEvent is one session pending SSE payload.
+type AgentPendingEvent struct {
+	Type      string              `json:"type"`
+	SessionID string              `json:"session_id"`
+	Pending   []*AgentPendingView `json:"pending,omitempty"`
+	Task      *AgentPendingView   `json:"task,omitempty"`
+}
+
+// IsTerminalAgentPendingStatus reports whether status is one of the terminal
+// pending task states pushed over the session event stream.
+func IsTerminalAgentPendingStatus(status string) bool {
+	switch status {
+	case AgentPendingStatusApplied, AgentPendingStatusRejected, AgentPendingStatusExpired, AgentPendingStatusFailed:
+		return true
+	default:
+		return false
+	}
+}
+
 // DocLineage records split/merge provenance between documents.
 type DocLineage struct {
 	ID             string    `json:"id"              gorm:"type:varchar(36);primaryKey"`

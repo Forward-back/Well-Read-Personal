@@ -22,6 +22,9 @@ type documentVersionService struct {
 	graphRepo     interfaces.KnowledgeGraphRepository
 	ragEngine     engine.RAGEngine
 	assetService  interfaces.KnowledgeAssetService
+	kbService     interfaces.KnowledgeBaseService
+	task          interfaces.TaskEnqueuer
+	publisher     interfaces.KnowledgeChangePublisher
 }
 
 // NewDocumentVersionService creates the immutable document snapshot service.
@@ -32,6 +35,9 @@ func NewDocumentVersionService(
 	graphRepo interfaces.KnowledgeGraphRepository,
 	ragEngine engine.RAGEngine,
 	assetService interfaces.KnowledgeAssetService,
+	kbService interfaces.KnowledgeBaseService,
+	task interfaces.TaskEnqueuer,
+	publisher interfaces.KnowledgeChangePublisher,
 ) interfaces.DocumentVersionService {
 	return &documentVersionService{
 		repo:          repo,
@@ -40,6 +46,9 @@ func NewDocumentVersionService(
 		graphRepo:     graphRepo,
 		ragEngine:     ragEngine,
 		assetService:  assetService,
+		kbService:     kbService,
+		task:          task,
+		publisher:     publisher,
 	}
 }
 
@@ -252,7 +261,7 @@ func (s *documentVersionService) CompareVersions(
 func joinVersionChunksMarkdown(chunks []*types.DocVersionChunk) string {
 	parts := make([]string, 0, len(chunks))
 	for _, chunk := range chunks {
-		if chunk == nil {
+		if chunk == nil || !chunk.IsEnabled {
 			continue
 		}
 		if text := strings.TrimSpace(chunk.Content); text != "" {
@@ -262,6 +271,10 @@ func joinVersionChunksMarkdown(chunks []*types.DocVersionChunk) string {
 	return strings.Join(parts, "\n\n")
 }
 
+// Rollback runs the historical snapshot's enabled content through the same
+// full-text replace pipeline as document edits: all chunks are rebuilt with
+// new IDs, chunk revisions are cleared, the new rollback version is recorded,
+// the doc graph is rebuilt and the search engine is asked to resync.
 func (s *documentVersionService) Rollback(
 	ctx context.Context, tenantID uint64, kbID, knowledgeID, versionID, actorID, comment string,
 ) (*types.DocVersion, error) {
@@ -272,97 +285,56 @@ func (s *documentVersionService) Rollback(
 	if target.IsCurrent {
 		return nil, fmt.Errorf("当前版本无需回滚")
 	}
-	current, err := s.chunkRepo.ListChunksByKnowledgeID(ctx, tenantID, knowledgeID)
+	tenant, err := writeExecutionTenant(ctx)
 	if err != nil {
 		return nil, err
 	}
-	currentByID := make(map[string]*types.Chunk, len(current))
-	for _, chunk := range current {
-		currentByID[chunk.ID] = chunk
+	if tenant != tenantID {
+		return nil, fmt.Errorf("租户上下文与回滚目标不一致")
 	}
+	knowledge, kb, err := loadKnowledgeWrite(ctx, s.knowledgeRepo, s.kbService, knowledgeID)
+	if err != nil {
+		return nil, err
+	}
+	if kb.ID != kbID || knowledge.KnowledgeBaseID != kbID {
+		return nil, fmt.Errorf("文档与知识库不匹配")
+	}
+	if kb.Type == types.KnowledgeBaseTypeFAQ || knowledge.Type == types.KnowledgeTypeFAQ {
+		return nil, fmt.Errorf("FAQ 知识库不支持文档回滚")
+	}
+	markdown := joinVersionChunksMarkdown(snapshot)
+	if strings.TrimSpace(markdown) == "" {
+		return nil, fmt.Errorf("目标版本没有可回滚的正文")
+	}
+	markdown = strings.TrimSpace(strings.ReplaceAll(markdown, "\r\n", "\n")) + "\n"
+	if len([]rune(markdown)) > manualContentMaxLength {
+		return nil, fmt.Errorf("目标版本超过长度限制（最多%d个字符）", manualContentMaxLength)
+	}
+	if err := validateContentImageCount(markdown); err != nil {
+		return nil, err
+	}
+	parsed, parents := splitAgentMarkdown(kb, knowledge, markdown)
 	now := time.Now()
-	updates := make([]*types.Chunk, 0, len(snapshot))
-	newChunks := make([]*types.Chunk, 0)
-	revisions := make([]*types.ChunkRevision, 0)
-	snapshotIDs := make(map[string]struct{}, len(snapshot))
-
-	for _, snap := range snapshot {
-		snapshotIDs[snap.ChunkID] = struct{}{}
-		live := currentByID[snap.ChunkID]
-		if live == nil {
-			newChunks = append(newChunks, &types.Chunk{
-				ID:              snap.ChunkID,
-				TenantID:        tenantID,
-				KnowledgeBaseID: kbID,
-				KnowledgeID:     knowledgeID,
-				Content:         snap.Content,
-				SourceContent:   snap.Content,
-				ChunkIndex:      snap.ChunkIndex,
-				IsEnabled:       snap.IsEnabled,
-				ChunkType:       types.ChunkTypeText,
-				IndexStatus:     "processing",
-				LastEditorID:    actorID,
-				UpdatedAt:       now,
-				CreatedAt:       now,
-			})
-			continue
-		}
-		if live.Content == snap.Content && live.IsEnabled == snap.IsEnabled {
-			continue
-		}
-		revisions = append(revisions, &types.ChunkRevision{
-			ID:              uuid.NewString(),
-			TenantID:        live.TenantID,
-			KnowledgeBaseID: live.KnowledgeBaseID,
-			KnowledgeID:     live.KnowledgeID,
-			ChunkID:         live.ID,
-			Revision:        live.ContentRevision,
-			Content:         live.Content,
-			IsEnabled:       live.IsEnabled,
-			EditorID:        live.LastEditorID,
-			EditSource:      string(types.DocVersionSourceRollback),
-			EditedAt:        live.UpdatedAt,
-			CreatedAt:       now,
-		})
-		live.Content = snap.Content
-		live.IsEnabled = snap.IsEnabled
-		live.ContentRevision++
-		live.LastEditorID = actorID
-		live.UpdatedAt = now
-		live.IndexStatus = "processing"
-		updates = append(updates, live)
-	}
-
-	disable := make([]string, 0)
-	for _, chunk := range current {
-		if _, ok := snapshotIDs[chunk.ID]; ok {
-			continue
-		}
-		disable = append(disable, chunk.ID)
-	}
-
-	version, err := s.nextVersion(ctx, tenantID, kbID, knowledgeID,
-		types.DocVersionSourceRollback, target.ID,
-		fmt.Sprintf("回滚至 %s", target.VersionLabel), comment, actorID)
+	rows, _ := buildChunkRowsFromParsed(knowledge, parsed, parents, nil, now)
+	version, err := s.CommitAgentContent(ctx, &types.AgentContentCommit{
+		TenantID:              tenantID,
+		KnowledgeBaseID:       kb.ID,
+		KnowledgeID:           knowledge.ID,
+		ActorID:               actorID,
+		SourceType:            types.DocVersionSourceRollback,
+		SourceID:              target.ID,
+		Title:                 fmt.Sprintf("回滚至 %s", target.VersionLabel),
+		Description:           comment,
+		NewChunks:             rows,
+		MarkEngineSyncPending: true,
+	})
 	if err != nil {
 		return nil, err
 	}
-	tx := &types.DocVersionRollbackTx{
-		Version:               version,
-		KnowledgeID:           knowledgeID,
-		Chunks:                updates,
-		NewChunks:             newChunks,
-		Revisions:             revisions,
-		DisableChunkIDs:       disable,
-		MarkEngineSyncPending: true,
-		Now:                   now,
+	if s.publisher != nil {
+		s.publisher.PublishKnowledgeChange(context.WithoutCancel(ctx), tenantID, knowledge.ID)
 	}
-	if err := s.repo.ApplyDocVersionRollback(ctx, tx); err != nil {
-		return nil, err
-	}
-	if err := s.rebuildDocumentGraph(ctx, tenantID, kbID, knowledgeID); err != nil {
-		logger.Warnf(ctx, "[doc-graph] rebuild after rollback %s failed: %v", knowledgeID, err)
-	}
+	enqueueQuestionRegeneration(ctx, s.chunkRepo, s.task, kb, knowledge)
 	return version, nil
 }
 

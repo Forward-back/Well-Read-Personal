@@ -334,6 +334,23 @@ const docTemplate = `{
                 "responses": {}
             }
         },
+        "/agent-workspace/sessions/{id}/events": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "会话事件流（SSE）",
+                "responses": {}
+            }
+        },
         "/agent-workspace/sessions/{id}/messages": {
             "get": {
                 "security": [
@@ -366,6 +383,23 @@ const docTemplate = `{
                     "智能体工作区"
                 ],
                 "summary": "智能体对话（SSE）",
+                "responses": {}
+            }
+        },
+        "/agent-workspace/sessions/{id}/pending": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "智能体工作区"
+                ],
+                "summary": "会话 pending 列表",
                 "responses": {}
             }
         },

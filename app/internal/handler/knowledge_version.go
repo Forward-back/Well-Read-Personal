@@ -164,9 +164,6 @@ func (h *KnowledgeHandler) RollbackDocVersion(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	if h.engineSync != nil {
-		h.engineSync.PublishKnowledgeChange(effCtx, tenantID, knowledge.ID)
-	}
 	syncStatus := knowledge.EngineSyncStatus
 	if refreshed, err := h.kgService.GetKnowledgeByID(effCtx, knowledge.ID); err == nil && refreshed != nil {
 		syncStatus = refreshed.EngineSyncStatus

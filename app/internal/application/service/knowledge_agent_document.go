@@ -40,6 +40,9 @@ func (s *knowledgeService) GetDocumentContent(
 		}
 		parts := make([]string, 0, len(chunks))
 		for _, chunk := range chunks {
+			if chunk == nil || !chunk.IsEnabled {
+				continue
+			}
 			if text := strings.TrimSpace(chunk.Content); text != "" {
 				parts = append(parts, text)
 			}

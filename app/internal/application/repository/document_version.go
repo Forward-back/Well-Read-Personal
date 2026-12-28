@@ -111,90 +111,9 @@ func (r *documentVersionRepository) GetDocVersion(
 	return &version, chunks, nil
 }
 
-func (r *documentVersionRepository) ApplyDocVersionRollback(
-	ctx context.Context, payload *types.DocVersionRollbackTx,
-) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := payload.Now
-		for _, chunk := range payload.Chunks {
-			updates := map[string]interface{}{
-				"content":          chunk.Content,
-				"is_enabled":       chunk.IsEnabled,
-				"content_revision": chunk.ContentRevision,
-				"last_editor_id":   chunk.LastEditorID,
-				"updated_at":       now,
-				"deleted_at":       nil,
-			}
-			if err := tx.Model(&types.Chunk{}).
-				Where("id = ? AND tenant_id = ?", chunk.ID, chunk.TenantID).
-				Updates(updates).Error; err != nil {
-				return err
-			}
-		}
-		if len(payload.NewChunks) > 0 {
-			for _, chunk := range payload.NewChunks {
-				updates := map[string]interface{}{
-					"knowledge_base_id": chunk.KnowledgeBaseID,
-					"knowledge_id":      chunk.KnowledgeID,
-					"content":           chunk.Content,
-					"source_content":    chunk.SourceContent,
-					"chunk_index":       chunk.ChunkIndex,
-					"is_enabled":        chunk.IsEnabled,
-					"chunk_type":        chunk.ChunkType,
-					"index_status":      chunk.IndexStatus,
-					"content_revision":  chunk.ContentRevision,
-					"last_editor_id":    chunk.LastEditorID,
-					"updated_at":        now,
-					"deleted_at":        nil,
-				}
-				res := tx.Unscoped().Model(&types.Chunk{}).
-					Where("id = ? AND tenant_id = ?", chunk.ID, chunk.TenantID).
-					Updates(updates)
-				if res.Error != nil {
-					return res.Error
-				}
-				if res.RowsAffected == 0 {
-					if err := tx.Create(chunk).Error; err != nil {
-						return err
-					}
-				}
-			}
-		}
-		if len(payload.Revisions) > 0 {
-			if err := tx.Create(payload.Revisions).Error; err != nil {
-				return err
-			}
-		}
-		if len(payload.DisableChunkIDs) > 0 {
-			if err := tx.Model(&types.Chunk{}).
-				Where("tenant_id = ? AND knowledge_id = ? AND id IN ? AND deleted_at IS NULL",
-					payload.Version.TenantID, payload.KnowledgeID, payload.DisableChunkIDs).
-				Update("deleted_at", now).Error; err != nil {
-				return err
-			}
-		}
-		if payload.Version != nil {
-			if err := createSnapshotTx(tx, payload.Version); err != nil {
-				return err
-			}
-		}
-		if payload.MarkEngineSyncPending {
-			if err := tx.Model(&types.Knowledge{}).
-				Where("tenant_id = ? AND id = ?", payload.Version.TenantID, payload.KnowledgeID).
-				Updates(map[string]interface{}{
-					"engine_sync_status":       types.EngineSyncStatusPending,
-					"engine_sync_requested_at": now,
-					"engine_sync_error":        "",
-				}).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
 func (r *documentVersionRepository) ApplyDocContentReplace(
-	ctx context.Context, payload *types.DocContentReplaceTx,
+	ctx context.Context,
+	payload *types.DocContentReplaceTx,
 ) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		now := payload.Now

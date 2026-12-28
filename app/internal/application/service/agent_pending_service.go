@@ -213,7 +213,61 @@ func (s *agentPendingService) Get(ctx context.Context, id string) (*types.AgentP
 	if err != nil {
 		return nil, err
 	}
+	s.expirePendingTask(ctx, tenantID, task, time.Now())
 	return pendingView(task), nil
+}
+
+func (s *agentPendingService) ListBySession(
+	ctx context.Context, sessionID string,
+) ([]*types.AgentPendingView, error) {
+	tenantID, err := writeExecutionTenant(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return nil, werrors.NewValidationError("缺少会话 ID")
+	}
+	tasks, err := s.pendingRepo.ListBySession(ctx, tenantID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	views := make([]*types.AgentPendingView, 0, len(tasks))
+	for _, task := range tasks {
+		if task == nil {
+			continue
+		}
+		s.expirePendingTask(ctx, tenantID, task, now)
+		views = append(views, pendingView(task))
+	}
+	return views, nil
+}
+
+// expirePendingTask normalizes a read-observed expired pending task with the
+// same terminal side effects as the background sweep and Confirm expiry path.
+func (s *agentPendingService) expirePendingTask(
+	ctx context.Context, tenantID uint64, task *types.AgentPendingTask, now time.Time,
+) bool {
+	if task == nil || task.Status != types.AgentPendingStatusPending || !now.After(task.ExpiresAt) {
+		return false
+	}
+	changed, err := s.pendingRepo.ExpireIfPending(ctx, tenantID, task.ID, now)
+	if err != nil {
+		logger.Warnf(ctx, "agent pending: expire %s failed: %v", task.ID, err)
+		return false
+	}
+	if !changed {
+		if fresh, getErr := s.pendingRepo.Get(ctx, tenantID, task.ID); getErr == nil && fresh != nil {
+			*task = *fresh
+		}
+		return false
+	}
+	task.Status = types.AgentPendingStatusExpired
+	task.UpdatedAt = now
+	s.appendPendingTerminal(ctx, task, "待确认变更已过期，未写入任何文档。")
+	s.updatePendingPlanSteps(ctx, task, types.AgentPlanStepBlocked)
+	return true
 }
 
 func (s *agentPendingService) Confirm(
@@ -232,11 +286,7 @@ func (s *agentPendingService) Confirm(
 	}
 	now := time.Now()
 	if now.After(task.ExpiresAt) {
-		task.Status = types.AgentPendingStatusExpired
-		task.UpdatedAt = now
-		_ = s.pendingRepo.Save(ctx, task)
-		s.appendPendingTerminal(ctx, task, "待确认变更已过期，未写入任何文档。")
-		s.updatePendingPlanSteps(ctx, task, types.AgentPlanStepBlocked)
+		s.expirePendingTask(ctx, tenantID, task, now)
 		return nil, werrors.NewValidationError("待确认任务已过期，请让 Agent 重新预览")
 	}
 	// Issue and immediately consume the confirmation token: the token exists
@@ -316,15 +366,11 @@ func (s *agentPendingService) PurgeExpired(ctx context.Context, before time.Time
 		return 0, err
 	}
 	count := 0
+	now := time.Now()
 	for _, task := range rows {
-		task.Status = types.AgentPendingStatusExpired
-		task.UpdatedAt = time.Now()
-		if err := s.pendingRepo.Save(ctx, task); err != nil {
-			continue
+		if s.expirePendingTask(ctx, task.TenantID, task, now) {
+			count++
 		}
-		s.appendPendingTerminal(ctx, task, "待确认变更已过期，未写入任何文档。")
-		s.updatePendingPlanSteps(ctx, task, types.AgentPlanStepBlocked)
-		count++
 	}
 	return count, nil
 }
@@ -870,16 +916,10 @@ func (s *agentPendingService) planRevert(
 	if err != nil || version == nil {
 		return nil, werrors.NewNotFoundError("目标版本不存在")
 	}
-	parts := make([]string, 0, len(chunks))
-	for _, chunk := range chunks {
-		if text := strings.TrimSpace(chunk.Content); text != "" {
-			parts = append(parts, text)
-		}
-	}
 	return &types.RevertPlan{
 		KnowledgeID: knowledge.ID, Title: knowledge.Title,
 		TargetVersionID: version.ID, TargetVersionLabel: version.VersionLabel,
-		TargetMarkdown: strings.Join(parts, "\n\n"),
+		TargetMarkdown: joinVersionChunksMarkdown(chunks),
 	}, nil
 }
 

@@ -7486,7 +7486,6 @@ export default {
       kbMeta: '3 个来源 · 已索引',
       reviewTitle: '今日复习',
       reviewMeta: '9 张待补强',
-      reviewTag: '严重',
       localNote: '本地部署'
     },
     features: {

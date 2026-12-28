@@ -280,8 +280,55 @@ export interface AgentPendingExecuteResult {
   message: string
 }
 
+export interface AgentPendingEvent {
+  type: 'pending_snapshot' | 'pending_terminal' | string
+  session_id?: string
+  pending?: AgentPendingView[]
+  task?: AgentPendingView
+}
+
 export function getAgentPending(id: string) {
   return get<{ data: AgentPendingView }>(`/api/v1/agent-workspace/pending/${encodeURIComponent(id)}`)
+}
+
+export function listAgentSessionPending(sessionId: string) {
+  return get<{ data: { pending: AgentPendingView[] } }>(
+    `/api/v1/agent-workspace/sessions/${encodeURIComponent(sessionId)}/pending`,
+  )
+}
+
+/** Stream session pending snapshots and terminal events; returns a close handle. */
+export function streamAgentSessionPendingEvents(
+  sessionId: string,
+  handlers: { onEvent: (event: AgentPendingEvent) => void; onError?: (error: Error) => void },
+): { close: () => void } {
+  const controller = new AbortController()
+  let fatal = false
+  fetchEventSource(`/api/v1/agent-workspace/sessions/${encodeURIComponent(sessionId)}/events`, {
+    method: 'GET',
+    headers: { Accept: 'text/event-stream', ...authHeaders() },
+    signal: controller.signal,
+    openWhenHidden: true,
+    onopen: async (response) => {
+      if (!response.ok) {
+        if ([400, 401, 403, 404].includes(response.status)) fatal = true
+        throw new Error(`HTTP ${response.status}`)
+      }
+    },
+    onmessage: (message) => {
+      if (!message.data) return
+      try {
+        handlers.onEvent(JSON.parse(message.data) as AgentPendingEvent)
+      } catch (error) {
+        handlers.onError?.(error instanceof Error ? error : new Error(String(error)))
+      }
+    },
+    onerror: (error) => {
+      handlers.onError?.(error instanceof Error ? error : new Error(String(error)))
+      if (fatal) throw error
+    },
+  }).catch(() => {})
+  return { close: () => controller.abort() }
 }
 
 export function confirmAgentPending(id: string, comment = '') {
