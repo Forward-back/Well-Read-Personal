@@ -293,7 +293,11 @@ const agentAppearanceRows = computed(() =>
     key,
     label: t(AGENT_APPEARANCE_LABEL_KEYS[key]),
     desc: t(`detailAppearance.agent${key[0].toUpperCase()}${key.slice(1)}Desc`),
-    value: agentAppearance[key] || DEFAULT_AGENT_APPEARANCE[key],
+    value:
+      agentAppearance[key] ||
+      (key === 'border'
+        ? featureAccents.agent || DEFAULT_FEATURE_ACCENTS.agent
+        : DEFAULT_AGENT_APPEARANCE[key]),
     isDefault: !agentAppearance[key],
   })),
 )

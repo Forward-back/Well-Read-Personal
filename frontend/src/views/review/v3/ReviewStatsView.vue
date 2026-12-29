@@ -997,6 +997,26 @@ onBeforeUnmount(() => {
   border-radius: 6px;
 }
 
+.session-table {
+  max-height: 356px;
+  overflow: auto;
+  border: 1.3px solid var(--rvn-line);
+  border-radius: 6px;
+  background: var(--rvn-paper);
+  overscroll-behavior: contain;
+}
+
+.session-table__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--rvn-paper);
+}
+
+.session-table__row:last-child {
+  border-bottom: 0;
+}
+
 .stats-range {
   display: flex;
   flex-wrap: wrap;

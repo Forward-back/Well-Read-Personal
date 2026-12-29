@@ -105,16 +105,19 @@ async function main() {
       const pre = document.querySelector('.agent-thinking pre')
       if (!pre) return { exists: false }
       const style = getComputedStyle(pre)
-      const summary = document.querySelector('.agent-thinking summary')
       return {
         exists: true,
         borderLeft: style.borderLeftWidth,
         borderColor: style.borderLeftColor,
-        color: getComputedStyle(summary || pre).color,
+        color: style.color,
       }
     })
     if (thinking.exists) {
-      check('thinking.leftRule', thinking.borderLeft === '2px', JSON.stringify(thinking))
+      check(
+        'thinking.leftRule',
+        thinking.borderLeft === '2px' && thinking.borderColor === thinking.color,
+        JSON.stringify(thinking),
+      )
     } else {
       record('thinking.leftRule', 'skipped (no thinking block in session)')
     }

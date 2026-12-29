@@ -3617,13 +3617,13 @@ onUnmounted(() => {
 .agent-page {
   --ag-paper: var(--w-agent-surface, #ffffff);
   --ag-raised: var(--w-agent-raised, #ffffff);
-  --ag-border: var(--w-agent-border, #0f4a85);
-  --ag-border-soft: color-mix(in srgb, var(--ag-border) 34%, var(--ag-paper));
   --ag-ink: var(--w-detail-text-primary, #292929);
   --ag-body: var(--w-detail-text-secondary, #515151);
   --ag-muted: var(--w-detail-text-placeholder, #7f7f7f);
   --ag-accent: var(--w-page-accent, #0f4a85);
   --ag-accent-emphasis: var(--ag-accent);
+  --ag-border: var(--w-agent-border, var(--ag-accent));
+  --ag-border-soft: color-mix(in srgb, var(--ag-border) 34%, var(--ag-paper));
   --ag-accent-ink: var(--w-page-accent-ink, #ffffff);
   --ag-selection: color-mix(in srgb, var(--ag-accent) 10%, var(--ag-paper));
   --ag-hover: color-mix(in srgb, var(--ag-accent) 6%, var(--ag-paper));
@@ -5682,7 +5682,7 @@ html[theme-mode="dark"] .agent-page {
 
 :global(.t-select__dropdown.agent-model-popup) {
   background: var(--w-agent-surface, #ffffff);
-  border: 1px solid var(--w-agent-border, #0f4a85);
+  border: 1px solid var(--w-agent-border, var(--w-accent-agent, #0f4a85));
 }
 
 :global(.agent-model-popup .t-select-option:hover) {
@@ -6142,7 +6142,7 @@ html[theme-mode="dark"] .agent-page {
   display: flex;
   flex-direction: column;
   padding: 4px;
-  border: 1px solid var(--w-agent-border, #0f4a85);
+  border: 1px solid var(--w-agent-border, var(--w-accent-agent, #0f4a85));
   border-radius: 3px;
   background: var(--w-agent-surface, #ffffff);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);

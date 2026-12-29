@@ -153,7 +153,12 @@ function applyDetailAppearance() {
   }
 
   for (const key of AGENT_APPEARANCE_KEYS) {
-    root.setProperty(`--w-agent-${key}`, agentAppearance[key] || DEFAULT_AGENT_APPEARANCE[key])
+    const value = agentAppearance[key]
+    if (value) {
+      root.setProperty(`--w-agent-${key}`, value)
+    } else {
+      root.removeProperty(`--w-agent-${key}`)
+    }
   }
 }
 
