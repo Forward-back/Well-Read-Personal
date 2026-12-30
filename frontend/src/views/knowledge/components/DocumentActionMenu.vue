@@ -142,7 +142,7 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
   line-height: 20px;
   color: var(--td-text-color-primary);
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 4px;
   transition: background-color 0.15s cubic-bezier(0.2, 0, 0, 1), transform 0.12s ease;
 
   &:hover {

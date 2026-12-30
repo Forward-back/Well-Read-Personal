@@ -493,7 +493,7 @@ watch(() => props.parserEngineRules, (v) => {
 .kb-parser-settings--embedded {
   .settings-group {
     border: 1px solid var(--td-component-stroke);
-    border-radius: 8px;
+    border-radius: 4px;
     background: var(--td-bg-color-secondarycontainer, #f8f9fb);
     overflow: hidden;
   }

@@ -72,7 +72,7 @@ const dismiss = () => {
   margin-right: auto;
   padding: 12px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
 }
 .follow-ups__header {
@@ -102,7 +102,7 @@ const dismiss = () => {
   gap: 4px;
   padding: 4px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--td-text-color-secondary);
   cursor: pointer;
@@ -125,7 +125,7 @@ const dismiss = () => {
   width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
   color: var(--td-text-color-primary);
   text-align: left;

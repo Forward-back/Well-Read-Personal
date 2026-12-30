@@ -2528,7 +2528,7 @@ const processConfigLines = computed<string[]>(() => {
 }
 
 .kp-bar-wrap-done {
-  border-color: rgba(7, 192, 95, 0.35);
+  border-color: color-mix(in srgb, var(--td-brand-color) 35%, transparent);
 }
 
 .kp-bar-wrap-failed {
@@ -2683,7 +2683,7 @@ const processConfigLines = computed<string[]>(() => {
   height: 16px;
   background: var(--td-error-color);
   color: var(--td-text-color-anti);
-  border-radius: 50%;
+  border-radius: 4px;
   font-size: 11px;
   font-weight: 700;
   flex-shrink: 0;
@@ -3208,7 +3208,7 @@ const processConfigLines = computed<string[]>(() => {
   height: 16px;
   background: var(--td-error-color);
   color: var(--td-text-color-anti);
-  border-radius: 50%;
+  border-radius: 4px;
   font-size: 11px;
   font-weight: 700;
   flex-shrink: 0;

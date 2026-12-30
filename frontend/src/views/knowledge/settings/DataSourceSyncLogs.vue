@@ -349,10 +349,9 @@ const groupedLogs = computed(() => {
   flex: 1;
   text-align: center;
   padding: 16px 8px;
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-border-level-1-color);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -467,7 +466,7 @@ const groupedLogs = computed(() => {
   flex: 1;
   min-width: 0;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: 4px;
   transition: background 0.2s ease;
 }
 
@@ -551,7 +550,7 @@ const groupedLogs = computed(() => {
 .tl-error {
   margin-top: 8px;
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-error-color-1);
   color: var(--td-error-color);
   font-size: 12px;

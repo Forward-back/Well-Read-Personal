@@ -87,11 +87,11 @@ test('missing storage or kb id returns defaults without throwing', () => {
 
 test('graphDefaultColors exposes light and dark defaults as copies', () => {
   const light = graphDefaultColors(false)
-  assert.deepEqual(light.node, { code_file: '#0f4a85', doc: '#07c05f', doc_section: '#8f9a94' })
+  assert.deepEqual(light.node, { code_file: '#0f4a85', doc: '#5e6ad2', doc_section: '#8f9a94' })
   assert.deepEqual(light.edge, { contains: '#a9a397', imports: '#5f8792', references: '#b08966' })
   const dark = graphDefaultColors(true)
-  assert.deepEqual(dark.node, { code_file: '#74b9ff', doc: '#5edb95', doc_section: '#9aa39c' })
+  assert.deepEqual(dark.node, { code_file: '#74b9ff', doc: '#828fff', doc_section: '#9aa39c' })
   assert.deepEqual(dark.edge, { contains: '#7a7266', imports: '#8fb3bd', references: '#c2a184' })
   light.node.doc = '#000000'
-  assert.equal(graphDefaultColors(false).node.doc, '#07c05f')
+  assert.equal(graphDefaultColors(false).node.doc, '#5e6ad2')
 })

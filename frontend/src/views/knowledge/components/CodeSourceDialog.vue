@@ -288,7 +288,7 @@ async function handleSync() {
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: 4px;
   border: 1px solid var(--td-component-stroke);
   background: var(--td-bg-color-container);
   font-size: 13px;
@@ -316,7 +316,7 @@ async function handleSync() {
 }
 .result {
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-success-color-light);
   color: var(--td-text-color-primary);
   font-size: 13px;

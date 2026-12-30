@@ -85,7 +85,7 @@ const toggleFold = () => {
     flex-direction: column;
     font-size: 12px;
     width: 100%;
-    border-radius: 8px;
+    border-radius: 4px;
     background-color: var(--td-bg-color-container);
     border: .5px solid var(--td-component-stroke);
     box-shadow: 0 2px 4px color-mix(in srgb, var(--td-brand-color) 8%, transparent);

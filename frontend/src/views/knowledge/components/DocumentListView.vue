@@ -498,10 +498,9 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   width: 100%;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
-  border-radius: 9px;
+  border-radius: var(--w-card-radius, 4px);
   /* 不能用 overflow:hidden，否则表头 position:sticky 相对外层滚动区失效 */
   overflow: visible;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   animation: doc-list-fade-in 0.32s ease-out;
 }
 
@@ -541,20 +540,18 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   color: var(--td-text-color-secondary);
   background: var(--td-bg-color-secondarycontainer);
   border-bottom: 1px solid var(--td-component-stroke);
-  border-radius: 8px 8px 0 0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  transition: border-radius 0.15s ease, box-shadow 0.2s ease;
+  border-radius: 4px 4px 0 0;
+  transition: border-radius 0.15s ease;
 
   &.is-stuck {
     border-radius: 0;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
   }
 }
 
 .doc-list-body {
   display: flex;
   flex-direction: column;
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 4px 4px;
   overflow: hidden;
 }
 
@@ -646,7 +643,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   flex-shrink: 0;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -783,7 +780,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   height: 20px;
   min-width: 20px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: 4px;
   border: 1px solid var(--td-component-stroke);
   color: var(--td-text-color-placeholder);
   font-size: 10px;
@@ -802,7 +799,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   font-size: 11px;
   color: var(--td-text-color-placeholder);
   border: 1px dashed var(--td-component-stroke);
-  border-radius: 999px;
+  border-radius: 4px;
   padding: 0 6px;
   height: 20px;
   display: inline-flex;
@@ -850,7 +847,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   justify-content: center;
   border: 0;
   background: transparent;
-  border-radius: 5px;
+  border-radius: 4px;
   color: var(--td-text-color-secondary);
   cursor: pointer;
   opacity: 0;

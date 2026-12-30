@@ -71,7 +71,7 @@ const formatValue = (value: any): string => {
 .results-table-container {
   overflow-x: auto;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
 }
 
@@ -123,7 +123,7 @@ const formatValue = (value: any): string => {
   color: var(--td-text-color-placeholder);
   font-style: italic;
   background: var(--td-bg-color-secondarycontainer);
-  border-radius: 6px;
+  border-radius: 4px;
   border: 1px solid var(--td-component-stroke);
 }
 </style>

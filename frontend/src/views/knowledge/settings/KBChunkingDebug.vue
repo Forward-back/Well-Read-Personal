@@ -460,7 +460,7 @@ const tierTheme = (tier: StrategyTier) => {
   gap: 10px;
   padding: 12px 14px;
   background: var(--td-bg-color-container-hover);
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 13px;
   color: var(--td-text-color-secondary);
 }
@@ -471,7 +471,7 @@ const tierTheme = (tier: StrategyTier) => {
   gap: 10px;
   padding: 12px 14px;
   background: var(--td-error-color-light);
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 13px;
   color: var(--td-error-color);
 
@@ -534,7 +534,7 @@ const tierTheme = (tier: StrategyTier) => {
   margin-bottom: 16px;
   background: var(--td-component-stroke);
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: hidden;
 }
 
@@ -566,7 +566,7 @@ const tierTheme = (tier: StrategyTier) => {
   margin-bottom: 12px;
   padding: 10px 14px;
   background: var(--td-bg-color-container-hover);
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 13px;
   color: var(--td-text-color-secondary);
   font-variant-numeric: tabular-nums;
@@ -600,7 +600,7 @@ const tierTheme = (tier: StrategyTier) => {
 
 .chunk-card {
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
   overflow: hidden;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -667,7 +667,7 @@ const tierTheme = (tier: StrategyTier) => {
   padding: 2px 8px;
   background: var(--td-brand-color-light);
   color: var(--td-brand-color);
-  border-radius: 10px;
+  border-radius: 4px;
   font-size: 11px;
   font-family: var(--td-font-family-mono, ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace);
   white-space: nowrap;

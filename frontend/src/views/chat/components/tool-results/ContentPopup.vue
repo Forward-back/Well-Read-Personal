@@ -85,7 +85,7 @@ const blocks = computed(() => {
   max-height: 420px;
   max-width: 500px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
   word-wrap: break-word;

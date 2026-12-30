@@ -292,7 +292,7 @@ const closePreImg = () => {
     height: 24px;
     flex: 0 0 24px;
     overflow: hidden;
-    border-radius: 6px;
+    border-radius: 4px;
     background: linear-gradient(135deg, var(--td-brand-color), var(--td-brand-color-active));
 
     img {
@@ -350,7 +350,7 @@ const closePreImg = () => {
     align-items: center;
     gap: 10px;
     padding: 8px 12px;
-    border-radius: 8px;
+    border-radius: 4px;
     border: 1px solid var(--td-border-level-1-color, #e7e7e7);
     background: var(--td-bg-color-container, #fff);
     max-width: 260px;
@@ -403,7 +403,7 @@ const closePreImg = () => {
     width: 120px;
     height: 120px;
     object-fit: cover;
-    border-radius: 6px;
+    border-radius: 4px;
     cursor: pointer;
     border: 1px solid var(--td-border-level-2-color, #e7e7e7);
     transition: opacity 0.2s;
@@ -454,6 +454,6 @@ html[theme-mode="dark"] {
 <style scoped>
 .steer-failure { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 12px; color: var(--td-text-color-secondary); margin-bottom: 4px; }
 .steer-failure { margin-top: 6px; color: var(--td-error-color); }
-.steer-failure button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.steer-failure button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
 .steer-failure button:hover { background: var(--td-bg-color-secondarycontainer); }
 </style>

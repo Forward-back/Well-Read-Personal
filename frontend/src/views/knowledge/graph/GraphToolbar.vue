@@ -237,7 +237,7 @@ function onDepthChange(value: unknown) {
 }
 
 .graph-type-dot--doc {
-  background: var(--graph-node-doc, #07c05f);
+  background: var(--graph-node-doc, #5e6ad2);
 }
 
 .graph-type-dot--doc_section {

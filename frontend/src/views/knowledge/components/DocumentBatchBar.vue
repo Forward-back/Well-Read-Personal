@@ -105,7 +105,7 @@ const folderPickerVisible = ref(false);
   padding: 8px 12px;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
 }
 

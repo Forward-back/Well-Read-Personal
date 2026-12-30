@@ -136,7 +136,7 @@ const props = defineProps<{
     overflow-y: auto;
     overflow-x: hidden;
     padding: 0;
-    border-radius: 6px;
+    border-radius: 4px;
     box-shadow: var(--td-shadow-3);
     word-wrap: break-word;
     word-break: break-word;

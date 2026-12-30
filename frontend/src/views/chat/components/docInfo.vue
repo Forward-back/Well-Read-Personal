@@ -257,7 +257,7 @@ const getWebSearchDisplayText = (item) => {
     flex-direction: column;
     font-size: 12px;
     width: 100%;
-    border-radius: 8px;
+    border-radius: 4px;
     background-color: var(--td-bg-color-container);
     border: .5px solid var(--td-component-stroke);
     box-shadow: 0 2px 4px var(--refer-brand-8);
@@ -588,7 +588,7 @@ const getWebSearchDisplayText = (item) => {
         display: inline-flex;
         align-items: center;
         padding: 0 6px;
-        border-radius: 6px;
+        border-radius: 4px;
         background: var(--td-brand-color-light);
         font-size: 10px;
         font-weight: 600;

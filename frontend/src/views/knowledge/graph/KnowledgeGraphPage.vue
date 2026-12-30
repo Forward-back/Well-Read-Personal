@@ -923,7 +923,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .kb-graph-page {
   --graph-node-code: #0f4a85;
-  --graph-node-doc: #07c05f;
+  --graph-node-doc: #5e6ad2;
   --graph-node-section: #8f9a94;
   --graph-edge-contains: #a9a397;
   --graph-edge-imports: #5f8792;
@@ -939,7 +939,7 @@ onBeforeUnmount(() => {
 
 :global(html[theme-mode='dark'] .kb-graph-page) {
   --graph-node-code: #74b9ff;
-  --graph-node-doc: #5edb95;
+  --graph-node-doc: #828fff;
   --graph-node-section: #9aa39c;
   --graph-edge-contains: #7a7266;
   --graph-edge-imports: #8fb3bd;
@@ -991,7 +991,7 @@ onBeforeUnmount(() => {
   padding: 1px 8px;
   font-size: 12px;
   font-weight: 400;
-  border-radius: 999px;
+  border-radius: 4px;
   border: 1px solid var(--w-hairline, #e6e1d7);
   color: var(--td-text-color-secondary);
 }
@@ -1021,7 +1021,7 @@ onBeforeUnmount(() => {
   text-align: center;
   background: var(--td-bg-color-container);
   border: 1px solid var(--w-hairline, #e6e1d7);
-  border-radius: var(--w-card-radius, 12px);
+  border-radius: var(--w-card-radius, 4px);
 }
 
 .graph-state-card--overlay {
@@ -1063,7 +1063,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 5px 12px;
   font-size: 12px;
-  border-radius: 999px;
+  border-radius: 4px;
   border: 1px solid var(--w-hairline, #e6e1d7);
   background: var(--td-bg-color-container);
   color: var(--td-text-color-secondary);
@@ -1073,7 +1073,7 @@ onBeforeUnmount(() => {
 .graph-banner--error {
   border-color: color-mix(in srgb, var(--td-error-color) 45%, transparent);
   color: var(--td-error-color);
-  border-radius: 10px;
+  border-radius: 4px;
 }
 
 .graph-refreshing {
@@ -1099,7 +1099,7 @@ onBeforeUnmount(() => {
   color: var(--td-text-color-secondary);
   background: color-mix(in srgb, var(--td-bg-color-container) 88%, transparent);
   border: 1px solid var(--w-hairline, #e6e1d7);
-  border-radius: 8px;
+  border-radius: 4px;
   pointer-events: none;
 }
 
@@ -1114,7 +1114,7 @@ onBeforeUnmount(() => {
   pointer-events: auto;
   padding: 1px 6px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 4px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -1149,7 +1149,7 @@ onBeforeUnmount(() => {
 }
 
 .graph-legend__dot--doc {
-  background: var(--graph-node-doc, #07c05f);
+  background: var(--graph-node-doc, #5e6ad2);
 }
 
 .graph-legend__dot--doc_section {

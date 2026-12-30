@@ -364,7 +364,7 @@ const handleQuestionGenerationChange = () => {
   padding: 16px 20px;
   margin: 12px 0 0 0;
   background: var(--td-bg-color-container);
-  border-radius: 8px;
+  border-radius: 4px;
   border-left: 3px solid var(--td-brand-color);
   position: relative;
 }

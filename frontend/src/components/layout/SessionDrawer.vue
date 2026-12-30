@@ -33,10 +33,13 @@
         </div>
       </div>
 
-      <button type="button" class="session-drawer__new" @click="newChat">
-        <t-icon name="add" />
-        <span>{{ t('menu.newChat') }}</span>
-      </button>
+      <span class="magic-beam-target magic-beam-target--block">
+        <button type="button" class="session-drawer__new" @click="newChat">
+          <t-icon name="add" />
+          <span>{{ t('menu.newChat') }}</span>
+        </button>
+        <MagicBorderBeam :size="34" :duration="5" :border-width="1" />
+      </span>
 
       <div class="session-drawer__list">
         <div v-if="loading" class="session-drawer__state">
@@ -110,6 +113,7 @@ import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { getSessionsList } from '@/api/chat'
 import { useChatLayoutStore } from '@/stores/chatLayout'
+import MagicBorderBeam from '@/components/magicui/MagicBorderBeam.vue'
 import {
   SESSION_MUTATION_EVENT,
   clearSession,
@@ -372,7 +376,7 @@ onUnmounted(() => {
   gap: 10px;
   overflow: hidden;
   border: 1px solid var(--w-line);
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--w-cream);
   box-shadow: var(--w-shadow);
   color: var(--w-body);
@@ -414,7 +418,7 @@ onUnmounted(() => {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--w-muted);
   cursor: pointer;
@@ -432,9 +436,9 @@ onUnmounted(() => {
   gap: 6px;
   height: 34px;
   border: 0;
-  border-radius: 6px;
-  background: var(--w-green-soft);
-  color: var(--w-green-dark);
+  border-radius: 4px;
+  background: var(--w-page-accent-soft);
+  color: var(--w-page-accent);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -471,7 +475,7 @@ onUnmounted(() => {
 
 .session-drawer__empty {
   border: 1px dashed var(--w-line);
-  border-radius: 8px;
+  border-radius: 4px;
   background: transparent;
 }
 
@@ -480,7 +484,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 2px;
-  border-radius: 6px;
+  border-radius: 4px;
 
   &:hover {
     background: var(--w-accent);
@@ -491,7 +495,7 @@ onUnmounted(() => {
   }
 
   &.is-active .session-row__title {
-    color: var(--w-green-dark);
+    color: var(--w-page-accent);
     font-weight: 600;
   }
 }
@@ -504,7 +508,7 @@ onUnmounted(() => {
   min-width: 0;
   padding: 8px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--w-body);
   font: inherit;
@@ -517,7 +521,7 @@ onUnmounted(() => {
 
 .session-row__pin {
   flex: none;
-  color: var(--w-green-dark);
+  color: var(--w-page-accent);
   font-size: 13px;
 }
 
@@ -534,7 +538,7 @@ onUnmounted(() => {
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
   background: transparent;
   color: var(--w-muted);
   opacity: 0;
@@ -557,8 +561,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   padding: 0 6px;
-  border: 1px solid var(--w-green-dark);
-  border-radius: 5px;
+  border: 1px solid var(--w-page-accent);
+  border-radius: 4px;
   background: var(--w-cream);
 
   input {
@@ -582,7 +586,7 @@ onUnmounted(() => {
   min-width: 132px;
   padding: 4px;
   border: 1px solid var(--w-line);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--w-cream);
   box-shadow: 0 10px 24px -10px rgba(31, 41, 26, 0.45);
 
@@ -592,7 +596,7 @@ onUnmounted(() => {
     gap: 7px;
     padding: 7px 8px;
     border: 0;
-    border-radius: 5px;
+    border-radius: 4px;
     background: transparent;
     color: var(--w-body);
     font: inherit;
@@ -615,7 +619,7 @@ onUnmounted(() => {
   margin-top: 4px;
   padding: 7px;
   border: 1px solid var(--w-line);
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--w-muted);
   font: inherit;
@@ -623,8 +627,8 @@ onUnmounted(() => {
   cursor: pointer;
 
   &:hover {
-    border-color: var(--w-green-dark);
-    color: var(--w-green-dark);
+    border-color: var(--w-page-accent);
+    color: var(--w-page-accent);
   }
 }
 

@@ -140,7 +140,7 @@ const statusLabel = (status: string) => {
 .mcp-empty { margin: 0; color: var(--td-text-color-placeholder); }
 .mcp-list {
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   overflow: hidden;
   background: var(--td-bg-color-container);
 }
@@ -239,7 +239,7 @@ const statusLabel = (status: string) => {
   color: var(--td-brand-color);
   cursor: pointer;
 }
-.mcp-parameters { margin-top: 10px; border: 1px solid var(--td-component-stroke); border-radius: 8px; overflow: hidden; }
+.mcp-parameters { margin-top: 10px; border: 1px solid var(--td-component-stroke); border-radius: 4px; overflow: hidden; }
 .mcp-parameters__label {
   padding: 6px 12px;
   font-size: 11px;
@@ -256,7 +256,7 @@ const statusLabel = (status: string) => {
 .mcp-parameter p { margin: 4px 0 0; color: var(--td-text-color-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .mcp-definition { margin-top: 10px; }
 .mcp-definition summary { cursor: pointer; color: var(--td-text-color-secondary); }
-pre { margin: 8px 0 0; padding: 10px 12px; background: var(--td-bg-color-secondarycontainer); border-radius: 6px; font: 12px/1.6 var(--app-font-family-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+pre { margin: 8px 0 0; padding: 10px 12px; background: var(--td-bg-color-secondarycontainer); border-radius: 4px; font: 12px/1.6 var(--app-font-family-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
 .mcp-error { display: flex; align-items: flex-start; gap: 8px; color: var(--td-error-color); }
 .mcp-error pre { margin: 0; flex: 1; min-width: 0; }
 </style>

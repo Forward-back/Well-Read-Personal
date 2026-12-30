@@ -24,7 +24,12 @@
       @dblclick="startTitleEdit"
     >
       <t-icon v-if="session?.is_pinned" name="pin" size="12px" class="chat-header__pin" />
-      <span class="chat-header__title-text">{{ displayTitle }}</span>
+      <MagicShinyText
+        :text="displayTitle"
+        :shimmer-width="120"
+        base-color="var(--td-text-color-primary)"
+        text-class="chat-header__title-text"
+      />
     </h1>
     <t-popup
       v-if="!titleEditing"
@@ -45,6 +50,7 @@
       >
         <t-icon v-if="busyAction" name="loading" size="14px" class="chat-header__menu-loading" />
         <t-icon v-else name="ellipsis" size="16px" />
+        <MagicShineBorder :duration="6" :border-width="1" />
       </button>
       <template #content>
         <div class="chat-header-menu" @click.stop>
@@ -95,6 +101,8 @@ import { useI18n } from 'vue-i18n'
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import { copyToClipboard } from '@/utils/clipboard'
 import { getMessageList } from '@/api/chat'
+import MagicShinyText from '@/components/magicui/MagicShinyText.vue'
+import MagicShineBorder from '@/components/magicui/MagicShineBorder.vue'
 import {
   clearSession,
   removeSession,
@@ -364,7 +372,7 @@ function handleMenuClick(data: { value: string }): void {
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--td-brand-color);
-  border-radius: 5px;
+  border-radius: 4px;
   color: var(--td-text-color-primary);
   background: var(--td-bg-color-container);
   font-size: 14px;
@@ -405,6 +413,7 @@ function handleMenuClick(data: { value: string }): void {
 }
 
 .chat-header__menu-btn {
+  position: relative;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -413,7 +422,7 @@ function handleMenuClick(data: { value: string }): void {
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
   color: var(--td-text-color-placeholder);
   background: transparent;
   cursor: pointer;
@@ -462,7 +471,7 @@ function handleMenuClick(data: { value: string }): void {
     margin-top: 2px !important;
     min-width: 168px !important;
     width: max-content !important;
-    border-radius: 8px !important;
+    border-radius: 4px !important;
     background: var(--td-bg-color-container) !important;
     border: 0.5px solid var(--td-component-stroke) !important;
     box-shadow:
@@ -487,7 +496,7 @@ function handleMenuClick(data: { value: string }): void {
   min-height: 32px;
   padding: 0 12px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
   color: var(--td-text-color-primary);
   background: transparent;
   font-size: 14px;

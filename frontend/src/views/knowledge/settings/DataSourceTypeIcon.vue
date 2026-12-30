@@ -58,7 +58,7 @@ function fallbackText(type: string) {
 }
 
 .ds-type-icon--inline {
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-component);
 }
 

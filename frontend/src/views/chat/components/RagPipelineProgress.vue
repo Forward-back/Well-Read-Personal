@@ -1479,7 +1479,7 @@ onBeforeUnmount(() => {
     margin-left: 6px;
     padding: 3px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 4px;
     background: transparent;
     color: var(--td-text-color-placeholder);
     cursor: pointer;
@@ -1559,7 +1559,7 @@ onBeforeUnmount(() => {
     width: 24px;
     height: 24px;
     flex-shrink: 0;
-    border-radius: 6px;
+    border-radius: 4px;
     background: var(--td-bg-color-secondarycontainer);
   }
 
@@ -1720,7 +1720,7 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     padding: 0 6px;
-    border-radius: 6px;
+    border-radius: 4px;
     background: var(--td-bg-color-secondarycontainer);
     font-size: 11px;
     font-weight: 500;

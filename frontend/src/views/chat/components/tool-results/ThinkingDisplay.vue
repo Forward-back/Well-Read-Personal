@@ -30,7 +30,7 @@ useI18n(); // ensure component reacts to locale changes if needed
   gap: 10px;
   padding: 12px 14px;
   background: var(--td-bg-color-secondarycontainer);
-  border-radius: 6px;
+  border-radius: 4px;
   border-left: 3px solid var(--td-text-color-placeholder);
 }
 

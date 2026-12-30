@@ -296,7 +296,7 @@ const statRows = computed<Array<{ key: string; label: string; value: number | st
   width: 26px;
   height: 26px;
   border: none;
-  border-radius: 50%;
+  border-radius: 4px;
   background: transparent;
   display: inline-flex;
   align-items: center;

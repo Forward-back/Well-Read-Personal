@@ -1,0 +1,129 @@
+/* Linear design tokens, rolled out to the knowledge feature first.
+   Other features keep the existing shell tokens until their own batch. */
+
+html[theme-mode="light"] .app-shell:is([data-feature="knowledge"], [data-feature="chat"]) {
+  --kb-canvas: var(--w-detail-bg, #f7f5f0);
+  --kb-surface-1: #ffffff;
+  --kb-surface-2: #f5f6f7;
+  --kb-surface-3: #eceef1;
+  --kb-hairline: #e1e4e8;
+  --kb-hairline-strong: #cfd3d9;
+  --kb-ink: var(--w-detail-text-primary, #0d0e11);
+  --kb-ink-muted: var(--w-detail-text-secondary, #4b5058);
+  --kb-ink-subtle: var(--w-detail-text-placeholder, #6b717a);
+
+  --w-hairline: var(--kb-hairline);
+  --w-line: var(--kb-hairline);
+  --w-line-strong: var(--kb-hairline-strong);
+  --w-surface: var(--kb-surface-1);
+  --w-surface-raised: var(--kb-surface-2);
+  --w-surface-hover: var(--kb-surface-2);
+  --w-cream: var(--kb-surface-1);
+  --w-paper: var(--kb-surface-1);
+  --w-ink: var(--kb-ink);
+  --w-body: var(--kb-ink-muted);
+  --w-muted: var(--kb-ink-subtle);
+
+  --w-card-radius: 4px;
+  --w-control-radius: 4px;
+  --w-panel-radius: 4px;
+
+  --td-radius-small: 2px;
+  --td-radius-default: 3px;
+  --td-radius-medium: 4px;
+  --td-radius-large: 4px;
+  --td-radius-extraLarge: 4px;
+  --td-radius-round: 4px;
+
+  --td-bg-color-container: var(--kb-surface-1);
+  --td-bg-color-container-select: var(--kb-surface-2);
+  --td-bg-color-container-hover: var(--kb-surface-2);
+  --td-bg-color-container-active: var(--kb-surface-3);
+  --td-bg-color-secondarycontainer: var(--kb-surface-2);
+  --td-bg-color-secondarycontainer-hover: var(--kb-surface-3);
+  --td-bg-color-secondarycontainer-active: var(--kb-surface-3);
+  --td-bg-color-component: var(--kb-surface-2);
+  --td-bg-color-component-hover: var(--kb-surface-3);
+  --td-bg-color-component-active: var(--kb-surface-3);
+  --td-component-stroke: var(--kb-hairline);
+  --td-component-border: var(--kb-hairline-strong);
+  --td-text-color-primary: var(--kb-ink);
+  --td-text-color-secondary: var(--kb-ink-muted);
+  --td-text-color-placeholder: var(--kb-ink-subtle);
+}
+
+html[theme-mode="dark"] .app-shell:is([data-feature="knowledge"], [data-feature="chat"]) {
+  --kb-canvas: #010102;
+  --kb-surface-1: #0f1011;
+  --kb-surface-2: #141516;
+  --kb-surface-3: #18191a;
+  --kb-hairline: #23252a;
+  --kb-hairline-strong: #34343a;
+  --kb-ink: #f7f8f8;
+  --kb-ink-muted: #d0d6e0;
+  --kb-ink-subtle: #8a8f98;
+
+  --w-hairline: var(--kb-hairline);
+  --w-line: var(--kb-hairline);
+  --w-line-strong: var(--kb-hairline-strong);
+  --w-surface: var(--kb-surface-1);
+  --w-surface-raised: var(--kb-surface-2);
+  --w-surface-hover: var(--kb-surface-2);
+  --w-cream: var(--kb-surface-1);
+  --w-paper: var(--kb-surface-1);
+  --w-ink: var(--kb-ink);
+  --w-body: var(--kb-ink-muted);
+  --w-muted: var(--kb-ink-subtle);
+
+  --td-bg-color-page: var(--kb-canvas);
+  --td-bg-color-container: var(--kb-surface-1);
+  --td-bg-color-container-select: var(--kb-surface-2);
+  --td-bg-color-container-hover: var(--kb-surface-2);
+  --td-bg-color-container-active: var(--kb-surface-3);
+  --td-bg-color-secondarycontainer: var(--kb-surface-2);
+  --td-bg-color-secondarycontainer-hover: var(--kb-surface-3);
+  --td-bg-color-secondarycontainer-active: var(--kb-surface-3);
+  --td-bg-color-component: var(--kb-surface-2);
+  --td-bg-color-component-hover: var(--kb-surface-3);
+  --td-bg-color-component-active: var(--kb-surface-3);
+  --td-component-stroke: var(--kb-hairline);
+  --td-component-border: var(--kb-hairline-strong);
+  --td-text-color-primary: var(--kb-ink);
+  --td-text-color-secondary: var(--kb-ink-muted);
+  --td-text-color-placeholder: var(--kb-ink-subtle);
+}
+
+html[theme-mode="dark"] .app-shell--detail:is([data-feature="knowledge"], [data-feature="chat"]) .app-window,
+html[theme-mode="dark"] .app-shell--detail:is([data-feature="knowledge"], [data-feature="chat"]) .app-window__content,
+html[theme-mode="dark"] .app-shell--detail:is([data-feature="knowledge"], [data-feature="chat"]) .app-window__content > * {
+  background-color: var(--kb-canvas) !important;
+}
+
+/* TDesign teleports dialogs and popups to <body>, outside the shell scope, so
+   mirror the dark Linear tokens while a migrated feature is mounted. */
+html[theme-mode="dark"]:has(.app-shell:is([data-feature="knowledge"], [data-feature="chat"])) .t-dialog__ctx,
+html[theme-mode="dark"]:has(.app-shell:is([data-feature="knowledge"], [data-feature="chat"])) .t-popup {
+  --td-bg-color-container: #0f1011;
+  --td-bg-color-container-select: #141516;
+  --td-bg-color-container-hover: #141516;
+  --td-bg-color-container-active: #18191a;
+  --td-bg-color-secondarycontainer: #141516;
+  --td-bg-color-secondarycontainer-hover: #18191a;
+  --td-bg-color-secondarycontainer-active: #18191a;
+  --td-bg-color-component: #141516;
+  --td-bg-color-component-hover: #18191a;
+  --td-bg-color-component-active: #18191a;
+  --td-component-stroke: #23252a;
+  --td-component-border: #34343a;
+  --td-text-color-primary: #f7f8f8;
+  --td-text-color-secondary: #d0d6e0;
+  --td-text-color-placeholder: #8a8f98;
+}
+
+/* Linear carries depth through the surface ladder and hairlines, not shadows. */
+.app-shell:is([data-feature="knowledge"], [data-feature="chat"]) .t-button,
+.app-shell:is([data-feature="knowledge"], [data-feature="chat"]) .t-input,
+.app-shell:is([data-feature="knowledge"], [data-feature="chat"]) .t-select .t-input,
+.app-shell:is([data-feature="knowledge"], [data-feature="chat"]) .t-textarea__inner {
+  border-radius: 4px;
+}

@@ -360,7 +360,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   scrollbar-width: none;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
   transform: translateY(-50%);

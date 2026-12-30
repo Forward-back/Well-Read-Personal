@@ -307,7 +307,7 @@ const formatDate = (dateStr: string): string => {
   font-size: 12px;
   font-style: italic;
   background: var(--td-bg-color-secondarycontainer);
-  border-radius: 6px;
+  border-radius: 4px;
   border: 1px dashed var(--td-component-stroke);
 }
 </style>

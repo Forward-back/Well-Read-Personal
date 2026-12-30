@@ -376,7 +376,7 @@ function resetEdgeColors() {
 }
 
 .graph-settings-color-dot--doc {
-  background: var(--graph-node-doc, #07c05f);
+  background: var(--graph-node-doc, #5e6ad2);
 }
 
 .graph-settings-color-dot--section {

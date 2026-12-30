@@ -2,12 +2,21 @@
   <div class="kb-list-container">
     <div class="kb-list-content">
       <PageTopbar :title="$t('knowledgeBase.title')" :meta="$t('knowledgeList.subtitle')">
+        <template #title>
+          <MagicBlurFade :text="$t('knowledgeBase.title')" />
+        </template>
+        <template #meta>
+          <MagicShinyText :text="$t('knowledgeList.subtitle')" :shimmer-width="120" />
+        </template>
         <template #actions>
           <t-tooltip v-if="canCreateKb" :content="$t('knowledgeList.create')" placement="bottom">
-            <t-button variant="text" theme="default" size="small" class="header-action-btn"
-              data-guide="kb-list-create" @click="handleCreateKnowledgeBase">
-              <template #icon><t-icon name="folder-add" size="16px" /></template>
-            </t-button>
+            <span class="magic-beam-target">
+              <t-button variant="text" theme="default" size="small" class="header-action-btn"
+                data-guide="kb-list-create" @click="handleCreateKnowledgeBase">
+                <template #icon><t-icon name="folder-add" size="16px" /></template>
+              </t-button>
+              <MagicBorderBeam :size="30" :duration="5" :border-width="1" />
+            </span>
           </t-tooltip>
         </template>
       </PageTopbar>
@@ -239,6 +248,9 @@ import { formatStringDate } from '@/utils/index'
 import { useUIStore } from '@/stores/ui'
 import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue'
 import PageTopbar from '@/components/layout/PageTopbar.vue'
+import MagicBorderBeam from '@/components/magicui/MagicBorderBeam.vue'
+import MagicBlurFade from '@/components/magicui/MagicBlurFade.vue'
+import MagicShinyText from '@/components/magicui/MagicShinyText.vue'
 import KbGazeBadge from './components/KbGazeBadge.vue'
 import ContextualGuide from '@/components/ContextualGuide.vue'
 import { isContextualGuideDone, markContextualGuideDone } from '@/config/contextualGuides'
@@ -805,7 +817,7 @@ const handleUploadFinishedEvent = (event: Event) => {
   justify-content: center !important;
   background: transparent !important;
   border: 1px solid transparent !important;
-  border-radius: 6px !important;
+  border-radius: 4px !important;
   color: var(--td-text-color-secondary);
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -830,7 +842,7 @@ const handleUploadFinishedEvent = (event: Event) => {
   margin-bottom: 16px;
   background: transparent;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--td-text-color-secondary);
   font-family: var(--app-font-family);
   font-size: 13px;
@@ -855,7 +867,7 @@ const handleUploadFinishedEvent = (event: Event) => {
   gap: 12px;
   padding: 12px 16px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
 }
 
@@ -899,7 +911,7 @@ const handleUploadFinishedEvent = (event: Event) => {
 .progress-bar {
   width: 100%;
   height: 6px;
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   margin-top: 10px;
   overflow: hidden;
@@ -992,7 +1004,7 @@ const handleUploadFinishedEvent = (event: Event) => {
   .kb-section-count {
     margin-left: 2px;
     padding: 0 6px;
-    border-radius: 8px;
+    border-radius: 4px;
     background: var(--td-bg-color-secondarycontainer);
     color: var(--td-text-color-secondary);
     font-size: 11px;
@@ -1007,7 +1019,7 @@ const handleUploadFinishedEvent = (event: Event) => {
 
 .kb-card {
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: hidden;
   box-sizing: border-box;
   background: var(--td-bg-color-container);
@@ -1070,7 +1082,7 @@ const handleUploadFinishedEvent = (event: Event) => {
     justify-content: center;
     background: transparent;
     border: none;
-    border-radius: 6px;
+    border-radius: 4px;
     color: var(--td-text-color-secondary);
     cursor: pointer;
     opacity: 0;
@@ -1174,7 +1186,7 @@ const handleUploadFinishedEvent = (event: Event) => {
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 6px;
+    border-radius: 4px;
     color: var(--td-text-color-placeholder);
     cursor: pointer;
     transition: all 0.2s;
@@ -1206,7 +1218,7 @@ const handleUploadFinishedEvent = (event: Event) => {
   height: 24px;
   justify-content: center;
   align-items: center;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   flex-shrink: 0;
   transition: all 0.2s ease;
@@ -1325,19 +1337,19 @@ const handleUploadFinishedEvent = (event: Event) => {
 @keyframes highlightFlash {
   0% {
     border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 0 rgba(7, 192, 95, 0.4);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--td-brand-color) 40%, transparent);
     transform: scale(1);
   }
 
   50% {
     border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 8px rgba(7, 192, 95, 0);
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--td-brand-color) 0%, transparent);
     transform: scale(1.02);
   }
 
   100% {
     border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 0 rgba(7, 192, 95, 0);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--td-brand-color) 0%, transparent);
     transform: scale(1);
   }
 }
@@ -1345,7 +1357,7 @@ const handleUploadFinishedEvent = (event: Event) => {
 .kb-card.highlight-flash {
   animation: highlightFlash 0.6s ease-in-out 3;
   border-color: var(--td-brand-color) !important;
-  box-shadow: 0 0 12px rgba(7, 192, 95, 0.3) !important;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--td-brand-color) 30%, transparent) !important;
 }
 
 .card-time {
@@ -1371,7 +1383,7 @@ const handleUploadFinishedEvent = (event: Event) => {
     width: 44px;
     height: 44px;
     margin-bottom: 12px;
-    border-radius: 50%;
+    border-radius: 4px;
     background: var(--td-bg-color-secondarycontainer);
     color: var(--td-text-color-secondary);
   }
@@ -1433,7 +1445,7 @@ const handleUploadFinishedEvent = (event: Event) => {
 // 删除确认对话框样式
 :deep(.del-knowledge-dialog) {
   padding: 0px !important;
-  border-radius: 6px !important;
+  border-radius: 4px !important;
 
   .t-dialog__header {
     display: none;

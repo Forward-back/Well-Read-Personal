@@ -92,7 +92,7 @@ const bodyLabel = computed(() =>
 .read-skill-stream {
   min-width: 0;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: hidden;
   background: var(--td-bg-color-container);
 }

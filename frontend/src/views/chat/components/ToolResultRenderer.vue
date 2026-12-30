@@ -173,7 +173,7 @@ const toolArguments = computed(() => props.arguments || {});
     position: relative;
     background: var(--td-bg-color-secondarycontainer);
     border: 1px solid var(--td-component-stroke);
-    border-radius: 6px;
+    border-radius: 4px;
     overflow: hidden;
     margin: 0;
     padding: 0;

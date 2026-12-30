@@ -281,13 +281,13 @@ const indexKey = (index: number, item: WebFetchResultItem): string => {
   display: inline-flex;
   align-items: center;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: 4px;
   font-size: 10px;
   font-weight: 600;
   line-height: 1.4;
 
   &.status-success {
-    background: rgba(7, 192, 95, 0.08);
+    background: color-mix(in srgb, var(--td-success-color) 12%, transparent);
     color: var(--td-success-color);
   }
 
@@ -302,7 +302,7 @@ const indexKey = (index: number, item: WebFetchResultItem): string => {
   }
 
   &.method {
-    background: rgba(7, 192, 95, 0.08);
+    background: color-mix(in srgb, var(--td-success-color) 12%, transparent);
     color: var(--td-success-color);
   }
 }

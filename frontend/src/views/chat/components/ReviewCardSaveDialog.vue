@@ -181,12 +181,12 @@ async function save() {
   overflow-y: auto;
   padding: 8px 10px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
 }
 .review-save-empty {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-container-hover);
   color: var(--td-text-color-placeholder);
   font-size: 13px;
@@ -201,7 +201,7 @@ async function save() {
 .review-save-candidate {
   padding: 10px 12px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
 }
 .review-save-question {
   font-weight: 550;

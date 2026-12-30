@@ -424,7 +424,7 @@ function onCenter() {
 <style scoped>
 .graph-side-panel {
   --side-node-code: #0f4a85;
-  --side-node-doc: #07c05f;
+  --side-node-doc: #5e6ad2;
   --side-node-section: #8f9a94;
   --side-edge-contains: #a9a397;
   --side-edge-imports: #5f8792;
@@ -438,7 +438,7 @@ function onCenter() {
 
 :global(html[theme-mode='dark'] .graph-side-panel) {
   --side-node-code: #74b9ff;
-  --side-node-doc: #5edb95;
+  --side-node-doc: #828fff;
   --side-node-section: #9aa39c;
   --side-edge-contains: #7a7266;
   --side-edge-imports: #8fb3bd;
@@ -510,7 +510,7 @@ function onCenter() {
 .graph-side-type-badge {
   padding: 1px 8px;
   font-size: 12px;
-  border-radius: 999px;
+  border-radius: 4px;
   border: 1px solid var(--w-hairline, #e6e1d7);
   color: var(--td-text-color-secondary);
 }
@@ -529,7 +529,7 @@ function onCenter() {
   padding: 0 6px;
   font-size: 12px;
   font-weight: 400;
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-secondary);
 }
@@ -539,7 +539,7 @@ function onCenter() {
   font-size: 11px;
   font-weight: 400;
   line-height: 16px;
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-placeholder);
 }
@@ -552,7 +552,7 @@ function onCenter() {
   word-break: break-word;
   background: var(--td-bg-color-secondarycontainer);
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 .graph-side-summary--pending {
@@ -611,7 +611,7 @@ function onCenter() {
   margin: 0 0 6px;
   padding: 8px 10px;
   overflow-x: auto;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
 }
 
@@ -674,7 +674,7 @@ function onCenter() {
 .graph-side-chip {
   padding: 1px 8px;
   font-size: 12px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-secondary);
 }
@@ -700,7 +700,7 @@ function onCenter() {
   width: 100%;
   padding: 5px 6px;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: inherit;
   font-size: 13px;

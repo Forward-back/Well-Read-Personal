@@ -171,7 +171,7 @@ const formatMetadataValue = (value: unknown) => {
   color: var(--td-text-color-secondary);
   background: var(--td-bg-color-secondarycontainer);
   border: 1px solid @card-border;
-  border-radius: 10px;
+  border-radius: 4px;
   padding: 2px 8px;
   line-height: 1.5;
   white-space: nowrap;
@@ -204,8 +204,8 @@ const formatMetadataValue = (value: unknown) => {
   .status-pill {
     font-size: 11px;
     color: var(--td-brand-color);
-    border: 1px solid rgba(7, 192, 95, 0.3);
-    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--td-brand-color) 30%, transparent);
+    border-radius: 4px;
     padding: 2px 8px;
     line-height: 1.4;
   }

@@ -100,7 +100,13 @@
               {{ row.kind === 'root' ? t('knowledgeBase.folderTree.rootRow') : row.name }}
             </span>
             <span class="kb-folder-row__trailing">
-              <span class="kb-folder-row__count">{{ row.totalCount }}</span>
+              <MagicNumberTicker
+                v-if="row.kind === 'root'"
+                :value="row.totalCount"
+                color="var(--td-text-color-placeholder)"
+                text-class="kb-folder-row__count"
+              />
+              <span v-else class="kb-folder-row__count">{{ row.totalCount }}</span>
               <t-popup
                 v-if="row.kind === 'folder'"
                 :visible="menuOpenPath === row.path"
@@ -152,6 +158,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { KnowledgeFolderTree } from '@/api/knowledge-base/index'
+import MagicNumberTicker from '@/components/magicui/MagicNumberTicker.vue'
 import {
   buildFolderRows,
   folderAncestorPaths,
@@ -347,7 +354,7 @@ watch(
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--td-text-color-secondary);
   display: inline-flex;
@@ -392,7 +399,7 @@ watch(
   width: 100%;
   height: 30px;
   padding: 0 8px 0 calc(var(--kb-folder-depth, 0) * var(--kb-folder-indent));
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--td-text-color-primary);
   font-family: var(--app-font-family);
@@ -483,7 +490,7 @@ watch(
   margin-left: 2px;
 }
 
-.kb-folder-row__count {
+:deep(.kb-folder-row__count) {
   font-size: 11px;
   color: var(--td-text-color-placeholder);
   font-variant-numeric: tabular-nums;
@@ -516,7 +523,7 @@ watch(
 
 .kb-folder-row.is-editable:hover,
 .kb-folder-row.is-menu-open {
-  .kb-folder-row__count {
+  :deep(.kb-folder-row__count) {
     display: none;
   }
 

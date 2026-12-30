@@ -1253,7 +1253,7 @@ watch(() => chatResources.allModels, (list) => {
   height: 85vh;
   max-height: 750px;
   background: var(--td-bg-color-container);
-  border-radius: 12px;
+  border-radius: 4px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
   display: flex;
   flex-direction: column;
@@ -1312,7 +1312,7 @@ watch(() => chatResources.allModels, (list) => {
   height: 32px;
   border: none;
   background: var(--td-bg-color-secondarycontainer);
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1361,7 +1361,7 @@ watch(() => chatResources.allModels, (list) => {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--td-text-color-secondary);
   cursor: pointer;
@@ -1407,7 +1407,7 @@ watch(() => chatResources.allModels, (list) => {
   align-items: center;
   padding: 6px 12px;
   margin-bottom: 2px;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   transition: all 0.2s ease;
   font-size: 14px;
@@ -1444,7 +1444,7 @@ watch(() => chatResources.allModels, (list) => {
   flex-shrink: 0;
   margin-left: 2px;
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-secondary);
   font-size: 11px;
@@ -1539,7 +1539,7 @@ watch(() => chatResources.allModels, (list) => {
   padding: 6px 8px 6px 12px;
   background: var(--td-bg-color-secondarycontainer);
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
 
   .kb-id-value {
     flex: 1;
@@ -1592,7 +1592,7 @@ watch(() => chatResources.allModels, (list) => {
   gap: 6px;
   padding: 12px 14px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
   cursor: pointer;
   user-select: none;
@@ -1667,7 +1667,7 @@ watch(() => chatResources.allModels, (list) => {
 .faq-guide {
   margin-top: 20px;
   padding: 12px 16px;
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-secondary);
   font-size: 13px;

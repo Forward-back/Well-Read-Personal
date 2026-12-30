@@ -399,7 +399,6 @@ onBeforeUnmount(stopPolling)
       color: var(--td-brand-color);
       border-color: var(--td-brand-color);
       background: color-mix(in srgb, var(--td-brand-color) 6%, transparent);
-      box-shadow: none;
     }
 
     &:focus-visible {
@@ -413,7 +412,7 @@ onBeforeUnmount(stopPolling)
       justify-content: center;
       width: 32px;
       height: 32px;
-      border-radius: 8px;
+      border-radius: 4px;
       background: color-mix(in srgb, var(--td-brand-color) 10%, transparent);
       color: var(--td-brand-color);
       font-size: 18px;
@@ -430,7 +429,7 @@ onBeforeUnmount(stopPolling)
     flex-shrink: 0;
     width: 36px;
     height: 36px;
-    border-radius: 9px;
+    border-radius: 4px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -438,8 +437,8 @@ onBeforeUnmount(stopPolling)
     font-size: 15px;
     font-weight: 600;
     letter-spacing: 0.02em;
-    background: rgba(7, 192, 95, 0.12);
-    color: #07c05f;
+    background: color-mix(in srgb, var(--td-brand-color) 12%, transparent);
+    color: var(--td-brand-color);
     overflow: hidden;
   }
 
@@ -557,7 +556,7 @@ onBeforeUnmount(stopPolling)
     gap: 6px;
     margin-top: 8px;
     padding: 8px 10px;
-    border-radius: 6px;
+    border-radius: 4px;
     background: var(--td-error-color-1);
     color: var(--td-error-color);
     font-size: 12px;

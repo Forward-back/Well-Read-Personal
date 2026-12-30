@@ -100,7 +100,7 @@ export function resolveGraphTheme(host: HTMLElement): GraphTheme {
       : ''
   return {
     nodeCode: parseCssColor(style.getPropertyValue('--graph-node-code'), dark ? 0x74b9ff : 0x0f4a85),
-    nodeDoc: parseCssColor(style.getPropertyValue('--graph-node-doc'), dark ? 0x5edb95 : 0x07c05f),
+    nodeDoc: parseCssColor(style.getPropertyValue('--graph-node-doc'), dark ? 0x828fff : 0x5e6ad2),
     nodeSection: parseCssColor(style.getPropertyValue('--graph-node-section'), dark ? 0x9aa39c : 0x8f9a94),
     edgeContains: parseCssColor(style.getPropertyValue('--graph-edge-contains'), dark ? 0x7a7266 : 0xa9a397),
     edgeImports: parseCssColor(style.getPropertyValue('--graph-edge-imports'), dark ? 0x8fb3bd : 0x5f8792),
@@ -162,7 +162,7 @@ export class GraphRenderer {
 
   theme: GraphTheme = {
     nodeCode: 0x0f4a85,
-    nodeDoc: 0x07c05f,
+    nodeDoc: 0x5e6ad2,
     nodeSection: 0x8f9a94,
     edgeContains: 0xa9a397,
     edgeImports: 0x5f8792,

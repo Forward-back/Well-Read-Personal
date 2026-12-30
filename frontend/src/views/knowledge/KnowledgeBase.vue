@@ -8,6 +8,8 @@ import EmptyKnowledge from '@/components/empty-knowledge.vue';
 import ContextualGuide from '@/components/ContextualGuide.vue';
 import KBInfoPopover from '@/components/KBInfoPopover.vue';
 import PageTopbar from '@/components/layout/PageTopbar.vue';
+import MagicBorderBeam from '@/components/magicui/MagicBorderBeam.vue';
+import MagicShinyText from '@/components/magicui/MagicShinyText.vue';
 import KBSwitcherDropdown from '@/components/KBSwitcherDropdown.vue';
 import { getSessionsList, createSessions, generateSessionsTitle } from "@/api/chat/index";
 import { useMenuStore } from '@/stores/menu';
@@ -3075,7 +3077,9 @@ async function createNewSession(value: string): Promise<void> {
           </template>
         </PageTopbar>
         <div class="knowledge-header-notes">
-          <p class="document-subtitle">{{ $t('knowledgeEditor.document.subtitle') }}</p>
+          <p class="document-subtitle">
+            <MagicShinyText :text="$t('knowledgeEditor.document.subtitle')" :shimmer-width="140" />
+          </p>
           <p v-if="unsupportedFileTypes.length" class="parser-hint" @click="goToParserSettings">
             <t-icon name="info-circle" class="parser-hint-icon" />
             <span>{{$t('knowledgeBase.unsupportedTypesHint', {
@@ -3329,11 +3333,14 @@ async function createNewSession(value: string): Promise<void> {
                     </t-tooltip>
                   </div>
                   <div class="doc-filter-actions">
-                    <KbUploadSourceDropdown ref="uploadSourceRef" :accept-file-types="acceptFileTypes"
-                      :supported-file-types="[...supportedFileTypes]" include-manual trigger-icon="file-add"
-                      trigger-class="content-bar-icon-btn" data-guide="kb-detail-add-doc"
-                      :tooltip="t('knowledgeBase.addDocument')" placement="bottom-right" @files="handleUploadSourceFiles"
-                      @url="handleUploadSourceUrl" @manual="handleManualCreate" />
+                    <span class="magic-beam-target">
+                      <KbUploadSourceDropdown ref="uploadSourceRef" :accept-file-types="acceptFileTypes"
+                        :supported-file-types="[...supportedFileTypes]" include-manual trigger-icon="file-add"
+                        trigger-class="content-bar-icon-btn" data-guide="kb-detail-add-doc"
+                        :tooltip="t('knowledgeBase.addDocument')" placement="bottom-right" @files="handleUploadSourceFiles"
+                        @url="handleUploadSourceUrl" @manual="handleManualCreate" />
+                      <MagicBorderBeam :size="30" :duration="5" :border-width="1" />
+                    </span>
                   </div>
                 </div>
               </div>
@@ -3598,7 +3605,7 @@ async function createNewSession(value: string): Promise<void> {
 
 .tag-filter-popup .t-popup__content {
   padding: 0 !important;
-  border-radius: 8px !important;
+  border-radius: 4px!important;
   background: var(--td-bg-color-container) !important;
   border: 0.5px solid var(--td-component-stroke) !important;
   box-shadow:
@@ -3776,7 +3783,7 @@ async function createNewSession(value: string): Promise<void> {
       font-size: 13px;
       background-color: var(--td-bg-color-secondarycontainer);
       border-color: transparent;
-      border-radius: 6px;
+      border-radius: 4px;
       box-shadow: none !important;
 
       &:hover,
@@ -3988,7 +3995,7 @@ async function createNewSession(value: string): Promise<void> {
     margin-right: 4px;
     padding: 0;
     border: 1px solid var(--td-component-border);
-    border-radius: 6px;
+    border-radius: 4px;
     background: var(--td-bg-color-container);
     color: var(--td-text-color-secondary);
     cursor: pointer;
@@ -4170,11 +4177,11 @@ async function createNewSession(value: string): Promise<void> {
 
       &.is-active {
         .tag-dark {
-          fill: var(--td-success-color);
+          fill: var(--td-brand-color);
         }
 
         .tag-light {
-          fill: var(--td-success-color);
+          fill: var(--td-brand-color);
           opacity: 0.55;
         }
       }
@@ -4262,11 +4269,11 @@ async function createNewSession(value: string): Promise<void> {
 
       &.is-active {
         .loading-dark {
-          fill: var(--td-success-color);
+          fill: var(--td-brand-color);
         }
 
         .loading-light {
-          fill: var(--td-success-color);
+          fill: var(--td-brand-color);
           opacity: 0.55;
         }
       }
@@ -4341,7 +4348,7 @@ async function createNewSession(value: string): Promise<void> {
     align-items: center;
     padding: 2px;
     background: var(--td-bg-color-secondarycontainer);
-    border-radius: 6px;
+    border-radius: 4px;
     gap: 0;
 
     .doc-view-toggle-btn {
@@ -4364,7 +4371,6 @@ async function createNewSession(value: string): Promise<void> {
       &.active {
         background: var(--td-bg-color-container, #fff);
         color: var(--td-brand-color, #0052d9);
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
       }
     }
 
@@ -4395,7 +4401,7 @@ async function createNewSession(value: string): Promise<void> {
     font-size: 13px;
     background-color: var(--td-bg-color-secondarycontainer);
     border-color: transparent;
-    border-radius: 6px;
+    border-radius: 4px;
     box-shadow: none !important;
 
     &:hover,
@@ -4412,7 +4418,7 @@ async function createNewSession(value: string): Promise<void> {
       font-size: 13px;
       background-color: var(--td-bg-color-secondarycontainer);
       border-color: transparent;
-      border-radius: 6px;
+      border-radius: 4px;
       box-shadow: none !important;
 
       &:hover,
@@ -4552,11 +4558,11 @@ async function createNewSession(value: string): Promise<void> {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    border-radius: 6px;
+    border-radius: 4px;
     transition: all 0.12s ease;
 
     &:hover:not(:disabled) {
-      color: var(--td-success-color);
+      color: var(--td-brand-color);
       background: var(--td-bg-color-container);
     }
 
@@ -4681,7 +4687,7 @@ async function createNewSession(value: string): Promise<void> {
   width: 30px;
   height: 30px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   display: inline-flex;
   align-items: center;
@@ -4787,7 +4793,7 @@ async function createNewSession(value: string): Promise<void> {
     height: 18px;
     min-width: 18px;
     padding: 0 5px;
-    border-radius: 999px;
+    border-radius: 4px;
     border: 1px solid var(--td-component-stroke);
     color: var(--td-text-color-placeholder);
     font-size: 10px;
@@ -4807,7 +4813,7 @@ async function createNewSession(value: string): Promise<void> {
     max-width: 120px;
     height: 18px;
     line-height: 18px;
-    border-radius: 999px;
+    border-radius: 4px;
     border-color: var(--td-component-stroke);
     color: var(--td-text-color-secondary);
     padding: 0 6px;
@@ -4837,7 +4843,7 @@ async function createNewSession(value: string): Promise<void> {
     gap: 2px;
     height: 18px;
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: 4px;
     border: 1px dashed var(--td-component-stroke);
     color: var(--td-text-color-placeholder);
     font-size: 11px;
@@ -4997,7 +5003,7 @@ async function createNewSession(value: string): Promise<void> {
   cursor: pointer;
   color: var(--td-text-color-primary);
   transition: all 0.15s cubic-bezier(0.2, 0, 0, 1);
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 14px;
   line-height: 20px;
 
@@ -5112,7 +5118,7 @@ async function createNewSession(value: string): Promise<void> {
       gap: 6px;
       padding: 6px 8px;
       background: var(--td-bg-color-container-hover);
-      border-radius: 6px;
+      border-radius: 4px;
       font-size: 13px;
       color: var(--td-text-color-secondary);
       margin-bottom: 8px;
@@ -5123,7 +5129,7 @@ async function createNewSession(value: string): Promise<void> {
       align-items: flex-start;
       gap: 6px;
       padding: 6px 8px;
-      border-radius: 6px;
+      border-radius: 4px;
       cursor: pointer;
       margin-bottom: 4px;
 
@@ -5182,14 +5188,13 @@ async function createNewSession(value: string): Promise<void> {
   flex-direction: column;
   border: 1px solid var(--td-component-border);
   height: 136px;
-  border-radius: 8px;
+  border-radius: 4px;
   overflow: hidden;
   box-sizing: border-box;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   background: var(--td-bg-color-container);
   position: relative;
   cursor: pointer;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 
   /* 仅在批量管理模式下渲染 checkbox，常态下不占位，避免标题在 hover 时右滑 */
   .card-nav-check {
@@ -5336,7 +5341,7 @@ async function createNewSession(value: string): Promise<void> {
     height: 25px;
     justify-content: center;
     align-items: center;
-    border-radius: 5px;
+    border-radius: 4px;
     cursor: pointer;
   }
 
@@ -5414,8 +5419,7 @@ async function createNewSession(value: string): Promise<void> {
 }
 
 .knowledge-card:hover {
-  border-color: color-mix(in srgb, var(--td-component-stroke) 55%, var(--td-brand-color));
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
+  background: var(--td-bg-color-container-hover);
 }
 
 /* 悬停知识卡片时跟随鼠标的详情气泡 */
@@ -5428,7 +5432,7 @@ async function createNewSession(value: string): Promise<void> {
   padding: 12px 14px;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   font-family: var(--app-font-family);
   transition: opacity 0.15s ease;
@@ -5550,7 +5554,7 @@ async function createNewSession(value: string): Promise<void> {
     max-width: 120px;
     height: 18px;
     line-height: 18px;
-    border-radius: 999px;
+    border-radius: 4px;
     border-color: var(--td-component-stroke);
     color: var(--td-text-color-secondary);
     padding: 0 6px;

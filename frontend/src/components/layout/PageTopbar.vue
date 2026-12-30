@@ -2,8 +2,12 @@
   <header class="page-topbar">
     <div class="page-topbar__lead">
       <slot name="lead">
-        <span class="page-topbar__title" :title="title">{{ title }}</span>
-        <span v-if="meta" class="page-topbar__meta" :title="meta">{{ meta }}</span>
+        <span class="page-topbar__title" :title="title">
+          <slot name="title">{{ title }}</slot>
+        </span>
+        <span v-if="$slots.meta || meta" class="page-topbar__meta" :title="meta">
+          <slot name="meta">{{ meta }}</slot>
+        </span>
       </slot>
     </div>
     <div class="page-topbar__spacer" />

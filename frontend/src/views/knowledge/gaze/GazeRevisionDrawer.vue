@@ -527,7 +527,7 @@ function formatShortTime(iso?: string): string {
 
 .gaze-rev-item {
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 6px 10px 6px 14px;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
@@ -654,14 +654,14 @@ function formatShortTime(iso?: string): string {
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
 }
 
 .gaze-rev-view-switch-btn {
   padding: 5px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--td-text-color-secondary);
   font-size: 12px;
@@ -736,7 +736,7 @@ function formatShortTime(iso?: string): string {
   margin: 0;
   padding: 10px 12px;
   background: var(--td-bg-color-secondarycontainer);
-  border-radius: 8px;
+  border-radius: 4px;
   font-size: 12px;
   line-height: 1.7;
   font-family: var(--td-font-family-mono, monospace);
@@ -754,7 +754,7 @@ function formatShortTime(iso?: string): string {
   margin: 0;
   padding: 12px 14px;
   background: var(--td-bg-color-secondarycontainer);
-  border-radius: 8px;
+  border-radius: 4px;
   font-size: 13px;
   line-height: 1.7;
   font-family: var(--td-font-family-mono, monospace);
@@ -767,7 +767,7 @@ function formatShortTime(iso?: string): string {
 }
 
 .gaze-rev-diff-line--add {
-  background: rgba(7, 192, 95, 0.08);
+  background: color-mix(in srgb, var(--td-brand-color) 8%, transparent);
   color: var(--td-text-color-primary);
 }
 

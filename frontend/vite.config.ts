@@ -89,6 +89,17 @@ export default defineConfig({
           if (id.includes('marked') || id.includes('katex')) {
             return 'vendor-markdown'
           }
+          if (
+            id.includes('/node_modules/react/') ||
+            id.includes('/node_modules/react-dom/') ||
+            id.includes('/node_modules/scheduler/') ||
+            id.includes('/node_modules/motion/') ||
+            id.includes('/node_modules/framer-motion/') ||
+            id.includes('/node_modules/motion-dom/') ||
+            id.includes('/node_modules/motion-utils/')
+          ) {
+            return 'vendor-magic'
+          }
           if (id.includes('highlight.js')) {
             return 'vendor-highlight'
           }

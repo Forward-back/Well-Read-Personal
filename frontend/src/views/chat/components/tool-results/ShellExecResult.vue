@@ -84,7 +84,7 @@ const durationLabel = computed(() => {
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
 }
 
@@ -133,7 +133,7 @@ const durationLabel = computed(() => {
 .shell-exec-stream {
   min-width: 0;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: hidden;
   background: var(--td-bg-color-container);
 

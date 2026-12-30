@@ -857,14 +857,14 @@ html[theme-mode="dark"] .app-brand:hover {
   padding: 0;
   overflow: hidden;
   border: 1px solid rgba(35, 37, 29, 0.25);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--w-cream);
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 
   &:hover {
-    border-color: var(--w-green-dark);
-    box-shadow: 0 0 0 2px rgba(7, 192, 95, 0.2);
+    border-color: var(--w-page-accent);
+    box-shadow: 0 0 0 2px var(--w-page-accent-focus);
   }
 }
 
@@ -880,7 +880,7 @@ html[theme-mode="dark"] .app-profile-btn {
 }
 
 .app-profile-btn__initial {
-  color: var(--w-green-dark);
+  color: var(--w-page-accent);
   font-size: 12px;
   font-weight: 700;
   line-height: 1;
@@ -961,8 +961,7 @@ html[theme-mode="dark"] .app-fullscreen-btn:hover {
     content: "";
     position: absolute;
     inset: 8px 18px 20px;
-    border-radius: 40%;
-    background: radial-gradient(circle at 50% 45%, rgba(7, 192, 95, 0.62), rgba(4, 79, 39, 0.22) 58%, transparent 76%);
+    background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--w-page-accent) 62%, transparent), color-mix(in srgb, var(--w-page-accent) 22%, transparent) 58%, transparent 76%);
     filter: blur(12px);
     opacity: 0;
     transition: opacity 0.2s ease;
@@ -1034,7 +1033,7 @@ html[theme-mode="dark"] .app-fullscreen-btn:hover {
   max-width: 1280px;
   height: 95%;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 4px;
   background: #f7f5f0;
   box-shadow:
     0 30px 60px -20px rgba(31, 41, 26, 0.36),
@@ -1166,7 +1165,7 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
   padding: 18px;
   overflow-y: auto;
   border: 1px solid var(--w-line);
-  border-radius: 16px;
+  border-radius: 4px;
   background: var(--w-cream);
   box-shadow: var(--w-shadow);
   color: var(--w-ink);
@@ -1187,7 +1186,7 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
     height: 28px;
     padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: 4px;
     background: rgba(35, 37, 29, 0.08);
     color: var(--w-ink);
     cursor: pointer;
@@ -1205,7 +1204,7 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
     gap: 12px;
     padding: 12px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 4px;
     background: transparent;
     color: var(--w-body);
     font: inherit;
@@ -1217,12 +1216,12 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
     svg {
       width: 22px;
       height: 22px;
-      color: var(--w-green-dark);
+      color: var(--w-page-accent);
     }
 
     &:hover,
     &.is-active {
-      background: var(--w-green-soft);
+      background: var(--w-page-accent-soft);
       color: var(--w-ink);
     }
   }
@@ -1235,7 +1234,7 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
   margin-top: auto;
   padding: 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 4px;
   background: transparent;
   color: var(--w-body);
   font: inherit;
@@ -1247,7 +1246,7 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
   svg {
     width: 22px;
     height: 22px;
-    color: var(--w-green-dark);
+    color: var(--w-page-accent);
   }
 
   &:hover {
@@ -1294,7 +1293,7 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
   .app-window {
     width: calc(100% - 8px);
     height: calc(100% - 4px);
-    border-radius: 16px;
+    border-radius: 4px;
   }
 }
 

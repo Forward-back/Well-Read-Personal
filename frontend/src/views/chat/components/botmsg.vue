@@ -522,7 +522,7 @@ onBeforeUnmount(() => {
     max-height: 300px;
     width: auto;
     height: auto;
-    border-radius: 8px;
+    border-radius: 4px;
     display: block;
     cursor: pointer;
     object-fit: contain;
@@ -566,7 +566,7 @@ onBeforeUnmount(() => {
     font-size: 12px;
     gap: 4px;
     margin-left: 16px;
-    border-radius: 8px;
+    border-radius: 4px;
 }
 
 :deep(.t-loading__gradient-conic) {

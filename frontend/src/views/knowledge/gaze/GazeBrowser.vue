@@ -4882,7 +4882,7 @@ onUnmounted(() => {
   background: var(--td-bg-color-container);
   // Align list rows with the session sidebar grid (menu.vue).
   --gaze-list-inset-x: 10px;
-  --gaze-list-row-radius: 6px;
+  --gaze-list-row-radius: 4px;
   --gaze-list-row-min-height: 30px;
 }
 
@@ -4912,7 +4912,7 @@ onUnmounted(() => {
   gap: 8px;
   padding: 8px 12px;
   background: var(--td-bg-color-secondarycontainer);
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--td-text-color-secondary);
   font-size: 13px;
 
@@ -4927,7 +4927,7 @@ onUnmounted(() => {
   gap: 8px;
   padding: 8px 12px;
   background: var(--td-warning-color-light);
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--td-warning-color-8);
   font-size: 13px;
   cursor: pointer;
@@ -4997,8 +4997,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   padding: 2px;
-  border-radius: 6px;
-  background: var(--td-bg-color-container);
+  border-radius: 4px;
+  background: var(--td-bg-color-secondarycontainer);
   border: 1px solid var(--td-component-stroke);
 }
 
@@ -5023,7 +5023,6 @@ onUnmounted(() => {
   &.active {
     color: var(--td-brand-color);
     background: var(--td-bg-color-container);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   }
 
   .t-icon {
@@ -5036,7 +5035,7 @@ onUnmounted(() => {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--td-text-color-secondary);
   display: inline-flex;
@@ -5338,7 +5337,7 @@ onUnmounted(() => {
 // While dragging, the whole list is the "move to root" target; a subtle inset
 // ring signals it without inserting any element that would shift the layout.
 .gaze-tree-list--root-drop {
-  border-radius: 6px;
+  border-radius: 4px;
   box-shadow: inset 0 0 0 1px var(--td-brand-color);
 }
 
@@ -5395,7 +5394,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   padding-left: calc(var(--gaze-tree-depth, 0) * var(--gaze-tree-depth-indent, 14px));
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   margin: 1px 0;
   color: var(--td-brand-color);
@@ -5594,7 +5593,7 @@ onUnmounted(() => {
 
   :deep(.t-input),
   :deep(.t-textarea) {
-    border-radius: 8px;
+    border-radius: 4px;
     background: var(--td-bg-color-container);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
@@ -5602,7 +5601,7 @@ onUnmounted(() => {
   :deep(.t-input:focus-within),
   :deep(.t-textarea:focus-within) {
     border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 2px rgba(7, 192, 95, 0.1);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-brand-color) 10%, transparent);
   }
 }
 
@@ -5652,7 +5651,7 @@ onUnmounted(() => {
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--td-text-color-placeholder);
   display: inline-flex;
@@ -5751,7 +5750,7 @@ onUnmounted(() => {
 .gaze-reader-links {
   padding: 12px 16px;
   background: var(--td-bg-color-secondarycontainer);
-  border-radius: 8px;
+  border-radius: 4px;
   margin-bottom: 20px;
   display: flex;
   flex-direction: column;
@@ -5778,12 +5777,12 @@ onUnmounted(() => {
   font-family: var(--app-font-family-mono);
   font-size: 12px;
   padding: 2px 8px;
-  background: rgba(7, 192, 95, 0.06);
+  background: color-mix(in srgb, var(--td-brand-color) 6%, transparent);
   border-radius: 4px;
   transition: background 0.15s;
 
   &:hover {
-    background: rgba(7, 192, 95, 0.12);
+    background: color-mix(in srgb, var(--td-brand-color) 12%, transparent);
   }
 }
 
@@ -5865,7 +5864,7 @@ onUnmounted(() => {
     margin: 0 0 14px;
     padding: 12px 16px;
     background: var(--td-bg-color-secondarycontainer);
-    border-radius: 6px;
+    border-radius: 4px;
     overflow-x: auto;
 
     code {
@@ -5886,7 +5885,7 @@ onUnmounted(() => {
       max-width: 100%;
       max-height: 400px;
       object-fit: contain;
-      border-radius: 6px;
+      border-radius: 4px;
       display: block;
       margin: 0 auto 8px;
       cursor: zoom-in;
@@ -5926,7 +5925,7 @@ onUnmounted(() => {
     line-height: 1.55;
     background: var(--td-bg-color-container);
     border: 1px solid var(--td-component-stroke);
-    border-radius: 6px;
+    border-radius: 4px;
     -webkit-overflow-scrolling: touch;
   }
 
@@ -6046,7 +6045,7 @@ onUnmounted(() => {
 .gaze-empty-icon {
   width: 64px;
   height: 64px;
-  border-radius: 50%;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   display: flex;
   align-items: center;
@@ -6214,7 +6213,7 @@ onUnmounted(() => {
   right: 16px;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 10px 12px;
   box-shadow: var(--td-shadow-1);
   display: flex;
@@ -6428,7 +6427,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   background: var(--td-bg-color-container);
-  border-radius: 8px;
+  border-radius: 4px;
   overflow: hidden;
 }
 
@@ -6469,7 +6468,7 @@ onUnmounted(() => {
   padding: 16px;
   gap: 12px;
   border: 1px solid var(--td-component-border);
-  border-radius: 6px;
+  border-radius: 4px;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
   background: var(--td-bg-color-container);
 

@@ -1543,7 +1543,7 @@ onBeforeRouteUpdate((to, from, next) => {
     display: inline-flex;
     align-items: center;
     padding: 2px;
-    border-radius: 8px;
+    border-radius: 4px;
     box-sizing: border-box;
     background: color-mix(in srgb, var(--td-bg-color-container) 88%, transparent);
     backdrop-filter: blur(8px);
@@ -1559,7 +1559,7 @@ onBeforeRouteUpdate((to, from, next) => {
     height: 24px;
     padding: 0;
     border: 0;
-    border-radius: 5px;
+    border-radius: 2px;
     color: var(--td-text-color-placeholder);
     background: transparent;
     cursor: pointer;

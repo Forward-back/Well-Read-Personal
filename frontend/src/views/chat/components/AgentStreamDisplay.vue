@@ -3371,7 +3371,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
     align-items: center;
     padding: 0 6px;
     height: 18px;
-    border-radius: 9px;
+    border-radius: 4px;
     background: var(--stream-brand-10);
     color: color-mix(in srgb, var(--td-brand-color) 80%, var(--td-text-color-secondary));
     font-size: 11px;
@@ -3532,7 +3532,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
   line-height: 1.5;
   color: var(--td-text-color-secondary);
   background: var(--td-bg-color-secondarycontainer);
-  border-radius: 6px;
+  border-radius: 4px;
 
   pre {
     margin: 0;
@@ -3689,7 +3689,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
     position: relative;
     background: var(--td-bg-color-secondarycontainer);
     border: 1px solid var(--td-component-stroke);
-    border-radius: 6px;
+    border-radius: 4px;
     overflow: hidden;
     margin: 0;
     padding: 0;
@@ -3752,7 +3752,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
     font-size: 12px;
     background: var(--td-bg-color-container);
     padding: 10px;
-    border-radius: 6px;
+    border-radius: 4px;
     font-family: var(--app-font-family-mono);
     color: var(--td-text-color-primary);
     margin: 0;
@@ -4014,7 +4014,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
       margin: 0 0 14px;
       padding: 12px 16px;
       background: var(--td-bg-color-secondarycontainer);
-      border-radius: 6px;
+      border-radius: 4px;
       overflow-x: auto;
 
       code {
@@ -4035,7 +4035,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
         max-width: 100%;
         max-height: 400px;
         object-fit: contain;
-        border-radius: 6px;
+        border-radius: 4px;
         display: block;
         margin: 0 auto 8px;
         cursor: zoom-in;
@@ -4067,7 +4067,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
       margin: 0 0 16px;
       background: var(--td-bg-color-container);
       border: 1px solid var(--td-component-stroke);
-      border-radius: 6px;
+      border-radius: 4px;
       -webkit-overflow-scrolling: touch;
     }
 

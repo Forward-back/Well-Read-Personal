@@ -428,7 +428,7 @@ onUnmounted(() => {
 }
 
 .reference-item {
-  border-radius: 12px;
+  border-radius: 4px;
   transition: background-color 0.15s ease;
 
   &:hover:not(.is-highlighted) {
@@ -479,7 +479,7 @@ onUnmounted(() => {
   flex-shrink: 0;
   width: 16px;
   height: 16px;
-  border-radius: 999px;
+  border-radius: 4px;
   object-fit: cover;
   font-size: 14px;
   color: var(--td-text-color-placeholder);
@@ -588,7 +588,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-brand-color-light);
   font-size: 10px;
   font-weight: 600;

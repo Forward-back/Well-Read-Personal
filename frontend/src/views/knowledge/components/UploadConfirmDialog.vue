@@ -1397,7 +1397,7 @@ const handleConfirm = () => {
   height: 85vh;
   max-height: 750px;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
 }
@@ -1413,7 +1413,7 @@ const handleConfirm = () => {
   width: 32px;
   height: 32px;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-secondary);
   cursor: pointer;
@@ -1488,7 +1488,7 @@ const handleConfirm = () => {
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 10px;
+  border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
   line-height: 20px;
@@ -1576,7 +1576,7 @@ const handleConfirm = () => {
   gap: 8px;
   margin-bottom: 2px;
   padding: 6px 6px 6px 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   transition: background-color 0.15s ease;
 
   &:last-child {
@@ -1687,7 +1687,7 @@ const handleConfirm = () => {
 .manual-source-title {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container-hover);
   font-size: 13px;
   font-weight: 500;
@@ -1762,7 +1762,7 @@ const handleConfirm = () => {
   margin-bottom: 2px;
   padding: 9px 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   font-size: 14px;
   color: var(--td-text-color-primary);
@@ -1882,7 +1882,7 @@ const handleConfirm = () => {
   margin-bottom: 16px;
   padding: 10px 12px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   font-size: 13px;
   line-height: 1.5;
@@ -2160,7 +2160,7 @@ const handleConfirm = () => {
     padding: 4px !important;
     margin-top: 6px !important;
     min-width: 208px;
-    border-radius: 10px !important;
+    border-radius: 4px !important;
     background: var(--td-bg-color-container) !important;
     border: 0.5px solid var(--td-component-stroke) !important;
     box-shadow:

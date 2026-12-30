@@ -477,7 +477,7 @@ watch(searchQuery, (newVal, oldVal) => {
     font-size: 13px;
     background-color: var(--td-bg-color-secondarycontainer);
     border-color: transparent;
-    border-radius: 6px;
+    border-radius: 4px;
     box-shadow: none !important;
 
     &:hover,
@@ -503,7 +503,7 @@ watch(searchQuery, (newVal, oldVal) => {
   width: 32px;
   height: 32px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--td-text-color-secondary);
 
   :deep(.t-icon) {
@@ -546,7 +546,7 @@ watch(searchQuery, (newVal, oldVal) => {
   min-height: 44px;
   padding: 5px 6px 5px 8px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
   box-sizing: border-box;
   transition: border-color 0.15s ease, background 0.15s ease;
@@ -624,7 +624,7 @@ watch(searchQuery, (newVal, oldVal) => {
   flex-shrink: 0;
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

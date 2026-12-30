@@ -2777,7 +2777,7 @@ const getImgSrc = (url: string) => {
   background: var(--td-bg-color-secondarycontainer, #f5f5f5);
   border: 1px solid var(--td-component-stroke, #dcdcdc);
   border-bottom: 0;
-  border-radius: 8px 8px 0 0;
+  border-radius: 4px 4px 0 0;
 }
 
 .steer-queue-item {
@@ -2823,7 +2823,7 @@ const getImgSrc = (url: string) => {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--td-text-color-secondary);
   font-size: 16px;
@@ -2842,9 +2842,8 @@ const getImgSrc = (url: string) => {
   width: 100%;
   max-width: 1120px;
   background: var(--td-bg-color-container, #FFF);
-  border-radius: 8px;
+  border-radius: 4px;
   border: 1px solid var(--td-component-stroke, #dcdcdc);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04), 0 8px 16px -4px rgba(0, 0, 0, 0.06);
 
   &:focus-within {
     border-color: var(--td-brand-color, #07C05F);
@@ -2860,8 +2859,8 @@ const getImgSrc = (url: string) => {
   padding: 6px 12px 6px;
   border-bottom: 1px solid var(--td-component-stroke, #dcdcdc);
   background: var(--td-bg-color-container, #fff);
-  border-radius: 7px 7px 0 0;
-  /* 与 .rich-input-container 内缘上边圆角一致（8px - 1px 边框） */
+  border-radius: 3px 3px 0 0;
+  /* 与 .rich-input-container 内缘上边圆角一致（4px - 1px 边框） */
 }
 
 .mention-chip {
@@ -2872,7 +2871,7 @@ const getImgSrc = (url: string) => {
   gap: 5px;
   min-height: 26px;
   padding: 3px 7px 3px 6px;
-  border-radius: var(--td-radius-medium, 6px);
+  border-radius: var(--td-radius-medium, 4px);
   box-sizing: border-box;
   font-size: 12px;
   font-weight: 500;
@@ -3000,7 +2999,7 @@ const getImgSrc = (url: string) => {
   line-height: 24px;
   font-family: var(--app-font-family);
   padding: 12px 16px;
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 4px 4px;
   border: none;
   box-sizing: border-box;
   background: transparent;
@@ -3022,7 +3021,7 @@ const getImgSrc = (url: string) => {
 
 /* 当没有选中标签时，textarea 样式 */
 .rich-input-container:not(:has(.selected-tags-inline)) :deep(.t-textarea__inner) {
-  border-radius: 8px;
+  border-radius: 4px;
   padding-top: 16px;
 }
 
@@ -3061,7 +3060,7 @@ const getImgSrc = (url: string) => {
   justify-content: center;
   gap: 4px;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--td-text-color-secondary, #666);
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
@@ -3088,7 +3087,7 @@ const getImgSrc = (url: string) => {
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--td-component-border);
-  border-radius: 6px;
+  border-radius: 4px;
   margin-right: 6px;
 }
 
@@ -3134,7 +3133,7 @@ const getImgSrc = (url: string) => {
   justify-content: center;
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: 4px;
   flex-shrink: 0;
   color: var(--td-text-color-secondary, #666);
 }
@@ -3196,7 +3195,7 @@ const getImgSrc = (url: string) => {
   font-weight: 600;
   line-height: 15px;
   border: 2px solid var(--td-bg-color-container);
-  border-radius: var(--td-radius-round, 999px);
+  border-radius: var(--td-radius-round, 4px);
   box-sizing: content-box;
   display: flex;
   align-items: center;
@@ -3303,7 +3302,7 @@ const getImgSrc = (url: string) => {
   position: relative;
   width: 60px;
   height: 60px;
-  border-radius: 8px;
+  border-radius: 4px;
   overflow: hidden;
   border: 1px solid var(--td-border-level-1-color, #e7e7e7);
 
@@ -3487,7 +3486,7 @@ const getImgSrc = (url: string) => {
   padding: 2px 8px;
   min-width: 100px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: 4px;
   border: .5px solid var(--td-component-border, #e7e7e7);
   transition: background 0.12s, border-color 0.12s;
   cursor: pointer;
@@ -3557,7 +3556,7 @@ const getImgSrc = (url: string) => {
   z-index: 10000;
   background: var(--td-bg-color-container);
   border: .5px solid var(--td-component-border);
-  border-radius: 10px;
+  border-radius: 4px;
   box-shadow: var(--td-shadow-2);
   overflow: hidden;
   display: flex;
@@ -3612,7 +3611,7 @@ const getImgSrc = (url: string) => {
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   border: .5px solid transparent;
   background: transparent;
   color: var(--td-brand-color);
@@ -3641,7 +3640,7 @@ const getImgSrc = (url: string) => {
   padding: 6px 8px;
   cursor: pointer;
   transition: background 0.12s;
-  border-radius: 6px;
+  border-radius: 4px;
   margin-bottom: 4px;
 
   &:last-child {
@@ -3735,7 +3734,7 @@ const getImgSrc = (url: string) => {
   position: fixed !important;
   z-index: 9999;
   background: var(--td-bg-color-container, #fff);
-  border-radius: 10px;
+  border-radius: 4px;
   box-shadow: var(--td-shadow-2, 0 6px 28px rgba(15, 23, 42, 0.08));
   border: 1px solid var(--td-component-border, #e7e9eb);
   overflow: hidden;
@@ -3755,7 +3754,7 @@ const getImgSrc = (url: string) => {
   padding: 8px 10px;
   cursor: pointer;
   transition: background 0.12s;
-  border-radius: 6px;
+  border-radius: 4px;
   position: relative;
   margin: 4px 6px;
 

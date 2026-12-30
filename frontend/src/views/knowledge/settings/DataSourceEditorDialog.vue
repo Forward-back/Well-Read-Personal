@@ -1616,7 +1616,7 @@ const drawerConfirmText = computed(() => {
   flex-shrink: 0;
   width: 22px;
   height: 22px;
-  border-radius: 50%;
+  border-radius: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1836,7 +1836,7 @@ const drawerConfirmText = computed(() => {
   padding: 0 4px 0 12px;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-border, var(--td-component-stroke));
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 13px;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
@@ -2013,7 +2013,7 @@ const drawerConfirmText = computed(() => {
   gap: 8px;
   padding: 12px;
   border: 1px solid var(--td-border-level-1-color);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
 }
 
@@ -2061,7 +2061,7 @@ const drawerConfirmText = computed(() => {
   min-height: 120px;
   padding: 24px 12px;
   border: 1px dashed var(--td-border-level-2-color);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-page);
   text-align: center;
 }
@@ -2149,7 +2149,7 @@ const drawerConfirmText = computed(() => {
   min-height: 34px;
   margin-bottom: 2px;
   padding: 5px 8px 5px calc(8px + var(--depth) * 14px);
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   transition: background 0.12s ease;
 }
@@ -2295,7 +2295,7 @@ const drawerConfirmText = computed(() => {
 .ds-guide-num {
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: 4px;
   border: 1px solid var(--td-component-stroke);
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-secondary);
@@ -2354,7 +2354,7 @@ const drawerConfirmText = computed(() => {
     height: 32px;
     padding: 0;
     color: var(--td-text-color-placeholder);
-    border-radius: 6px;
+    border-radius: 4px;
     transition: all 0.18s ease;
 
     &:hover {
@@ -2390,7 +2390,7 @@ const drawerConfirmText = computed(() => {
   padding: 3px;
   background: var(--td-bg-color-secondarycontainer);
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   width: fit-content;
   max-width: 100%;
 }
@@ -2402,7 +2402,7 @@ const drawerConfirmText = computed(() => {
   padding: 4px 10px;
   min-height: 28px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   font: inherit;
   font-size: 12px;

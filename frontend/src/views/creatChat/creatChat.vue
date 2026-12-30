@@ -1,9 +1,17 @@
 <template>
     <div class="dialogue-wrap">
-        <PageTopbar :title="$t('menu.chat')" class="chat-page__topbar" />
+        <PageTopbar :title="$t('menu.chat')" class="chat-page__topbar">
+            <template #title>
+                <MagicBlurFade :text="$t('menu.chat')" />
+            </template>
+        </PageTopbar>
         <div class="dialogue-answers">
             <div class="dialogue-title" style="--wails-draggable: drag">
-                <span style="--wails-draggable: drag">{{ $t('createChat.title') }}</span>
+                <MagicShinyText
+                    :text="$t('createChat.title')"
+                    :shimmer-width="160"
+                    base-color="var(--td-text-color-primary)"
+                />
             </div>
             <InputField ref="inputFieldRef" @send-msg="sendMsg"></InputField>
         </div>
@@ -21,6 +29,8 @@ import { ref, computed } from 'vue';
 import ContextualGuide from '@/components/ContextualGuide.vue';
 import InputField from '@/components/Input-field.vue';
 import PageTopbar from '@/components/layout/PageTopbar.vue';
+import MagicBlurFade from '@/components/magicui/MagicBlurFade.vue';
+import MagicShinyText from '@/components/magicui/MagicShinyText.vue';
 import { createSessions } from "@/api/chat/index";
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore } from '@/stores/settings';
@@ -155,9 +165,8 @@ const handleKBEditorSuccess = (kbId: string) => {
         height: 32px;
         justify-content: center;
         align-items: center;
-        border-radius: 6px;
+        border-radius: 4px;
         background: var(--td-bg-color-container);
-        box-shadow: var(--td-shadow-1);
         margin-right: 12px;
 
         .logo_img {

@@ -43,8 +43,8 @@ export const DEFAULT_GRAPH_EDGE_COLORS: GraphEdgeColors = {
 }
 
 export const GRAPH_DEFAULT_NODE_COLORS: Record<'light' | 'dark', GraphNodeColors> = {
-  light: { code_file: '#0f4a85', doc: '#07c05f', doc_section: '#8f9a94' },
-  dark: { code_file: '#74b9ff', doc: '#5edb95', doc_section: '#9aa39c' },
+  light: { code_file: '#0f4a85', doc: '#5e6ad2', doc_section: '#8f9a94' },
+  dark: { code_file: '#74b9ff', doc: '#828fff', doc_section: '#9aa39c' },
 }
 
 export const GRAPH_DEFAULT_EDGE_COLORS: Record<'light' | 'dark', GraphEdgeColors> = {

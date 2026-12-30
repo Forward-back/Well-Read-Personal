@@ -280,7 +280,7 @@ const commitNewFolder = async () => {
   height: 30px;
   box-sizing: border-box;
   padding: 0 8px 0 calc(var(--folder-picker-depth, 0) * var(--folder-picker-indent) + 10px);
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--td-text-color-primary);
   font-size: 13px;
   cursor: pointer;

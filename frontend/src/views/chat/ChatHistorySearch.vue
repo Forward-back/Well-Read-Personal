@@ -150,7 +150,7 @@ onMounted(() => {
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--td-text-color-secondary);
   cursor: pointer;
@@ -190,7 +190,7 @@ onMounted(() => {
   width: 100%;
   padding: 16px 20px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-primary);
   font: inherit;

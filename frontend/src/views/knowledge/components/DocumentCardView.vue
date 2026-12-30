@@ -681,7 +681,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   display: flex;
   flex-direction: column;
   border: 1px solid var(--w-hairline, var(--td-component-border));
-  border-radius: var(--w-card-radius, 12px);
+  border-radius: var(--w-card-radius, 4px);
   overflow: hidden;
   background: var(--td-bg-color-container);
   cursor: pointer;
@@ -746,7 +746,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   flex-direction: column;
   border: 1px solid var(--w-hairline, var(--td-component-border));
   height: 136px;
-  border-radius: var(--w-card-radius, 12px);
+  border-radius: var(--w-card-radius, 4px);
   overflow: hidden;
   box-sizing: border-box;
   background: var(--td-bg-color-container);
@@ -874,7 +874,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     height: 25px;
     justify-content: center;
     align-items: center;
-    border-radius: 5px;
+    border-radius: 4px;
     cursor: pointer;
 
     &:hover { background: var(--td-component-stroke); }
@@ -1009,7 +1009,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     height: 18px;
     min-width: 18px;
     padding: 0 5px;
-    border-radius: 999px;
+    border-radius: 4px;
     border: 1px solid var(--td-component-stroke);
     color: var(--td-text-color-placeholder);
     font-size: 10px;
@@ -1029,7 +1029,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     max-width: 120px;
     height: 18px;
     line-height: 18px;
-    border-radius: 999px;
+    border-radius: 4px;
     border-color: var(--td-component-stroke);
     color: var(--td-text-color-secondary);
     padding: 0 6px;
@@ -1059,7 +1059,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     gap: 2px;
     height: 18px;
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: 4px;
     border: 1px dashed var(--td-component-stroke);
     color: var(--td-text-color-placeholder);
     font-size: 11px;
@@ -1087,7 +1087,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   padding: 12px 14px;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   font-family: var(--app-font-family);
   transition: opacity 0.15s ease;
@@ -1185,7 +1185,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     max-width: 120px;
     height: 18px;
     line-height: 18px;
-    border-radius: 999px;
+    border-radius: 4px;
     border-color: var(--td-component-stroke);
     color: var(--td-text-color-secondary);
     padding: 0 6px;

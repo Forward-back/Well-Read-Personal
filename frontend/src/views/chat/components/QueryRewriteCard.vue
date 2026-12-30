@@ -413,7 +413,7 @@ function useOriginal() {
   gap: 8px;
   padding: 7px 10px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
   font-size: 12px;
   color: var(--td-text-color-secondary);
@@ -501,7 +501,7 @@ function useOriginal() {
   height: 30px;
   padding: 0 12px;
   border: 1px solid var(--td-component-stroke);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
   color: var(--td-text-color-primary);
   font-size: 12px;

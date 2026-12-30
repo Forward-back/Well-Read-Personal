@@ -2851,7 +2851,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   min-width: 16px;
   height: 16px;
   margin-left: 4px;
-  border-radius: 99px;
+  border-radius: 4px;
   padding: 0 4px;
   background: var(--td-brand-color-light);
   color: var(--td-brand-color);
@@ -2877,7 +2877,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   align-items: stretch;
   overflow: hidden;
   border: 1px solid var(--cv-line, #e5e7eb);
-  border-radius: 9px;
+  border-radius: 4px;
   background: #fff;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
 }
@@ -2936,7 +2936,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   align-items: flex-start;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: 4px;
   border: 1px solid var(--td-warning-color-3);
   background: var(--td-warning-color-1);
 
@@ -3020,7 +3020,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
 :deep(.code-block-wrapper) {
   margin: 12px 0;
   border: 1px solid var(--td-component-border);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
   overflow: hidden;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -3072,11 +3072,11 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   flex-shrink: 0;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(7, 192, 95, 0.1);
+  background: color-mix(in srgb, var(--td-brand-color) 10%, transparent);
   color: var(--td-brand-color);
   font-size: 16px;
 }
@@ -3410,7 +3410,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   position: relative;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-border);
-  border-radius: 6px;
+  border-radius: 4px;
 
   &.summary_clickable {
     cursor: pointer;
@@ -3461,7 +3461,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
     right: 0;
     height: 28px;
     background: linear-gradient(transparent, var(--td-bg-color-container) 80%);
-    border-radius: 0 0 6px 6px;
+    border-radius: 0 0 4px 4px;
     align-items: flex-end;
   }
 }
@@ -3478,7 +3478,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   min-height: 42px;
   background: var(--td-bg-color-container);
   border: 1px dashed var(--td-component-border);
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--td-text-color-placeholder);
   font-size: 13px;
 }
@@ -3520,7 +3520,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   max-width: 140px;
   height: 20px;
   line-height: 20px;
-  border-radius: 999px;
+  border-radius: 4px;
   border-color: var(--td-component-stroke);
   color: var(--td-text-color-secondary);
   padding: 0 8px;
@@ -3573,7 +3573,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
 }
 
 .chunk-item {
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 12px 14px;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-border);
@@ -3632,7 +3632,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   width: min(560px, calc(100vw - 32px));
   max-height: min(620px, calc(100vh - 96px));
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
 }
 
@@ -3833,7 +3833,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   width: min(520px, calc(100vw - 32px));
   max-height: min(560px, calc(100vh - 96px));
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--td-bg-color-container);
 }
 
@@ -4000,7 +4000,7 @@ const handleChunkPageChange = (pageInfo: { current: number } | number) => {
   margin-bottom: 16px;
   padding: 12px 16px;
   background: var(--td-bg-color-container-hover);
-  border-radius: 6px;
+  border-radius: 4px;
   border: 1px solid var(--td-component-border);
 
   .audio-player {
