@@ -3184,16 +3184,16 @@ const getImgSrc = (url: string) => {
 
 .kb-count {
   position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 15px;
-  height: 15px;
+  top: -7px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 3px;
   background: var(--td-brand-color);
   color: var(--td-text-color-anti, #fff);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 15px;
+  line-height: 18px;
   border: 2px solid var(--td-bg-color-container);
   border-radius: var(--td-radius-round, 4px);
   box-sizing: content-box;

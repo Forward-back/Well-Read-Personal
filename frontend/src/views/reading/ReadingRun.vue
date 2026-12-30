@@ -6,7 +6,15 @@
   >
     <header class="rv-topbar">
       <div class="rv-topbar__doc">
-        <span class="rv-topbar__title">{{ showConfigView ? $t('reading.createTitle') : workbenchTitle }}</span>
+        <MagicBlurFade
+          v-if="showConfigView"
+          :text="$t('reading.createTitle')"
+          text-class="rv-topbar__title"
+          direction="up"
+          :duration="0.4"
+          :offset="6"
+        />
+        <span v-else class="rv-topbar__title">{{ workbenchTitle }}</span>
         <span v-if="run && !showConfigView" class="rv-topbar__meta">{{ workbenchMeta }}</span>
       </div>
       <nav v-if="run" class="rv-switch" :aria-label="$t('reading.viewSwitch')">
@@ -90,7 +98,8 @@
                 {{ row.kind === 'doc' ? '' : row.expanded ? '▾' : '▸' }}
               </span>
               <span class="rv-tree-row__label">{{ row.label }}</span>
-              <span v-if="row.count !== undefined" class="rv-tree-row__count">{{ row.count }}</span>
+              <!-- 目录计数用 Magic UI NumberTicker 滚动进场，与知识库页的目录计数一致 -->
+              <span v-if="row.count !== undefined" class="rv-tree-row__count"><MagicNumberTicker :value="row.count" :color="'var(--rv-text-3)'" /></span>
               <span v-if="row.kind === 'doc' && row.doc && documentIds.includes(row.doc.value)" class="rv-tree-row__check">✓</span>
             </button>
             <p v-if="!documentTreeRows.length" class="rv-empty">{{ $t('reading.noDocuments') }}</p>
@@ -163,14 +172,24 @@
         </div>
 
         <div class="rv-config__actions">
-          <button
-            type="button"
-            class="rv-primary"
-            :disabled="creating || !documentIds.length"
-            @click="startRun"
-          >
-            {{ $t('reading.start') }}
-          </button>
+          <span class="magic-beam-target">
+            <button
+              type="button"
+              class="rv-primary"
+              :disabled="creating || !documentIds.length"
+              @click="startRun"
+            >
+              {{ $t('reading.start') }}
+            </button>
+            <MagicBorderBeam
+              v-if="!creating && documentIds.length"
+              :size="34"
+              :duration="6"
+              :border-width="1"
+              :color-from="'var(--rv-green)'"
+              :color-to="'var(--rv-green-deep)'"
+            />
+          </span>
           <button type="button" class="rv-text-btn" :disabled="!documentIds.length" @click="saveDraft">
             {{ $t('reading.saveDraft') }}
           </button>
@@ -1073,6 +1092,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import { createSessions } from '@/api/chat'
 import { getChunkByIdOnly, listKnowledgeBases, listKnowledgeFiles, listKnowledgeFolders, type KnowledgeFolderNode } from '@/api/knowledge-base'
+import MagicBlurFade from '@/components/magicui/MagicBlurFade.vue'
+import MagicBorderBeam from '@/components/magicui/MagicBorderBeam.vue'
+import MagicNumberTicker from '@/components/magicui/MagicNumberTicker.vue'
 import {
   abandonReadingRun,
   addReadingDocuments,

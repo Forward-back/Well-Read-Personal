@@ -1837,9 +1837,10 @@ onBeforeUnmount(() => {
 }
 
 :global(html[theme-mode="dark"] .architecture__tab.is-active) {
-  border-color: var(--kb-ink);
-  background: var(--kb-ink);
-  color: var(--kb-surface-1);
+  /* 暗色下不做反白药丸（--kb-ink 在暗色是近白），改用抬升面 + 亮字，与壳层选中态同族 */
+  border-color: var(--kb-hairline-strong);
+  background: var(--kb-surface-3);
+  color: var(--kb-ink);
 }
 
 :global(html[theme-mode="dark"] .architecture__frame) {
