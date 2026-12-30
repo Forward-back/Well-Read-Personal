@@ -4,7 +4,7 @@
  * review API; generation/merge/rebind stay on the legacy page until parity.
  */
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 
@@ -38,12 +38,14 @@ import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
 const props = defineProps<{
   flatGroups: ReviewFlatGroup[]
   initialGroupId: string
+  focusCardId?: string
 }>()
 
 const emit = defineEmits<{
   (e: 'review-card', card: ReviewCard): void
   (e: 'updated'): void
   (e: 'detail', open: boolean): void
+  (e: 'focus-consumed'): void
 }>()
 
 const { t, locale } = useI18n()
@@ -329,6 +331,8 @@ async function loadCards({ append = false } = {}) {
   if (append) loadingMore.value = true
   else loading.value = true
   error.value = ''
+  // 深链置顶的那张卡不占服务端分页位，追加下一页时扣掉它，免得整页错位漏掉一张卡。
+  const pinnedOffset = pinnedCardId.value && cards.value[0]?.id === pinnedCardId.value ? 1 : 0
   try {
     const response = await listReviewCards({
       group_id: filters.groupId || undefined,
@@ -338,13 +342,13 @@ async function loadCards({ append = false } = {}) {
       tag: filters.tag.trim() || undefined,
       due_only: filters.dueOnly || undefined,
       limit: PAGE_SIZE + 1,
-      offset: append ? cards.value.length : 0,
+      offset: append ? cards.value.length - pinnedOffset : 0,
     })
     if (seq !== loadSeq) return
     const raw = response.data || []
     const next = raw.slice(0, PAGE_SIZE)
     hasMore.value = raw.length > PAGE_SIZE
-    cards.value = append ? cards.value.concat(next) : next
+    cards.value = append ? cards.value.concat(next.filter((card) => card.id !== pinnedCardId.value)) : next
     if (!append) selectedIds.value = []
   } catch (err: any) {
     if (seq !== loadSeq) return
@@ -360,6 +364,51 @@ async function loadCards({ append = false } = {}) {
     }
   }
 }
+
+/** 首页深链定位到某一行时的短暂高亮时长，与问答页跳转闪一下保持一致。 */
+const FOCUS_FLASH_MS = 1400
+
+const cardTable = ref<HTMLElement | null>(null)
+const focusedCardId = ref('')
+/** 深链临时置顶的那张卡，分页追加到它时要跳过，否则同一张卡会出现两行。 */
+const pinnedCardId = ref('')
+let focusTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * 消费首页「当天明细」带来的 ?card=：筛选或分页可能没把这张卡带进列表，
+ * 就按 id 取回原卡临时置顶（不改服务端的筛选口径），再滚过去闪一下；
+ * 卡已删除或接口失败时保持列表原样，不打断页面。
+ */
+async function revealFocusedCard() {
+  const cardId = props.focusCardId
+  if (!cardId) return
+  emit('focus-consumed')
+  if (!cards.value.some((card) => card.id === cardId)) {
+    try {
+      const response = await getReviewCard(cardId)
+      const card = response.data?.card
+      if (!card || cards.value.some((item) => item.id === card.id)) return
+      cards.value = [card, ...cards.value]
+      pinnedCardId.value = card.id
+    } catch {
+      return
+    }
+  }
+  await nextTick()
+  const row = cardTable.value?.querySelector(`[data-card-id="${CSS.escape(cardId)}"]`)
+  if (!row) return
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  focusedCardId.value = cardId
+  if (focusTimer) clearTimeout(focusTimer)
+  focusTimer = setTimeout(() => {
+    focusedCardId.value = ''
+    focusTimer = undefined
+  }, FOCUS_FLASH_MS)
+}
+
+onBeforeUnmount(() => {
+  if (focusTimer) clearTimeout(focusTimer)
+})
 
 function resetFilters() {
   filters.keyword = ''
@@ -887,7 +936,8 @@ async function saveCreate(closeAfter = true) {
 }
 
 onMounted(() => {
-  void loadCards()
+  // 等首屏列表落定再定位深链的那张卡，不然先置顶会被这次加载覆盖掉。
+  void loadCards().then(revealFocusedCard)
 })
 
 watch(
@@ -1276,7 +1326,12 @@ watch(
     </div>
 
     <t-loading :loading="loading" size="small" class="cards-loading">
-      <table v-if="cards.length" class="rv-db card-table" data-testid="review-v3-card-list">
+      <table
+        v-if="cards.length"
+        ref="cardTable"
+        class="rv-db card-table"
+        data-testid="review-v3-card-list"
+      >
         <thead>
           <tr>
             <th class="card-table__check">
@@ -1301,7 +1356,11 @@ watch(
           <tr
             v-for="card in cards"
             :key="card.id"
-            :class="{ 'is-selected': selectedIds.includes(card.id), 'is-deleted': card.status === 'deleted' }"
+            :class="{
+              'is-selected': selectedIds.includes(card.id),
+              'is-deleted': card.status === 'deleted',
+              'is-focus-target': focusedCardId === card.id,
+            }"
             :data-card-id="card.id"
             data-testid="review-v3-card-row"
             tabindex="0"
@@ -2220,6 +2279,11 @@ watch(
   tbody tr.is-deleted {
     opacity: 0.6;
   }
+
+  /* 首页「当天明细」深链定位到的那一行：底色闪一下再退场，颜色跟着该页主操作色走 */
+  tbody tr.is-focus-target td {
+    animation: card-focus-flash 1.4s ease;
+  }
 }
 
 .card-table__check {
@@ -2729,6 +2793,18 @@ watch(
 
   .cards-toolbar__search {
     flex: 1 1 100%;
+  }
+}
+
+/* 深链落点短暂高亮：只借页面主操作色的浅底（--rvn-brand-bg 亮暗各有一套），不新造颜色 */
+@keyframes card-focus-flash {
+  0%,
+  60% {
+    background: var(--rvn-brand-bg);
+  }
+
+  100% {
+    background: transparent;
   }
 }
 </style>

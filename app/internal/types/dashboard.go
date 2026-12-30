@@ -85,13 +85,125 @@ type DashboardItem struct {
 
 // DashboardSnapshot is the response of GET /dashboard/daily.
 type DashboardSnapshot struct {
-	From  string           `json:"from"`
-	To    string           `json:"to"`
-	Zone  string           `json:"zone"`
-	Days  []*DailyUsage    `json:"days"`
-	Items []*DashboardItem `json:"items"`
-	// Truncated is true when Items hit the cap and older objects were dropped.
-	Truncated bool `json:"truncated"`
+	From string        `json:"from"`
+	To   string        `json:"to"`
+	Zone string        `json:"zone"`
+	Days []*DailyUsage `json:"days"`
+}
+
+// DayRequest is the query of GET /dashboard/day. An empty Date means today in Zone.
+type DayRequest struct {
+	Date string `form:"date"`
+	Zone string `form:"tz"`
+}
+
+// DayDetail is the response of GET /dashboard/day: one calendar day's counts plus
+// the objects created inside it, deep enough that every entry is jumpable.
+type DayDetail struct {
+	Date      string             `json:"date"`
+	Zone      string             `json:"zone"`
+	Stats     DailyUsage         `json:"stats"`
+	Review    DayReviewDetail    `json:"review"`
+	Reading   []*DayReadingRun   `json:"reading"`
+	Knowledge []*DayDocument     `json:"knowledge"`
+	Chats     []*DayConversation `json:"chats"`
+	Skills    []*DaySkillUsage   `json:"skills"`
+}
+
+// DayReviewDetail lists the cards graded that day and the sessions they belong to.
+type DayReviewDetail struct {
+	Cards     []*DayReviewCard `json:"cards"`
+	Sessions  []*DashboardItem `json:"sessions"`
+	Truncated bool             `json:"truncated"`
+}
+
+// DayReviewCard is one graded card. CardID/GroupID feed /platform/review?card=.
+type DayReviewCard struct {
+	CardID     string    `json:"card_id"`
+	Question   string    `json:"question"`
+	GroupID    string    `json:"group_id"`
+	Rating     string    `json:"rating"`
+	ReviewedAt time.Time `json:"reviewed_at"`
+}
+
+// DayDocument is one ingested document, including why it failed.
+type DayDocument struct {
+	ID              string    `json:"id"`
+	Title           string    `json:"title"`
+	KnowledgeBaseID string    `json:"knowledge_base_id"`
+	ParseStatus     string    `json:"parse_status"`
+	ErrorMessage    string    `json:"error_message,omitempty"`
+	Chunks          int64     `json:"chunks"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+// DayConversation is one chat or Agent session used that day, with the questions
+// asked in it. Surface separates the two so the frontend can colour and route them.
+type DayConversation struct {
+	SessionID string         `json:"session_id"`
+	Title     string         `json:"title"`
+	Surface   string         `json:"surface"`
+	Questions int64          `json:"questions"`
+	Items     []*DayQuestion `json:"items"`
+	Truncated bool           `json:"truncated"`
+}
+
+// DayQuestion is one user message. MessageID feeds /platform/chat/:id?message_id=.
+type DayQuestion struct {
+	MessageID string    `json:"message_id"`
+	Excerpt   string    `json:"excerpt"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// DayReadingRun is one deep-reading run touched that day: how far it got, which
+// sections were worked, how many notes each kind produced.
+type DayReadingRun struct {
+	RunID                string                  `json:"run_id"`
+	Title                string                  `json:"title"`
+	Status               string                  `json:"status"`
+	SessionID            string                  `json:"session_id"`
+	Steps                int64                   `json:"steps"`
+	Sections             []*DayReadingSection    `json:"sections"`
+	Notes                DayReadingNotes         `json:"notes"`
+	Annotations          []*DayReadingAnnotation `json:"annotations"`
+	AnnotationsTruncated bool                    `json:"annotations_truncated"`
+}
+
+// DayReadingSection is a section touched by run steps. SectionID has no title in
+// the database — the reading workbench resolves it from the document outline.
+type DayReadingSection struct {
+	SectionID string    `json:"section_id"`
+	Actions   int64     `json:"actions"`
+	LastAt    time.Time `json:"last_at"`
+}
+
+// DayReadingNotes counts notes left that day, per kind.
+type DayReadingNotes struct {
+	Questions      int64 `json:"questions"`
+	Conclusions    int64 `json:"conclusions"`
+	Terms          int64 `json:"terms"`
+	Contradictions int64 `json:"contradictions"`
+	SelfTests      int64 `json:"self_tests"`
+	Feynman        int64 `json:"feynman"`
+	Annotations    int64 `json:"annotations"`
+}
+
+// DayReadingAnnotation is a highlight worth jumping back to: KnowledgeID/ChunkID
+// address the chunk in the knowledge base page.
+type DayReadingAnnotation struct {
+	ID          string `json:"id"`
+	RunID       string `json:"run_id"`
+	Quote       string `json:"quote"`
+	Comment     string `json:"comment,omitempty"`
+	KnowledgeID string `json:"knowledge_id,omitempty"`
+	ChunkID     string `json:"chunk_id,omitempty"`
+}
+
+// DaySkillUsage is one skill's usage count that day, with the sessions involved.
+type DaySkillUsage struct {
+	SkillName string   `json:"skill_name"`
+	Count     int64    `json:"count"`
+	Sessions  []string `json:"sessions,omitempty"`
 }
 
 // Row shapes returned by DashboardRepository. They stay narrow on purpose: the
@@ -101,6 +213,71 @@ type DashboardSnapshot struct {
 type ReviewLogRow struct {
 	ReviewedAt time.Time
 	Rating     string
+}
+
+// ReviewLogDetailRow is a graded card with its identity, for the day drawer.
+type ReviewLogDetailRow struct {
+	ReviewedAt time.Time
+	Rating     string
+	CardID     string
+	Question   string
+	GroupID    string
+}
+
+// MessageDetailRow is one user message with its excerpt, for the day drawer.
+type MessageDetailRow struct {
+	CreatedAt time.Time
+	ID        string
+	SessionID string
+	Content   string
+}
+
+// KnowledgeDetailRow is one document with its failure reason, for the day drawer.
+type KnowledgeDetailRow struct {
+	CreatedAt       time.Time
+	ID              string
+	Title           string
+	ParseStatus     string
+	ErrorMessage    string
+	KnowledgeBaseID string
+}
+
+// ReadingStepRow is one run step, used to reconstruct which sections a day touched.
+type ReadingStepRow struct {
+	RunID     string
+	SectionID string
+	Action    string
+	CreatedAt time.Time
+	// The run's own identity comes along because a run worked on today may have
+	// been created days earlier and would otherwise be missing from the drawer.
+	RunTitle     string
+	RunStatus    string
+	RunSessionID string
+}
+
+// ReadingNoteRow is a per-run count of one note kind created inside the window.
+type ReadingNoteRow struct {
+	RunID string
+	Kind  string
+	Count int64
+}
+
+// ReadingAnnotationRow is one highlight left inside the window.
+type ReadingAnnotationRow struct {
+	ID          string
+	RunID       string
+	Quote       string
+	Comment     string
+	KnowledgeID string
+	ChunkID     string
+	CreatedAt   time.Time
+}
+
+// SkillUsageRow is one skill injection inside the window.
+type SkillUsageRow struct {
+	SkillName string
+	SessionID string
+	CreatedAt time.Time
 }
 
 // ReviewSessionRow is one review session created inside the window.
@@ -143,6 +320,8 @@ type KnowledgeRow struct {
 // ChunkRow is one chunk created inside the window (counted per day only).
 type ChunkRow struct {
 	CreatedAt time.Time
+	// KnowledgeID lets the day drawer show how many chunks each document produced.
+	KnowledgeID string
 }
 
 // SessionRow is one chat or agent session created inside the window.

@@ -2,8 +2,12 @@
 /**
  * 首页日历板的当日明细抽屉。
  *
- * 职责：把一格里的数字拆开看——模块分布、近 14 天曲线、当天可跳转对象。
- * 曲线上的柱子可以点击，用来换一天，避免抽屉变成死胡同。
+ * 外壳复用设置面的 `SettingDrawer`（标题/副标题/图标/可拖宽/宽度持久化/Esc 与遮罩关闭），
+ * 这样首页抽屉与其余页面的抽屉是同一套视觉与交互，不再自造头部。
+ *
+ * 内容按模块分区：概览 → 曲线 → 复习 → 精读 → 知识库 → 问答 → 技能。
+ * 每条对象都能跳进功能页；抽屉 teleport 到 body，所以这里的样式只吃 `--td-*`
+ * 与全局 `--wr-mod-*`，不吃 `.landing` 作用域下的 `--kb-*`。
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import * as echarts from 'echarts/core'
@@ -12,16 +16,20 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { ChevronRightIcon } from 'tdesign-icons-vue-next'
 import { useI18n } from 'vue-i18n'
-import type { DashboardItem } from '@/api/dashboard'
+import SettingDrawer from '@/components/settings/SettingDrawer.vue'
+import type { DayDetail } from '@/api/dashboard'
 import type { BoardCell } from '@/composables/landingBoard'
-import { groupItems, itemModule, itemRoute, MODULE_COLORS } from '@/composables/landingBoard'
+import { itemRoute, moduleColor, type ModuleKey } from '@/composables/landingBoard'
+import type { DashboardItem } from '@/api/dashboard'
 
 echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
 
 const props = defineProps<{
   visible: boolean
+  date: string
   cell: BoardCell | null
-  items: DashboardItem[]
+  detail: DayDetail | null
+  state: 'loading' | 'ready' | 'error'
   trend: Array<{ date: string; total: number }>
 }>()
 
@@ -29,27 +37,20 @@ const emit = defineEmits<{
   (e: 'close'): void
   (e: 'pick', date: string): void
   (e: 'open', path: string): void
+  (e: 'retry'): void
 }>()
 
 const { t } = useI18n()
 const translate = (key: string, options?: Record<string, unknown>) =>
   t(key, options as Record<string, never>)
 
-const MODULE_LABEL: Record<string, string> = {
+const MODULE_LABEL: Record<ModuleKey, string> = {
   review: 'welcomeHome.cal.legend.review',
   reading: 'welcomeHome.cal.legend.reading',
   knowledge: 'welcomeHome.cal.legend.knowledge',
   chat: 'welcomeHome.cal.legend.chat',
   agent: 'welcomeHome.cal.legend.agent',
   skills: 'welcomeHome.cal.legend.skills',
-}
-const KIND_LABEL: Record<string, string> = {
-  review_session: 'welcomeHome.drawer.kindSession',
-  review_card: 'welcomeHome.drawer.kindCard',
-  reading_run: 'welcomeHome.drawer.kindReading',
-  document: 'welcomeHome.drawer.kindDocument',
-  chat_session: 'welcomeHome.drawer.kindChat',
-  agent_session: 'welcomeHome.drawer.kindAgent',
 }
 const STATUS_LABEL: Record<string, string> = {
   finished: 'welcomeHome.drawer.statusFinished',
@@ -60,63 +61,88 @@ const STATUS_LABEL: Record<string, string> = {
   stopped: 'welcomeHome.drawer.statusStopped',
   abandoned: 'welcomeHome.drawer.statusStopped',
   expired: 'welcomeHome.drawer.statusExpired',
+  open: 'welcomeHome.drawer.statusOpen',
+}
+const RATING_LABEL: Record<string, string> = {
+  easy: 'welcomeHome.drawer.ratingEasy',
+  remembered: 'welcomeHome.drawer.ratingRemembered',
+  fuzzy: 'welcomeHome.drawer.ratingFuzzy',
+  forgot: 'welcomeHome.drawer.ratingForgot',
 }
 
-const moduleLabel = (key: string) => translate(MODULE_LABEL[key] ?? 'welcomeHome.cal.legend.knowledge')
-const kindLabel = (item: DashboardItem) => translate(KIND_LABEL[item.kind] ?? 'welcomeHome.drawer.kindDocument')
-const statusLabel = (item: DashboardItem) =>
-  item.status ? translate(STATUS_LABEL[item.status] ?? 'welcomeHome.drawer.statusOpen') : ''
-
-const moduleColor = (key: string) => MODULE_COLORS[key as keyof typeof MODULE_COLORS] ?? MODULE_COLORS.knowledge
-
-const groups = computed(() => groupItems(props.items))
-
-/** 一天可能有几十条同类对象（例如批量问答），默认只列前 8 条，其余按需展开。 */
-const GROUP_PREVIEW = 8
-const expandedGroups = ref<Set<number>>(new Set())
-
-function visibleItems(group: DashboardItem[], index: number): DashboardItem[] {
-  return expandedGroups.value.has(index) ? group : group.slice(0, GROUP_PREVIEW)
-}
-
-function toggleGroup(index: number): void {
-  const next = new Set(expandedGroups.value)
-  if (next.has(index)) next.delete(index)
-  else next.add(index)
-  expandedGroups.value = next
-}
-
-/** 整段窗口都没有投入时，曲线只是噪音，直接不画。 */
-const trendHasData = computed(() => props.trend.some((row) => row.total > 0))
+const moduleLabel = (key: ModuleKey) => translate(MODULE_LABEL[key])
+const statusLabel = (status?: string) =>
+  status ? translate(STATUS_LABEL[status] ?? 'welcomeHome.drawer.statusOpen') : ''
+const ratingLabel = (rating: string) => translate(RATING_LABEL[rating] ?? 'welcomeHome.drawer.ratingFuzzy')
 
 const headDate = computed(() => {
-  if (!props.cell) return ''
-  const date = new Date(`${props.cell.date}T00:00:00`)
-  if (Number.isNaN(date.getTime())) return props.cell.date
+  if (!props.date) return ''
+  const date = new Date(`${props.date}T00:00:00`)
+  if (Number.isNaN(date.getTime())) return props.date
   return new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', weekday: 'long' }).format(date)
 })
 
-/** 模块分布行：日历点之外还给出精确数量与去处。 */
-const breakdown = computed(() => {
-  const usage = props.cell?.usage
-  if (!usage) return []
-  const rows = [
-    { key: 'review', count: usage.review.reviewed, path: '/platform/review', extra: usage.review.retention !== null
-      ? translate('welcomeHome.drawer.retention', { value: usage.review.retention }) : '' },
-    { key: 'reading', count: usage.reading.runs, path: '/platform/reading', extra: usage.reading.steps
-      ? translate('welcomeHome.drawer.steps', { value: usage.reading.steps }) : '' },
-    { key: 'knowledge', count: usage.ingest.documents, path: '/platform/knowledge-bases', extra: usage.ingest.chunks
-      ? translate('welcomeHome.drawer.chunks', { value: usage.ingest.chunks }) : '' },
-    { key: 'chat', count: usage.chat.questions, path: '/platform/creatChat', extra: usage.chat.citations
-      ? translate('welcomeHome.drawer.citations', { value: usage.chat.citations }) : '' },
-    { key: 'agent', count: usage.agent.sessions, path: '/platform/agent', extra: '' },
+const clockTime = (iso: string) => {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(date)
+}
+
+/** 概览条：格子上的数字拆成五个模块，每块都能点进去。 */
+const overview = computed(() => {
+  const stats = props.detail?.stats ?? props.cell?.usage
+  if (!stats) return []
+  const rows: Array<{ key: ModuleKey; count: number; path: string; extra: string }> = [
+    { key: 'review', count: stats.review.reviewed, path: '/platform/review', extra: stats.review.retention !== null
+      ? translate('welcomeHome.drawer.retention', { value: stats.review.retention }) : '' },
+    { key: 'reading', count: stats.reading.runs, path: '/platform/reading', extra: stats.reading.steps
+      ? translate('welcomeHome.drawer.steps', { value: stats.reading.steps }) : '' },
+    { key: 'knowledge', count: stats.ingest.documents, path: '/platform/knowledge-bases', extra: stats.ingest.chunks
+      ? translate('welcomeHome.drawer.chunks', { value: stats.ingest.chunks }) : '' },
+    { key: 'chat', count: stats.chat.questions, path: '/platform/creatChat', extra: stats.chat.citations
+      ? translate('welcomeHome.drawer.citations', { value: stats.chat.citations }) : '' },
+    { key: 'agent', count: stats.agent.sessions, path: '/platform/agent', extra: '' },
+    { key: 'skills', count: props.detail?.skills.reduce((sum, row) => sum + row.count, 0) ?? 0,
+      path: '/platform/skills', extra: '' },
   ]
   return rows.filter((row) => row.count > 0)
 })
 
+const totalLabel = computed(() => translate('welcomeHome.drawer.total', { n: props.cell?.total ?? 0 }))
+
+/** 每组默认只列前若干条，繁忙的一天（几十条提问）不至于把抽屉撑成长页。 */
+const PREVIEW = 6
+const expanded = ref<Set<string>>(new Set())
+function toggle(key: string): void {
+  const next = new Set(expanded.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  expanded.value = next
+}
+const shown = <T,>(key: string, rows: T[]): T[] =>
+  expanded.value.has(key) ? rows : rows.slice(0, PREVIEW)
+
+const reviewCards = computed(() => props.detail?.review.cards ?? [])
+const reviewSessions = computed(() => props.detail?.review.sessions ?? [])
+const readingRuns = computed(() => props.detail?.reading ?? [])
+const documents = computed(() => props.detail?.knowledge ?? [])
+const chats = computed(() => props.detail?.chats ?? [])
+const skills = computed(() => props.detail?.skills ?? [])
+
+/** 复习卡片直达卡片视图并定位到那一张（消费端见 ReviewV3.vue 的 ?card=）。 */
+const cardRoute = (cardId: string) => `/platform/review?tab=cards&card=${encodeURIComponent(cardId)}`
+
+/** 整段窗口都没有投入时，曲线只是噪音。 */
+const trendHasData = computed(() => props.trend.some((row) => row.total > 0))
+const hasAnyDetail = computed(
+  () => reviewCards.value.length + readingRuns.value.length + documents.value.length
+    + chats.value.length + skills.value.length + reviewSessions.value.length > 0,
+)
+
 const chartEl = ref<HTMLDivElement | null>(null)
 let chart: echarts.ECharts | null = null
 let observer: ResizeObserver | null = null
+let themeObserver: MutationObserver | null = null
 
 function cssVar(name: string, fallback: string): string {
   if (typeof window === 'undefined') return fallback
@@ -134,13 +160,20 @@ function renderChart() {
     })
     observer = new ResizeObserver(() => chart?.resize())
     observer.observe(chartEl.value)
+    // 抽屉挂在 body 上，主题切换时重画一次，否则柱条还是上一个主题的颜色。
+    themeObserver = new MutationObserver(() => renderChart())
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'theme-mode'] })
   }
   const text = cssVar('--td-text-color-secondary', '#787774')
   const primary = cssVar('--td-text-color-primary', '#292929')
   const border = cssVar('--td-component-stroke', '#e1e4e8')
   const surface = cssVar('--td-bg-color-container', '#ffffff')
-  const selected = props.cell?.date
+  const quiet = cssVar('--td-bg-color-container-hover', '#f2f3f5')
+  // 曲线画的是「当天总投入」，不属于任何单个模块，所以用页面主操作色而不是模块色。
+  const accent = cssVar('--td-brand-color', '#07c05f')
+  const selected = props.date
   chart.setOption({
+    animation: false,
     grid: { left: 4, right: 8, top: 18, bottom: 20, containLabel: true },
     textStyle: { color: text, fontSize: 12 },
     tooltip: {
@@ -175,10 +208,7 @@ function renderChart() {
       type: 'bar',
       data: props.trend.map((row) => ({
         value: row.total,
-        itemStyle: {
-          color: row.date === selected ? cssVar('--landing-accent-ink', '#07c05f') : cssVar('--kb-surface-3', '#eceef1'),
-          borderRadius: 2,
-        },
+        itemStyle: { color: row.date === selected ? accent : quiet, borderRadius: 2 },
       })),
       barMaxWidth: 14,
     }],
@@ -188,16 +218,18 @@ function renderChart() {
 function disposeChart() {
   observer?.disconnect()
   observer = null
+  themeObserver?.disconnect()
+  themeObserver = null
   chart?.dispose()
   chart = null
 }
 
-watch(() => [props.visible, props.cell?.date, props.trend.length], async () => {
+watch(() => [props.visible, props.date, props.state], async () => {
   if (!props.visible) {
     disposeChart()
     return
   }
-  expandedGroups.value = new Set()
+  expanded.value = new Set()
   await nextTick()
   renderChart()
 })
@@ -206,139 +238,261 @@ onBeforeUnmount(disposeChart)
 </script>
 
 <template>
-  <t-drawer
+  <SettingDrawer
     :visible="props.visible"
-    :header="null"
-    :footer="null"
-    placement="right"
-    size="440px"
-    :close-on-overlay-click="true"
-    :close-on-esc-keydown="true"
+    :title="headDate"
+    :description="totalLabel"
+    icon="calendar"
+    width="520px"
+    :min-width="420"
+    :max-width="820"
+    storage-key="wr_landing_day"
+    hide-footer
     @update:visible="(value: boolean) => { if (!value) emit('close') }"
   >
-    <div v-if="props.cell" class="day">
-      <header class="day__head">
-        <div>
-          <p class="day__date">{{ headDate }}</p>
-          <h3 class="day__title">{{ translate('welcomeHome.drawer.total', { n: props.cell.total }) }}</h3>
-        </div>
-        <button class="day__close" type="button" :aria-label="translate('welcomeHome.drawer.close')" @click="emit('close')">
-          <span aria-hidden="true">×</span>
-        </button>
-      </header>
+    <div class="day">
+      <div v-if="props.state === 'loading'" class="day__loading" aria-busy="true">
+        <span v-for="n in 4" :key="n" class="day__sk"></span>
+      </div>
+      <div v-else-if="props.state === 'error'" class="day__notice">
+        <p class="day__error">{{ t('welcomeHome.drawer.error') }}</p>
+        <button class="day__retry" type="button" @click="emit('retry')">{{ t('welcomeHome.drawer.retry') }}</button>
+      </div>
+      <template v-else>
+        <section v-if="overview.length" class="setting-drawer__section">
+          <h4 class="setting-drawer__section-title">{{ t('welcomeHome.drawer.modules') }}</h4>
+          <ul class="day__mods">
+            <li v-for="row in overview" :key="row.key">
+              <button type="button" @click="emit('open', row.path)">
+                <span class="day__dot" :style="{ background: moduleColor(row.key) }" aria-hidden="true"></span>
+                <span class="day__mod-name">{{ moduleLabel(row.key) }}</span>
+                <span class="day__mod-extra">{{ row.extra }}</span>
+                <span class="day__mod-count">{{ row.count }}</span>
+                <ChevronRightIcon size="13px" aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
+        </section>
 
-      <section v-if="breakdown.length" class="day__block">
-        <h4 class="day__label">{{ translate('welcomeHome.drawer.modules') }}</h4>
-        <ul class="day__mods">
-          <li v-for="row in breakdown" :key="row.key">
-            <button type="button" @click="emit('open', row.path)">
-              <span class="day__dot" :style="{ background: moduleColor(row.key) }" aria-hidden="true"></span>
-              <span class="day__mod-name">{{ moduleLabel(row.key) }}</span>
-              <span class="day__mod-extra">{{ row.extra }}</span>
-              <span class="day__mod-count">{{ row.count }}</span>
-              <ChevronRightIcon size="13px" aria-hidden="true" />
-            </button>
-          </li>
-        </ul>
-      </section>
+        <section v-if="trendHasData" class="setting-drawer__section">
+          <h4 class="setting-drawer__section-title">{{ t('welcomeHome.drawer.trend') }}</h4>
+          <div ref="chartEl" class="day__chart"></div>
+        </section>
 
-      <section v-if="trendHasData" class="day__block">
-        <h4 class="day__label">{{ translate('welcomeHome.drawer.trend') }}</h4>
-        <div ref="chartEl" class="day__chart"></div>
-      </section>
+        <p v-if="!hasAnyDetail" class="day__idle">{{ t('welcomeHome.drawer.idle') }}</p>
 
-      <section class="day__block">
-        <h4 class="day__label">{{ translate('welcomeHome.drawer.items') }}</h4>
-        <p v-if="!groups.length" class="day__none">{{ translate('welcomeHome.drawer.noItems') }}</p>
-        <ul v-for="(group, index) in groups" :key="index" class="day__list">
-          <li v-for="item in visibleItems(group, index)" :key="`${item.kind}-${item.id}`">
-            <button type="button" @click="emit('open', itemRoute(item))">
-              <span class="day__dot" :style="{ background: moduleColor(itemModule(item)) }" aria-hidden="true"></span>
-              <span class="day__item-kind">{{ kindLabel(item) }}</span>
-              <span class="day__item-title">{{ item.title }}</span>
-              <span class="day__item-meta">
-                <template v-if="item.count > 1">×{{ item.count }}</template>
-                <template v-if="statusLabel(item)"> · {{ statusLabel(item) }}</template>
-              </span>
-            </button>
-          </li>
-          <li v-if="group.length > GROUP_PREVIEW" class="day__more">
-            <button type="button" @click="toggleGroup(index)">
-              {{ expandedGroups.has(index)
-                ? translate('welcomeHome.drawer.less')
-                : translate('welcomeHome.drawer.more', { n: group.length - GROUP_PREVIEW }) }}
-            </button>
-          </li>
-        </ul>
-        <p v-if="props.items.length >= 800" class="day__none">{{ translate('welcomeHome.drawer.truncated') }}</p>
-      </section>
+        <section v-if="reviewCards.length || reviewSessions.length" class="setting-drawer__section">
+          <h4 class="setting-drawer__section-title">
+            {{ t('welcomeHome.drawer.review') }}
+            <span class="day__count">{{ reviewCards.length }}</span>
+          </h4>
+          <ul v-if="reviewSessions.length" class="day__list">
+            <li v-for="row in reviewSessions" :key="row.id">
+              <button type="button" @click="emit('open', itemRoute(row))">
+                <span class="day__dot" :style="{ background: moduleColor('review') }" aria-hidden="true"></span>
+                <span class="day__item-title">{{ row.title }}</span>
+                <span class="day__item-meta">{{ statusLabel(row.status) }} · {{ row.count }}</span>
+              </button>
+            </li>
+          </ul>
+          <ul class="day__list day__list--cards">
+            <li v-for="row in shown('review', reviewCards)" :key="row.card_id">
+              <button type="button" @click="emit('open', cardRoute(row.card_id))">
+                <span class="day__time">{{ clockTime(row.reviewed_at) }}</span>
+                <span class="day__item-title">{{ row.question }}</span>
+                <span class="day__tag" :class="`is-${row.rating}`">{{ ratingLabel(row.rating) }}</span>
+              </button>
+            </li>
+            <li v-if="reviewCards.length > PREVIEW" class="day__more">
+              <button type="button" @click="toggle('review')">
+                {{ expanded.has('review') ? t('welcomeHome.drawer.less') : t('welcomeHome.drawer.more', { n: reviewCards.length - PREVIEW }) }}
+              </button>
+            </li>
+          </ul>
+        </section>
 
-      <p v-if="!props.cell.total" class="day__idle">{{ translate('welcomeHome.drawer.idle') }}</p>
+        <section v-if="readingRuns.length" class="setting-drawer__section">
+          <h4 class="setting-drawer__section-title">
+            {{ t('welcomeHome.drawer.reading') }}
+            <span class="day__count">{{ readingRuns.length }}</span>
+          </h4>
+          <ul class="day__list">
+            <li v-for="row in shown('reading', readingRuns)" :key="row.run_id" class="day__group">
+              <button type="button" @click="emit('open', `/platform/reading?run_id=${encodeURIComponent(row.run_id)}`)">
+                <span class="day__dot" :style="{ background: moduleColor('reading') }" aria-hidden="true"></span>
+                <span class="day__item-title">{{ row.title }}</span>
+                <span class="day__item-meta">{{ statusLabel(row.status) }} · {{ t('welcomeHome.drawer.steps', { value: row.steps }) }}</span>
+              </button>
+              <p v-if="row.sections.length" class="day__chips">
+                <span v-for="sec in row.sections.slice(0, 6)" :key="sec.section_id" class="day__chip">
+                  {{ sec.section_id }} · {{ sec.actions }}
+                </span>
+              </p>
+              <p v-if="row.notes.questions || row.notes.conclusions || row.notes.terms || row.notes.contradictions" class="day__notes">
+                <span v-if="row.notes.questions">{{ t('welcomeHome.drawer.noteQuestion', { n: row.notes.questions }) }}</span>
+                <span v-if="row.notes.conclusions">{{ t('welcomeHome.drawer.noteConclusion', { n: row.notes.conclusions }) }}</span>
+                <span v-if="row.notes.terms">{{ t('welcomeHome.drawer.noteTerm', { n: row.notes.terms }) }}</span>
+                <span v-if="row.notes.contradictions">{{ t('welcomeHome.drawer.noteContradiction', { n: row.notes.contradictions }) }}</span>
+              </p>
+              <ul v-if="row.annotations.length" class="day__quotes">
+                <li v-for="note in row.annotations.slice(0, 2)" :key="note.id">
+                  <button type="button" @click="emit('open', note.knowledge_id
+                    ? `/platform/knowledge-bases/${encodeURIComponent(note.knowledge_id)}?knowledge_id=${encodeURIComponent(note.knowledge_id)}${note.chunk_id ? `&chunk_id=${encodeURIComponent(note.chunk_id)}` : ''}`
+                    : '/platform/reading')">
+                    「{{ note.quote }}」<span v-if="note.comment"> — {{ note.comment }}</span>
+                  </button>
+                </li>
+              </ul>
+            </li>
+            <li v-if="readingRuns.length > PREVIEW" class="day__more">
+              <button type="button" @click="toggle('reading')">
+                {{ expanded.has('reading') ? t('welcomeHome.drawer.less') : t('welcomeHome.drawer.more', { n: readingRuns.length - PREVIEW }) }}
+              </button>
+            </li>
+          </ul>
+        </section>
+
+        <section v-if="documents.length" class="setting-drawer__section">
+          <h4 class="setting-drawer__section-title">
+            {{ t('welcomeHome.drawer.knowledge') }}
+            <span class="day__count">{{ documents.length }}</span>
+          </h4>
+          <ul class="day__list">
+            <li v-for="row in shown('knowledge', documents)" :key="row.id">
+              <button type="button" @click="emit('open', row.knowledge_base_id
+                ? `/platform/knowledge-bases/${encodeURIComponent(row.knowledge_base_id)}?knowledge_id=${encodeURIComponent(row.id)}`
+                : '/platform/knowledge-bases')">
+                <span class="day__dot" :style="{ background: moduleColor('knowledge') }" aria-hidden="true"></span>
+                <span class="day__item-title">{{ row.title }}</span>
+                <span class="day__item-meta">{{ statusLabel(row.parse_status) }} · {{ t('welcomeHome.drawer.chunks', { value: row.chunks }) }}</span>
+              </button>
+              <p v-if="row.error_message" class="day__error-line">{{ row.error_message }}</p>
+            </li>
+            <li v-if="documents.length > PREVIEW" class="day__more">
+              <button type="button" @click="toggle('knowledge')">
+                {{ expanded.has('knowledge') ? t('welcomeHome.drawer.less') : t('welcomeHome.drawer.more', { n: documents.length - PREVIEW }) }}
+              </button>
+            </li>
+          </ul>
+        </section>
+
+        <section v-if="chats.length" class="setting-drawer__section">
+          <h4 class="setting-drawer__section-title">
+            {{ t('welcomeHome.drawer.chat') }}
+            <span class="day__count">{{ chats.reduce((sum, row) => sum + row.questions, 0) }}</span>
+          </h4>
+          <ul class="day__list">
+            <li v-for="row in shown('chat', chats)" :key="row.session_id" class="day__group">
+              <button type="button" @click="emit('open', `/platform/chat/${encodeURIComponent(row.session_id)}`)">
+                <span class="day__dot" :style="{ background: moduleColor(row.surface === 'agent' ? 'agent' : 'chat') }" aria-hidden="true"></span>
+                <span class="day__item-title">{{ row.title }}</span>
+                <span class="day__item-meta">{{ t('welcomeHome.drawer.questions', { n: row.questions }) }}</span>
+              </button>
+              <ul v-if="row.items.length" class="day__quotes">
+                <li v-for="msg in (expanded.has(`chat:${row.session_id}`) ? row.items : row.items.slice(0, 3))" :key="msg.message_id">
+                  <button type="button" @click="emit('open', `/platform/chat/${encodeURIComponent(row.session_id)}?message_id=${encodeURIComponent(msg.message_id)}`)">
+                    <span class="day__time">{{ clockTime(msg.created_at) }}</span>{{ msg.excerpt }}
+                  </button>
+                </li>
+                <li v-if="row.items.length > 3" class="day__more">
+                  <button type="button" @click="toggle(`chat:${row.session_id}`)">
+                    {{ expanded.has(`chat:${row.session_id}`)
+                      ? t('welcomeHome.drawer.less')
+                      : t('welcomeHome.drawer.more', { n: row.items.length - 3 }) }}
+                  </button>
+                </li>
+              </ul>
+            </li>
+            <li v-if="chats.length > PREVIEW" class="day__more">
+              <button type="button" @click="toggle('chat')">
+                {{ expanded.has('chat') ? t('welcomeHome.drawer.less') : t('welcomeHome.drawer.more', { n: chats.length - PREVIEW }) }}
+              </button>
+            </li>
+          </ul>
+        </section>
+
+        <section v-if="skills.length" class="setting-drawer__section">
+          <h4 class="setting-drawer__section-title">
+            {{ t('welcomeHome.drawer.skills') }}
+            <span class="day__count">{{ skills.reduce((sum, row) => sum + row.count, 0) }}</span>
+          </h4>
+          <ul class="day__list">
+            <li v-for="row in skills" :key="row.skill_name">
+              <button type="button" @click="emit('open', '/platform/skills')">
+                <span class="day__dot" :style="{ background: moduleColor('skills') }" aria-hidden="true"></span>
+                <span class="day__item-title">{{ row.skill_name }}</span>
+                <span class="day__item-meta">{{ t('welcomeHome.drawer.calls', { n: row.count }) }}</span>
+              </button>
+            </li>
+          </ul>
+        </section>
+      </template>
     </div>
-  </t-drawer>
+  </SettingDrawer>
 </template>
 
 <style scoped>
 .day {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 4px 0 24px;
+  gap: 4px;
+  padding-bottom: 24px;
 }
-.day__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--kb-hairline, #e1e4e8);
-}
-.day__date {
-  margin: 0;
-  font-size: 13px;
-  color: var(--kb-ink-subtle, #787774);
-}
-.day__title {
-  margin: 4px 0 0;
-  font-size: 19px;
-  font-weight: 600;
-  color: var(--kb-ink, #292929);
-}
-.day__close {
-  border: 1px solid var(--kb-hairline, #e1e4e8);
-  background: transparent;
-  border-radius: 4px;
-  width: 26px;
-  height: 26px;
-  font-size: 16px;
-  line-height: 1;
-  color: var(--kb-ink-subtle, #787774);
-  cursor: pointer;
-}
-.day__close:hover {
-  color: var(--kb-ink, #292929);
-  border-color: var(--kb-hairline-strong, #cfd3d9);
-}
-.day__block {
+.day__loading {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  padding: 8px 0;
 }
-.day__label {
+.day__sk {
+  display: block;
+  height: 16px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--td-bg-color-container-hover) 0%, var(--td-bg-color-component) 40%, var(--td-bg-color-container-hover) 80%);
+  background-size: 200% 100%;
+  animation: day-shimmer 1.4s ease-in-out infinite;
+}
+.day__sk:nth-child(2) { width: 70%; }
+.day__sk:nth-child(3) { width: 85%; }
+@keyframes day-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -20% 0; }
+}
+.day__notice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+.day__error {
   margin: 0;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--kb-ink-subtle, #787774);
+  font-size: 13px;
+  color: var(--td-error-color, #b5200d);
+}
+.day__retry {
+  align-self: flex-start;
+  border: 1px solid var(--td-component-stroke);
+  background: transparent;
+  border-radius: 4px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--td-text-color-secondary);
+  cursor: pointer;
+}
+.day__retry:hover {
+  color: var(--td-text-color-primary);
+  border-color: var(--td-component-border);
 }
 .day__mods,
-.day__list {
+.day__list,
+.day__quotes {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 .day__mods button,
 .day__list button {
@@ -352,29 +506,27 @@ onBeforeUnmount(disposeChart)
   background: transparent;
   text-align: left;
   cursor: pointer;
-  color: var(--kb-ink, #292929);
+  color: var(--td-text-color-primary);
   font-size: 13px;
 }
 .day__mods button:hover,
 .day__list button:hover {
-  background: var(--kb-surface-2, #f5f6f7);
+  background: var(--td-bg-color-container-hover);
 }
 .day__dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: 2px;
   flex: none;
 }
-.day__mod-name,
-.day__item-kind {
+.day__mod-name {
   flex: none;
-  color: var(--kb-ink-subtle, #787774);
   min-width: 52px;
 }
 .day__mod-extra {
   flex: 1;
   font-size: 12px;
-  color: var(--kb-ink-muted, #9b9a97);
+  color: var(--td-text-color-placeholder);
 }
 .day__mod-count {
   font-variant-numeric: tabular-nums;
@@ -382,44 +534,129 @@ onBeforeUnmount(disposeChart)
 }
 .day__item-title {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .day__item-meta {
+  flex: none;
   font-size: 12px;
-  color: var(--kb-ink-muted, #9b9a97);
+  color: var(--td-text-color-placeholder);
   font-variant-numeric: tabular-nums;
 }
-.day__list {
-  border-top: 1px solid var(--kb-hairline, #e1e4e8);
-  padding-top: 6px;
+.day__time {
+  flex: none;
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
+  font-variant-numeric: tabular-nums;
+  margin-right: 8px;
+}
+.day__count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--td-text-color-placeholder);
+}
+.day__list--cards button {
+  font-size: 12.5px;
+}
+.day__tag {
+  flex: none;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+}
+.day__tag.is-easy,
+.day__tag.is-remembered {
+  color: var(--td-success-color, #096d48);
+  background: color-mix(in srgb, var(--td-success-color, #096d48) 10%, transparent);
+}
+.day__tag.is-fuzzy {
+  color: var(--td-warning-color, #895503);
+  background: color-mix(in srgb, var(--td-warning-color, #895503) 12%, transparent);
+}
+.day__tag.is-forgot {
+  color: var(--td-error-color, #b5200d);
+  background: color-mix(in srgb, var(--td-error-color, #b5200d) 10%, transparent);
+}
+.day__group {
+  padding-bottom: 4px;
+}
+.day__chips,
+.day__notes {
+  margin: 0;
+  padding: 0 8px 2px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
+}
+.day__chip {
+  border: 1px solid var(--td-component-stroke);
+  border-radius: 3px;
+  padding: 0 5px;
+  font-variant-numeric: tabular-nums;
+}
+.day__quotes {
+  padding-left: 24px;
+}
+.day__quotes button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 3px 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--td-text-color-secondary);
+  cursor: pointer;
+  border-radius: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.day__quotes button:hover {
+  color: var(--td-text-color-primary);
+  background: var(--td-bg-color-container-hover);
+}
+.day__error-line {
+  margin: 0;
+  padding: 0 8px 4px 24px;
+  font-size: 12px;
+  color: var(--td-error-color, #b5200d);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .day__more button {
   border: 0;
   background: transparent;
-  padding: 6px 8px;
+  padding: 5px 8px;
   font-size: 12px;
-  color: var(--kb-ink-muted, #9b9a97);
+  color: var(--td-text-color-placeholder);
   cursor: pointer;
   border-radius: 4px;
 }
 .day__more button:hover {
-  color: var(--kb-ink, #292929);
-  background: var(--kb-surface-2, #f5f6f7);
+  color: var(--td-text-color-primary);
+  background: var(--td-bg-color-container-hover);
 }
 .day__chart {
   height: 132px;
   width: 100%;
 }
-.day__none,
 .day__idle {
   margin: 0;
+  padding: 4px 0 8px;
   font-size: 13px;
-  color: var(--kb-ink-muted, #9b9a97);
+  color: var(--td-text-color-placeholder);
 }
-.day__idle {
-  padding-top: 4px;
-  border-top: 1px solid var(--kb-hairline, #e1e4e8);
+@media (prefers-reduced-motion: reduce) {
+  .day__sk {
+    animation: none;
+  }
 }
 </style>

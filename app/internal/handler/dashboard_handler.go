@@ -22,7 +22,7 @@ func NewDashboardHandler(service interfaces.DashboardService) *DashboardHandler 
 
 // Daily godoc
 // @Summary      首页看板按天聚合
-// @Description  按 owner 本地日历天聚合复习、精读、入库、问答与智能体活动，并返回可跳转对象清单
+// @Description  按 owner 本地日历天聚合复习、精读、入库、问答与智能体活动，只回计数，明细走 /dashboard/day
 // @Tags         看板
 // @Accept       json
 // @Produce      json
@@ -52,4 +52,27 @@ func (h *DashboardHandler) Daily(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": snapshot})
+}
+
+// Day godoc
+// @Summary      首页看板单日明细
+// @Description  返回某一天的活动计数与当天对象：复习卡片与评分、提问正文摘要、精读章节与笔记、文档解析失败原因、技能调用
+// @Tags         看板
+// @Accept       json
+// @Produce      json
+// @Security     Bearer
+// @Param        date query string false "日期 YYYY-MM-DD，留空表示当天"
+// @Param        tz query string false "IANA 时区名，例如 Asia/Shanghai"
+// @Router       /dashboard/day [get]
+func (h *DashboardHandler) Day(c *gin.Context) {
+	req := &types.DayRequest{
+		Date: c.Query("date"),
+		Zone: c.Query("tz"),
+	}
+	detail, err := h.service.GetDayDetail(c.Request.Context(), req)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": detail})
 }

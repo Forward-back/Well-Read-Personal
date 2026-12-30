@@ -7368,7 +7368,6 @@ export default {
     },
     resume: {
       title: '继续',
-      note: '最近的精读、复习、问答与知识库',
       empty: '还没有活动记录，先收一篇文档。',
       emptyChat: '提第一个问题',
       emptyIngest: '创建知识库',
@@ -7391,7 +7390,6 @@ export default {
     },
     forecast: {
       title: '未来 7 天到期',
-      note: '按天统计',
       empty: '未来 7 天没有到期卡片。',
       error: '到期预测读取失败',
       today: '今天到期 {count} 张'
@@ -7420,12 +7418,9 @@ export default {
     },
     cal: {
       title: '近 {days} 天投入',
-      note: '每格 = 当天动作的对象数，点开看明细',
       empty: '这段时间还没有活动记录。',
       error: '日历读取失败',
       stat: '活跃 {active} 天 · 共 {total} 项 · 最长连续 {streak} 天',
-      hint: '方向键换天，回车看明细',
-      truncated: '对象过多，明细仅保留最近 800 条',
       cellAria: '{date}，{total} 项活动',
       legend: {
         review: '复习',
@@ -7438,32 +7433,39 @@ export default {
     },
     drawer: {
       total: '共 {n} 项投入',
-      close: '关闭',
       modules: '模块分布',
       trend: '近 14 天曲线',
-      items: '当天对象',
-      noItems: '这天没有可跳转的对象。',
+      error: '当天明细读取失败',
+      retry: '重试',
       more: '展开其余 {n} 条',
       less: '收起',
       idle: '这天没有记录，换个日子看看。',
-      truncated: '更早的对象已省略',
       retention: '保持率 {value}%',
       steps: '{value} 步推进',
       chunks: '{value} 个分块',
       citations: '{value} 次引用',
-      kindSession: '复习会话',
-      kindCard: '卡片',
-      kindReading: '精读',
-      kindDocument: '文档',
-      kindChat: '问答',
-      kindAgent: '智能体',
+      review: '复习',
+      reading: '精读',
+      knowledge: '入库文档',
+      chat: '问答',
+      skills: '技能调用',
+      questions: '{n} 次提问',
+      calls: '{n} 次调用',
+      noteQuestion: '{n} 个问题是',
+      noteConclusion: '{n} 条结论',
+      noteTerm: '{n} 个术语',
+      noteContradiction: '{n} 处矛盾',
       statusFinished: '已完成',
       statusFailed: '失败',
       statusProcessing: '处理中',
       statusPending: '待处理',
       statusStopped: '已中断',
       statusExpired: '已过期',
-      statusOpen: '进行中'
+      statusOpen: '进行中',
+      ratingEasy: '秒答',
+      ratingRemembered: '想起来',
+      ratingFuzzy: '想得慢',
+      ratingForgot: '忘记'
     },
     jumps: {
       title: '入口',
@@ -7475,9 +7477,7 @@ export default {
       apiAccess: '外部接入'
     },
     foot: {
-      local: '全部数据保存在本机',
-      version: '版本 {version} · 迁移 {db}',
-      keys: '按 {modifier} K 唤起命令面板'
+      version: '版本 {version} · 迁移 {db}'
     },
     time: {
       justNow: '刚刚',

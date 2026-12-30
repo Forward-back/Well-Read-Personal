@@ -4,10 +4,10 @@ import {
   buildCells,
   dayMarks,
   dayTotal,
-  groupItems,
   itemModule,
   itemRoute,
   levelOf,
+  moduleColor,
 } from './landingBoard.ts'
 import type { DailyUsage, DashboardItem } from '@/api/dashboard'
 
@@ -40,7 +40,9 @@ test('dayMarks drops idle modules and leads with the biggest投入', () => {
     chat: { ...usage('').chat, questions: 9 },
   }))
   assert.deepEqual(marks.map((mark) => mark.key), ['chat', 'review'])
-  assert.equal(marks[0].color, '#2f6fed')
+  // 颜色走全局 token，hex 只作缺失时的兜底，teleport 出去的抽屉也取得到。
+  assert.equal(marks[0].color, 'var(--wr-mod-chat, #2f6fed)')
+  assert.equal(moduleColor('reading'), 'var(--wr-mod-reading, #7a5af8)')
   assert.deepEqual(dayMarks(usage('2026-12-30')), [])
 })
 
@@ -60,8 +62,10 @@ test('buildCells pads the grid so the first day lands on its weekday (Monday fir
   ], '2026-12-28')
   assert.equal(cells.length, 2, 'a Monday start needs no leading blanks')
   assert.equal(cells[0].isToday, true)
+  assert.equal(cells[0].isFuture, false)
   assert.equal(cells[0].level, 4, 'the window peak is the darkest band')
   assert.equal(cells[1].isGap, true, 'an idle day stays a gap, not a zero')
+  assert.equal(cells[1].isFuture, true, 'a day after today is future, not a hatched gap')
   // 2026-12-29 is a Tuesday, so a window starting there gets one blank column.
   const shifted = buildCells([usage('2026-12-29')], '2026-12-29')
   assert.equal(shifted.length, 2)
@@ -76,25 +80,14 @@ test('every dashboard item routes to a functional page', () => {
   assert.equal(itemRoute({ ...base, kind: 'agent_session', id: 'a-1' }), '/platform/agent?session=a-1')
   assert.equal(
     itemRoute({ ...base, kind: 'document', id: 'k-1', knowledge_base_id: 'kb-1' }),
-    '/platform/knowledge-bases/kb-1?knowledge=k-1',
+    '/platform/knowledge-bases/kb-1?knowledge_id=k-1',
   )
   assert.equal(itemRoute({ ...base, kind: 'document', id: 'k-1' }), '/platform/knowledge-bases')
-  assert.equal(itemRoute({ ...base, kind: 'review_card', id: 'c-1' }), '/platform/review')
+  assert.equal(itemRoute({ ...base, kind: 'review_card', id: 'c-1' }), '/platform/review?tab=cards&card=c-1')
 })
 
 test('itemModule maps kinds onto the locked module colours', () => {
   assert.equal(itemModule({ kind: 'review_session' } as DashboardItem), 'review')
   assert.equal(itemModule({ kind: 'document' } as DashboardItem), 'knowledge')
   assert.equal(itemModule({ kind: 'agent_session' } as DashboardItem), 'agent')
-})
-
-test('groupItems buckets by module in投入 order', () => {
-  const groups = groupItems([
-    { date: 'd', kind: 'chat_session', id: 's-1', title: '会话' },
-    { date: 'd', kind: 'review_card', id: 'c-1', title: '卡片', count: 3 },
-    { date: 'd', kind: 'review_card', id: 'c-2', title: '卡片多', count: 9 },
-    { date: 'd', kind: 'reading_run', id: 'r-1', title: '精读' },
-  ] as DashboardItem[])
-  assert.deepEqual(groups.map((group) => itemModule(group[0])), ['review', 'reading', 'chat'])
-  assert.deepEqual(groups[0].map((item) => item.id), ['c-2', 'c-1'])
 })

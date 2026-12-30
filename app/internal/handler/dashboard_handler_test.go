@@ -18,6 +18,8 @@ import (
 type stubDashboardService struct {
 	snapshot *types.DashboardSnapshot
 	req      *types.DashboardRequest
+	detail   *types.DayDetail
+	dayReq   *types.DayRequest
 	err      error
 }
 
@@ -29,6 +31,16 @@ func (s *stubDashboardService) GetSnapshot(
 		return nil, s.err
 	}
 	return s.snapshot, nil
+}
+
+func (s *stubDashboardService) GetDayDetail(
+	_ context.Context, req *types.DayRequest,
+) (*types.DayDetail, error) {
+	s.dayReq = req
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.detail, nil
 }
 
 func TestDashboardHandlerDaily(t *testing.T) {
@@ -47,7 +59,7 @@ func TestDashboardHandlerDaily(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code)
 	var body struct {
-		Success bool                   `json:"success"`
+		Success bool                    `json:"success"`
 		Data    types.DashboardSnapshot `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
@@ -89,4 +101,48 @@ func TestDashboardHandlerDailyPropagatesServiceError(t *testing.T) {
 	// only records them on the context.
 	require.Len(t, c.Errors, 1)
 	assert.Contains(t, c.Errors[0].Error(), "无效的时区")
+}
+
+func TestDashboardHandlerDay(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(
+		http.MethodGet, "/api/v1/dashboard/day?date=2026-12-21&tz=Asia/Shanghai", nil,
+	)
+	h := NewDashboardHandler(&stubDashboardService{detail: &types.DayDetail{
+		Date: "2026-12-21", Zone: "Asia/Shanghai",
+		Chats: []*types.DayConversation{{SessionID: "s-1", Title: "退款问答", Questions: 60}},
+	}})
+
+	h.Day(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var body struct {
+		Success bool            `json:"success"`
+		Data    types.DayDetail `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.True(t, body.Success)
+	require.Len(t, body.Data.Chats, 1)
+	assert.Equal(t, int64(60), body.Data.Chats[0].Questions)
+
+	stub := h.service.(*stubDashboardService)
+	assert.Equal(t, "2026-12-21", stub.dayReq.Date)
+	assert.Equal(t, "Asia/Shanghai", stub.dayReq.Zone)
+}
+
+func TestDashboardHandlerDayPropagatesServiceError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/dashboard/day?date=bad", nil)
+	h := NewDashboardHandler(&stubDashboardService{
+		err: errors.NewBadRequestError("日期格式应为 YYYY-MM-DD: bad"),
+	})
+
+	h.Day(c)
+
+	require.Len(t, c.Errors, 1)
+	assert.Contains(t, c.Errors[0].Error(), "日期格式应为")
 }

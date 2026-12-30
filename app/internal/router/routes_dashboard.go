@@ -15,5 +15,6 @@ func RegisterDashboardRoutes(r *gin.RouterGroup, h *handler.DashboardHandler) {
 	dashboard := r.Group("/dashboard")
 	{
 		dashboard.GET("/daily", h.Daily)
+		dashboard.GET("/day", h.Day)
 	}
 }

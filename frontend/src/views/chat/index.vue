@@ -63,7 +63,8 @@
                             </usermsg>
                         </div>
                         <div v-if="session.role == 'assistant' && shouldRenderAssistantMessage(session)"
-                            class="message-row" :data-message-id="session.id || undefined">
+                            class="message-row" :data-message-id="session.id || undefined"
+                            :class="{ 'is-minimap-target': session.id && session.id === minimapTargetId }">
                             <botmsg :content="session.content" :session="session" :session-id="session_id"
                                 :user-query="getUserQuery(index)" @scroll-bottom="scrollToBottom"
                                 :isFirstEnter="isFirstEnter"
@@ -314,6 +315,32 @@ const jumpToQuestion = (id) => {
     }, 1200)
 }
 
+// 首页「当天明细」带 ?message_id= 跳进来时，先记下并清掉参数，
+// 等首屏消息渲染完（onAfterMsgList）再复用 jumpToQuestion 滚过去闪一下。
+const deepLinkMessageId = ref('');
+let deepLinkConsumed = false;
+
+const takeDeepLinkMessageId = () => {
+    const id = route.query.message_id;
+    if (typeof id !== 'string' || !id) return;
+    deepLinkMessageId.value = id;
+    const query = { ...route.query };
+    delete query.message_id;
+    void router.replace({ query });
+};
+
+const consumeDeepLinkMessage = () => {
+    const id = deepLinkMessageId.value;
+    if (!id || deepLinkConsumed) return;
+    deepLinkConsumed = true;
+    deepLinkMessageId.value = '';
+    nextTick(() => {
+        // 分页更靠后的消息首屏没渲染出来，jumpToQuestion 找不到节点就不动，
+        // 列表停在原本的底部；这里不为它额外发一次翻页请求。
+        jumpToQuestion(id);
+    });
+};
+
 const handleKBEditorSuccess = (kbId) => {
     navigateToKnowledgeBaseList(kbId)
 }
@@ -541,6 +568,8 @@ const {
     debug: import.meta.env.DEV,
     onAfterMsgList: async () => {
         activitySessionId.value = String(session_id.value);
+        // 首屏消息已经排好了，这里跳一次深链落点；放在续流之前，免得被 continue-stream 的等待拖住。
+        consumeDeepLinkMessage();
         for (const message of messagesList) {
             if (message.role === 'assistant' && message.is_completed && message.suggestionSet === undefined) {
                 void loadFollowUpSuggestions(message, false);
@@ -1396,6 +1425,8 @@ onMounted(async () => {
         scrollLock.value = false;
         hasMoreHistory.value = true;
         historyLoadingMore.value = false;
+        // 带 ?message_id= 进来的历史加载才需要定位；参数先清掉，刷新不会再跳一次。
+        takeDeepLinkMessageId();
         let data = {
             session_id: session_id.value,
             created_at: '',

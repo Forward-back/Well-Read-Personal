@@ -105,7 +105,10 @@ html[theme-mode="dark"] .app-shell--landing .app-window__content > * {
 /* TDesign teleports dialogs and popups to <body>, outside the shell scope, so
    mirror the dark Linear tokens while a migrated feature is mounted. */
 html[theme-mode="dark"]:has(.app-shell:is([data-feature="knowledge"], [data-feature="chat"])) .t-dialog__ctx,
-html[theme-mode="dark"]:has(.app-shell:is([data-feature="knowledge"], [data-feature="chat"])) .t-popup {
+html[theme-mode="dark"]:has(.app-shell:is([data-feature="knowledge"], [data-feature="chat"])) .t-popup,
+html[theme-mode="dark"]:has(.app-shell--landing) .t-dialog__ctx,
+html[theme-mode="dark"]:has(.app-shell--landing) .t-popup,
+html[theme-mode="dark"]:has(.app-shell--landing) .t-drawer__ctx {
   --td-bg-color-container: #0f1011;
   --td-bg-color-container-select: #141516;
   --td-bg-color-container-hover: #141516;
@@ -129,4 +132,23 @@ html[theme-mode="dark"]:has(.app-shell:is([data-feature="knowledge"], [data-feat
 .app-shell:is([data-feature="knowledge"], [data-feature="chat"], .app-shell--landing) .t-select .t-input,
 .app-shell:is([data-feature="knowledge"], [data-feature="chat"], .app-shell--landing) .t-textarea__inner {
   border-radius: 4px;
+}
+
+/* 模块识别色（ADR 0021 决策 9）：只用于数据可视化与类型标记，不改各页主操作色。
+   定义在 html 上，teleport 到 body 的抽屉与浮层才取得到；暗色整体提亮一档。 */
+html[theme-mode="light"] {
+  --wr-mod-chat: #2f6fed;
+  --wr-mod-knowledge: #07c05f;
+  --wr-mod-reading: #7a5af8;
+  --wr-mod-review: #b76e00;
+  --wr-mod-skills: #0f7b6c;
+  --wr-mod-agent: #0f4a85;
+}
+html[theme-mode="dark"] {
+  --wr-mod-chat: #7aa2ff;
+  --wr-mod-knowledge: #5edb95;
+  --wr-mod-reading: #a78bfa;
+  --wr-mod-review: #e8b339;
+  --wr-mod-skills: #4fd1c5;
+  --wr-mod-agent: #74b9ff;
 }

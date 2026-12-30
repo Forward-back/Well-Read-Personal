@@ -38,7 +38,11 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
-const activeView = ref<'today' | 'cards' | 'stats'>(viewFromQuery(route.query.tab))
+// 首页「当天明细」可以带 ?card= 直接跳某一张卡：这时先落在「卡片」页，交给 ReviewCardsView 定位那一行。
+const focusCardId = ref(typeof route.query.card === 'string' ? route.query.card : '')
+const activeView = ref<'today' | 'cards' | 'stats'>(
+  focusCardId.value ? 'cards' : viewFromQuery(route.query.tab),
+)
 function viewFromQuery(value: unknown): 'today' | 'cards' | 'stats' {
   return value === 'cards' || value === 'stats' ? value : 'today'
 }
@@ -435,6 +439,18 @@ function maybeResumeFromQuery() {
   void router.replace({ query })
 }
 
+/**
+ * 消费首页跳来的 ?card=：地址栏只留 tab=cards，避免刷新或切标签时重复定位。
+ * 真正找出那一行的活由 ReviewCardsView 做，它手里才有列表。
+ */
+function maybeTakeOverCardDeepLink() {
+  if (!focusCardId.value) return
+  const query = { ...route.query }
+  delete query.card
+  query.tab = 'cards'
+  void router.replace({ query })
+}
+
 function openCreateGroup(parentId: string) {
   groupDialogMode.value = 'create'
   groupParentId.value = parentId
@@ -518,6 +534,7 @@ watch(() => route.query.tab, (tab) => {
 })
 
 onMounted(() => {
+  maybeTakeOverCardDeepLink()
   void refresh().then(() => {
     maybeResumeFromQuery()
   })
@@ -602,9 +619,11 @@ onMounted(() => {
         v-if="!generateVisible && !reviewVisible && activeView === 'cards'"
         :flat-groups="flatGroups"
         :initial-group-id="selectedGroupId"
+        :focus-card-id="focusCardId"
         @review-card="handleCardReview"
         @updated="refreshAfterCardChange"
         @detail="cardsDetail = $event"
+        @focus-consumed="focusCardId = ''"
       />
 
       <ReviewStatsView

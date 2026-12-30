@@ -7,17 +7,37 @@
  */
 import type { DailyUsage, DashboardItem, DashboardItemKind } from '@/api/dashboard'
 
-/** 模块色：只用于数据可视化与类型标记，不改各页主操作色。 */
-export const MODULE_COLORS = {
+/**
+ * 模块色：只用于数据可视化与类型标记，不改各页主操作色。
+ *
+ * 颜色取 `--wr-mod-*`（在 `.landing` 上定义，亮暗两套），hex 只是变量缺失时的兜底，
+ * 这样调板或改主题不必回来改这里。
+ */
+export const MODULE_VARS = {
+  chat: '--wr-mod-chat',
+  knowledge: '--wr-mod-knowledge',
+  reading: '--wr-mod-reading',
+  review: '--wr-mod-review',
+  skills: '--wr-mod-skills',
+  agent: '--wr-mod-agent',
+} as const
+
+/** hex 兜底值，与 `--wr-mod-*` 的亮色默认一致。 */
+export const MODULE_FALLBACK = {
   chat: '#2f6fed',
   knowledge: '#07c05f',
   reading: '#7a5af8',
   review: '#b76e00',
   skills: '#0f7b6c',
-  agent: '#0F4A85',
+  agent: '#0f4a85',
 } as const
 
-export type ModuleKey = keyof typeof MODULE_COLORS
+export type ModuleKey = keyof typeof MODULE_VARS
+
+/** 给 CSS / ECharts 用的颜色表达式。 */
+export function moduleColor(key: ModuleKey): string {
+  return `var(${MODULE_VARS[key]}, ${MODULE_FALLBACK[key]})`
+}
 
 export interface BoardMark {
   key: ModuleKey
@@ -31,6 +51,8 @@ export interface BoardCell {
   /** 0 = 周一 … 6 = 周日，用于周一起始的网格对齐。 */
   weekday: number
   isToday: boolean
+  /** 晚于今天：日期数字压暗，不算断档。 */
+  isFuture: boolean
   /** 窗口内没有数据（含未来日）：画斜纹，不画 0。 */
   isGap: boolean
   total: number
@@ -59,11 +81,11 @@ export function dayTotal(usage: DailyUsage | null): number {
 export function dayMarks(usage: DailyUsage | null): BoardMark[] {
   if (!usage) return []
   const marks: BoardMark[] = [
-    { key: 'review', color: MODULE_COLORS.review, count: usage.review.reviewed },
-    { key: 'reading', color: MODULE_COLORS.reading, count: usage.reading.runs },
-    { key: 'knowledge', color: MODULE_COLORS.knowledge, count: usage.ingest.documents },
-    { key: 'chat', color: MODULE_COLORS.chat, count: usage.chat.questions },
-    { key: 'agent', color: MODULE_COLORS.agent, count: usage.agent.sessions },
+    { key: 'review', color: moduleColor('review'), count: usage.review.reviewed },
+    { key: 'reading', color: moduleColor('reading'), count: usage.reading.runs },
+    { key: 'knowledge', color: moduleColor('knowledge'), count: usage.ingest.documents },
+    { key: 'chat', color: moduleColor('chat'), count: usage.chat.questions },
+    { key: 'agent', color: moduleColor('agent'), count: usage.agent.sessions },
   ]
   return marks.filter((mark) => mark.count > 0).sort((a, b) => b.count - a.count)
 }
@@ -84,6 +106,7 @@ export function levelOf(total: number, max: number): number {
  */
 export function buildCells(days: DailyUsage[], todayIso: string): BoardCell[] {
   const max = days.reduce((peak, day) => Math.max(peak, dayTotal(day)), 0)
+  const todayAt = new Date(`${todayIso}T00:00:00`).getTime()
   const cells: BoardCell[] = []
   days.forEach((usage) => {
     const weekday = (new Date(`${usage.date}T00:00:00`).getDay() + 6) % 7
@@ -93,6 +116,7 @@ export function buildCells(days: DailyUsage[], todayIso: string): BoardCell[] {
       day: Number(usage.date.slice(8, 10)),
       weekday,
       isToday: usage.date === todayIso,
+      isFuture: new Date(`${usage.date}T00:00:00`).getTime() > todayAt,
       isGap: total === 0,
       total,
       level: levelOf(total, max),
@@ -108,6 +132,7 @@ export function buildCells(days: DailyUsage[], todayIso: string): BoardCell[] {
       day: 0,
       weekday: i,
       isToday: false,
+      isFuture: false,
       isGap: true,
       total: 0,
       level: 0,
@@ -142,29 +167,14 @@ export function itemRoute(item: DashboardItem): string {
       return `/platform/agent?session=${encodeURIComponent(item.id)}`
     case 'document':
       return item.knowledge_base_id
-        ? `/platform/knowledge-bases/${encodeURIComponent(item.knowledge_base_id)}?knowledge=${encodeURIComponent(item.id)}`
+        ? `/platform/knowledge-bases/${encodeURIComponent(item.knowledge_base_id)}?knowledge_id=${encodeURIComponent(item.id)}`
         : '/platform/knowledge-bases'
+    case 'review_card':
+      return `/platform/review?tab=cards&card=${encodeURIComponent(item.id)}`
     default:
       return '/platform/review'
   }
 }
 
-/** 抽屉里的分组顺序：与日历点一致，投入多的在前。 */
-export function groupItems(items: DashboardItem[]): DashboardItem[][] {
-  const order: ModuleKey[] = ['review', 'reading', 'knowledge', 'chat', 'agent']
-  const buckets = new Map<ModuleKey, DashboardItem[]>()
-  items.forEach((item) => {
-    const key = itemModule(item)
-    const bucket = buckets.get(key)
-    if (bucket) bucket.push(item)
-    else buckets.set(key, [item])
-  })
-  const groups: DashboardItem[][] = []
-  order.forEach((key) => {
-    const bucket = buckets.get(key)
-    if (bucket?.length) groups.push(bucket.sort(
-      (a, b) => (b.count ?? 0) - (a.count ?? 0) || a.title.localeCompare(b.title),
-    ))
-  })
-  return groups
-}
+/** 抽屉分组的固定顺序，与日历色点一致。 */
+export const MODULE_ORDER: ModuleKey[] = ['review', 'reading', 'knowledge', 'chat', 'agent', 'skills']

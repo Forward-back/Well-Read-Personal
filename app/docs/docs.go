@@ -1698,7 +1698,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "按 owner 本地日历天聚合复习、精读、入库、问答与智能体活动，并返回可跳转对象清单",
+                "description": "按 owner 本地日历天聚合复习、精读、入库、问答与智能体活动，只回计数，明细走 /dashboard/day",
                 "consumes": [
                     "application/json"
                 ],
@@ -1726,6 +1726,41 @@ const docTemplate = `{
                         "type": "integer",
                         "description": "回看天数，默认 30，上限 120",
                         "name": "days",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA 时区名，例如 Asia/Shanghai",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/dashboard/day": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "返回某一天的活动计数与当天对象：复习卡片与评分、提问正文摘要、精读章节与笔记、文档解析失败原因、技能调用",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "看板"
+                ],
+                "summary": "首页看板单日明细",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "日期 YYYY-MM-DD，留空表示当天",
+                        "name": "date",
                         "in": "query"
                     },
                     {
