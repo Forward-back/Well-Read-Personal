@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 文档治理静态门禁：相对链接可达性 + 文档状态字段合法性。
+// 文档治理静态门禁：相对链接可达性 + 文档状态字段合法性（含 ADR front-matter 状态与取代链）。
 // 用法：node scripts/check-doc-links.mjs   只读检查，发现违规退出码 1。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,6 +8,9 @@ const root = path.resolve(import.meta.dirname, '..')
 const SCAN_DIRS = ['docs', 'app', 'frontend', 'rag', 'mcp', 'deployments', 'scripts']
 const SCAN_ROOT_FILES = ['CLAUDE.md', 'README.md', 'AGENTS.md']
 const ALLOWED_STATUS = ['当前', '优化中', '重构中', '规划', '历史']
+// ADR 用 YAML front-matter 的英文状态词表（docs/06-架构决策），与正文 `状态：` 双轨但同样受门禁校验。
+const ALLOWED_ADR_STATUS = ['accepted', 'proposed', 'superseded', 'deprecated']
+const ADR_SUPERSEDED_LINK = /\]\((?:\.\/)?0\d{3}-[^)]+\.md/
 const DOC_RULE = /^docs\/0[1-3]-/
 // 依赖目录、构建产物与第三方内容不属于本仓文档治理范围。
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', '__pycache__', '.venv', 'venv', 'site-packages', '.pytest_cache', 'vendor'])
@@ -35,6 +38,42 @@ for (const f of SCAN_ROOT_FILES) {
   if (fs.existsSync(abs)) files.push(abs)
 }
 
+// ADR front-matter 状态校验：词表合法 + superseded 必须就地指向取代它的 ADR。
+function checkAdrStatus(abs, rel, lines) {
+  if (!rel.startsWith('docs/06-架构决策/')) return
+  if ((lines[0] || '').trim() !== '---') {
+    // 允许另一种写法：正文头 `> 状态：当前`（0020/0021 采用），由主循环的中文词表校验。
+    if (/状态\s*[:：]/.test(lines.slice(0, 15).join('\n'))) return
+    badStatus.push({ rel, line: 1, value: '(ADR 既无 front-matter status，也无正文状态行)' })
+    return
+  }
+  let end = -1
+  for (let i = 1; i < Math.min(lines.length, 20); i += 1) {
+    if (lines[i].trim() === '---') { end = i; break }
+  }
+  if (end === -1) {
+    badStatus.push({ rel, line: 1, value: '(ADR front-matter 未闭合)' })
+    return
+  }
+  let seen = null
+  for (let i = 1; i < end; i += 1) {
+    const m = lines[i].match(/^status:\s*(\S+)\s*$/)
+    if (!m) continue
+    seen = { value: m[1], line: i + 1 }
+  }
+  if (!seen) {
+    badStatus.push({ rel, line: 1, value: '(ADR front-matter 无 status 键)' })
+    return
+  }
+  if (!ALLOWED_ADR_STATUS.includes(seen.value)) {
+    badStatus.push({ rel, line: seen.line, value: seen.value })
+    return
+  }
+  if (seen.value === 'superseded' && !ADR_SUPERSEDED_LINK.test(lines.join('\n'))) {
+    badStatus.push({ rel, line: seen.line, value: 'superseded 但未链接取代它的 ADR' })
+  }
+}
+
 const brokenLinks = []
 const badStatus = []
 const missingStatus = []
@@ -51,6 +90,7 @@ for (const [name, budget] of Object.entries(ENTRY_BUDGET)) {
 for (const abs of files) {
   const rel = path.relative(root, abs).replace(/\\/g, '/')
   const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/)
+  checkAdrStatus(abs, rel, lines)
   let inFence = false
   let statusSeen = false
   lines.forEach((line, index) => {

@@ -1,6 +1,6 @@
 # WellRead Frontend
 
-WellRead 个人版的 Vue 3 单页应用：问答、知识库、精读、复习、技能与设置。前端只负责展示与交互，认证与数据范围最终由后端判定。
+WellRead 个人版的 Vue 3 单页应用：首页看板、问答、知识库、精读、复习、技能、智能体与设置。前端只负责展示与交互，认证与数据范围最终由后端判定。
 
 ## 技术栈
 
@@ -21,7 +21,7 @@ WellRead 个人版的 Vue 3 单页应用：问答、知识库、精读、复习�
 - 组件与环境边界见 `docs/02-需求与设计/00-通用与界面/界面规范.md` §6 与 `docs/06-架构决策/0005-UI组件沿用TDesign并停止shadcn-vue迁移.md`。
 - 复习页使用 Icons8 静态线条 PNG（背景透明）或 TDesign 组件自带图标；未迁移详情页使用 Icons8 手绘静态 PNG；不使用动态 GIF。共享壳层与落地页使用 TDesign 图标/自绘 SVG，不新增 lucide。统计图用 ECharts，颜色读取 TDesign CSS 变量，主题切换后重绘。
 - 每个页面动工前先与 owner 确认信息密度，并记录到设计说明或阶段记录。
-- 当前代码状态：`/` 为 Notion 极简落地页（含平台/RAG 可交互架构图、动态 SVG 线条与中英双语），`/welcome` 重定向 `/`；`/platform/*` 详情页共用共享 `AppShell`（顶栏 + 左侧首页/问答/知识库/精读/复习/技能 + 右侧帮助/设置/主题/GitHub/回到顶部/退出登录 + 中央应用窗）。设置只走右栏并作为普通详情页；问答桌面使用 `ChatWorkspace` 内联可折叠会话栏与历史搜索覆盖页，900px 以下回退会话抽屉；知识库新建 `/platform/knowledge-bases/new` 与设置 `/:kbId/settings` 均为详情页；复习页使用 Icons8 静态透明 PNG（TDesign 组件自带图标保留），今日页卡组栏全高直角，卡片页有树形卡组筛选与吸顶批量栏。详情页顶栏支持全屏/退出，壳层滚动条视觉隐藏，浅色详情底 `#F7F5F0`，选中高亮亮绿 `#07c05f`。旧 Menu/AppTopBar/AppRightRail/GardenKeys 已删除，旧手绘资源保留。复习主路由 `/platform/review` 为 TDesign V3（今日/卡片/统计、独立簇页 `/platform/review/cluster/:rowGroupId`、四出口与全屏四档复习层、生成/合并/重绑/JSON 导出）；V2 页面、`src/components/ui`、shadcn/reka 依赖与 Tailwind shadcn token 已删除，不要恢复。
+- 当前代码状态：`/` 为个人看板与总跳转台（[ADR 0021](../docs/06-架构决策/0021-落地页改为个人看板与总跳转台.md)：KPI、活动日历、继续列表、跳转条，无营销叙事、无嵌入架构图、无假演示数据），`/welcome` 重定向 `/`；`/platform/*` 详情页共用共享 `AppShell`（顶栏 + 左侧首页/问答/知识库/精读/复习/技能/智能体 + 右侧帮助/设置/主题/GitHub/回到顶部/退出登录 + 中央应用窗）。设置只走右栏并作为普通详情页；问答桌面使用 `ChatWorkspace` 内联可折叠会话栏与历史搜索覆盖页，900px 以下回退会话抽屉；知识库新建 `/platform/knowledge-bases/new` 与设置 `/:kbId/settings` 均为详情页；复习页使用 Icons8 静态透明 PNG（TDesign 组件自带图标保留），今日页卡组栏全高直角，卡片页有树形卡组筛选与吸顶批量栏。详情页顶栏支持全屏/退出，壳层滚动条视觉隐藏，详情页亮色画布默认 Linear 冷灰 `#f5f6f7`（「设置 → UI 设置 → 详情页外观」可改），暗色为 Linear 冷中性（画布 `#010102`，智能体例外 `#010409`），选中高亮跟随该页主操作色（默认亮绿 `#07c05f`）。旧 Menu/AppTopBar/AppRightRail/GardenKeys 已删除，旧手绘资源保留。复习主路由 `/platform/review` 为 TDesign V3（今日/卡片/统计、独立簇页 `/platform/review/cluster/:rowGroupId`、四出口与全屏四档复习层、生成/合并/重绑/JSON 导出）；V2 页面、`src/components/ui`、shadcn/reka 依赖与 Tailwind shadcn token 已删除，不要恢复。
 
 ## 目录地图
 
@@ -73,9 +73,9 @@ npm run preview          # 本地预览生产构建，4173
 ## 路由与菜单
 
 - 个人版只有登录/未登录两态，没有角色、能力契约或 403 页面。
-- 共享壳层：左栏为首页、问答、知识库、精读、复习、技能；设置只在右栏，作为普通详情页；问答点击打开会话抽屉。
+- 共享壳层：左栏为首页、问答、知识库、精读、复习、技能、智能体；设置只在右栏，作为普通详情页；问答点击打开会话抽屉。
 - 路由守卫只校验登录态，未登录跳 `/login`。
-- `/` 为落地页，`/welcome` 重定向 `/`；`/platform/*` 是业务详情命名空间。
+- `/` 为首页看板（个人看板与总跳转台），`/welcome` 重定向 `/`；`/platform/*` 是业务详情命名空间。
 
 ## 数据与请求
 

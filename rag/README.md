@@ -1,6 +1,6 @@
 # WellRead RAG 检索引擎
 
-`rag/` 是 WellRead Personal 的检索与生成侧车（容器名 `ylsw`）：接收 Go 后端推送的分块和用户问题，完成嵌入、向量/BM25 混合召回、RRF 融合、精排、上下文组装与答案生成。它不管理用户、知识库权限、文档解析、分块或文档生命周期，这些属于 `app/`。
+`rag/` 是 WellRead Personal 的检索与生成侧车（compose 服务名 `ylsw`、容器名 `WellRead-Gaze`、镜像 `wellread-gaze`，见 `deployments/docker-compose.yml:238-245`）：接收 Go 后端推送的分块和用户问题，完成嵌入、向量/BM25 混合召回、RRF 融合、精排、上下文组装与答案生成。它不管理用户、知识库权限、文档解析、分块或文档生命周期，这些属于 `app/`。
 
 ## 模块生态位
 

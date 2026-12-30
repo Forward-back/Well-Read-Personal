@@ -7,7 +7,8 @@
 ```bash
 cd mcp
 uv sync --extra test
-export WELLREAD_BASE_URL="http://localhost:8080/api/v1"
+# App 后端地址：compose 把 app 的 8000 映射到宿主 6152
+export WELLREAD_BASE_URL="http://localhost:6152/api/v1"
 export WELLREAD_API_KEY="<WellRead 单 Key>"
 uv run run_server.py
 ```
