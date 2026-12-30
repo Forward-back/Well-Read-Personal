@@ -1,7 +1,7 @@
 /* Linear design tokens, rolled out to the knowledge feature first.
    Other features keep the existing shell tokens until their own batch. */
 
-html[theme-mode="light"] .app-shell:is([data-feature="knowledge"], [data-feature="chat"]) {
+html[theme-mode="light"] .app-shell:is([data-feature="knowledge"], [data-feature="chat"], .app-shell--landing) {
   --kb-canvas: var(--w-detail-bg, #f7f5f0);
   --kb-surface-1: #ffffff;
   --kb-surface-2: #f5f6f7;
@@ -52,7 +52,7 @@ html[theme-mode="light"] .app-shell:is([data-feature="knowledge"], [data-feature
   --td-text-color-placeholder: var(--kb-ink-subtle);
 }
 
-html[theme-mode="dark"] .app-shell:is([data-feature="knowledge"], [data-feature="chat"]) {
+html[theme-mode="dark"] .app-shell:is([data-feature="knowledge"], [data-feature="chat"], .app-shell--landing) {
   --kb-canvas: #010102;
   --kb-surface-1: #0f1011;
   --kb-surface-2: #141516;
@@ -95,7 +95,10 @@ html[theme-mode="dark"] .app-shell:is([data-feature="knowledge"], [data-feature=
 
 html[theme-mode="dark"] .app-shell--detail:is([data-feature="knowledge"], [data-feature="chat"]) .app-window,
 html[theme-mode="dark"] .app-shell--detail:is([data-feature="knowledge"], [data-feature="chat"]) .app-window__content,
-html[theme-mode="dark"] .app-shell--detail:is([data-feature="knowledge"], [data-feature="chat"]) .app-window__content > * {
+html[theme-mode="dark"] .app-shell--detail:is([data-feature="knowledge"], [data-feature="chat"]) .app-window__content > *,
+html[theme-mode="dark"] .app-shell--landing .app-window,
+html[theme-mode="dark"] .app-shell--landing .app-window__content,
+html[theme-mode="dark"] .app-shell--landing .app-window__content > * {
   background-color: var(--kb-canvas) !important;
 }
 
@@ -121,9 +124,9 @@ html[theme-mode="dark"]:has(.app-shell:is([data-feature="knowledge"], [data-feat
 }
 
 /* Linear carries depth through the surface ladder and hairlines, not shadows. */
-.app-shell:is([data-feature="knowledge"], [data-feature="chat"]) .t-button,
-.app-shell:is([data-feature="knowledge"], [data-feature="chat"]) .t-input,
-.app-shell:is([data-feature="knowledge"], [data-feature="chat"]) .t-select .t-input,
-.app-shell:is([data-feature="knowledge"], [data-feature="chat"]) .t-textarea__inner {
+.app-shell:is([data-feature="knowledge"], [data-feature="chat"], .app-shell--landing) .t-button,
+.app-shell:is([data-feature="knowledge"], [data-feature="chat"], .app-shell--landing) .t-input,
+.app-shell:is([data-feature="knowledge"], [data-feature="chat"], .app-shell--landing) .t-select .t-input,
+.app-shell:is([data-feature="knowledge"], [data-feature="chat"], .app-shell--landing) .t-textarea__inner {
   border-radius: 4px;
 }
