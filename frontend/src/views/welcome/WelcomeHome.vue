@@ -1,2045 +1,1210 @@
 <template>
   <div ref="pageEl" class="landing">
     <div ref="scrollEl" class="landing__scroll">
-      <div class="landing__flow" aria-hidden="true">
-        <svg viewBox="0 0 1440 2200" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="flow-gradient" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" style="stop-color: var(--td-brand-color)" stop-opacity="0" />
-              <stop offset="35%" style="stop-color: var(--td-brand-color)" stop-opacity="0.45" />
-              <stop offset="70%" style="stop-color: var(--td-brand-color)" stop-opacity="0.35" />
-              <stop offset="100%" style="stop-color: var(--td-brand-color)" stop-opacity="0" />
-            </linearGradient>
-            <linearGradient id="flow-gradient-2" x1="0" y1="1" x2="1" y2="0">
-              <stop offset="0%" stop-color="#e8b86d" stop-opacity="0" />
-              <stop offset="50%" stop-color="#e8b86d" stop-opacity="0.28" />
-              <stop offset="100%" style="stop-color: var(--td-brand-color)" stop-opacity="0" />
-            </linearGradient>
-          </defs>
-          <path
-            class="landing__flow-line"
-            d="M-80 260 C 220 80, 430 430, 720 270 S 1180 70, 1520 330"
-            stroke="url(#flow-gradient)"
-          />
-          <path
-            class="landing__flow-line landing__flow-line--slow"
-            d="M-100 640 C 250 460, 520 780, 820 560 S 1250 420, 1540 700"
-            stroke="url(#flow-gradient-2)"
-          />
-          <path
-            class="landing__flow-line landing__flow-line--faint"
-            d="M-120 1500 C 300 1300, 520 1720, 860 1480 S 1280 1300, 1560 1560"
-            stroke="url(#flow-gradient)"
-          />
-        </svg>
-      </div>
-
       <div class="landing__inner">
-        <section class="hero" data-reveal>
-          <h1 class="hero__title">
-            {{ $t('welcomeHome.titlePrefix') }}<MagicBlurFade
-              :text="$t('welcomeHome.titleAccent')"
-              text-class="hero__title-accent"
-            />
-          </h1>
-          <p class="hero__sub">{{ $t('welcomeHome.subtitle') }}</p>
-
-          <div class="hero__actions">
-            <span class="magic-beam-target">
-              <t-button class="landing-btn landing-btn--primary" theme="primary" size="large" @click="goChat">
-                {{ $t('welcomeHome.primaryCta') }}
-              </t-button>
-              <MagicBorderBeam :size="30" :duration="5" :border-width="1" />
-            </span>
-            <t-button class="landing-btn" theme="default" variant="outline" size="large" @click="scrollToSection('features')">
-              {{ $t('welcomeHome.secondaryCta') }}
-            </t-button>
+        <!-- 页头：今天 / 数据时间 / 提问入口 / 刷新 -->
+        <header class="board-head">
+          <div class="board-head__id">
+            <h1 class="board-head__title">{{ $t('welcomeHome.head.today') }}</h1>
+            <p class="board-head__meta">
+              <span>{{ dateLabel }}</span>
+              <span class="board-head__sep" aria-hidden="true">·</span>
+              <span>{{ $t('welcomeHome.head.dataAt', { time: dataTimeLabel }) }}</span>
+            </p>
           </div>
-
-          <form class="hero__ask" @submit.prevent="submitAsk">
-            <span class="hero__ask-icon" aria-hidden="true">
-              <svg viewBox="0 0 20 20" fill="none">
-                <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6" />
-                <path d="M13 13l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-              </svg>
+          <form class="ask" :class="{ 'is-beam': askFocused }" @submit.prevent="submitAsk">
+            <span class="magic-beam-target ask__field">
+              <SearchIcon class="ask__icon" size="15px" aria-hidden="true" />
+              <input
+                ref="inputEl"
+                v-model="askQuery"
+                class="ask__input"
+                type="text"
+                :placeholder="$t('welcomeHome.head.askPlaceholder')"
+                :aria-label="$t('welcomeHome.head.askAria')"
+                @focus="askFocused = true"
+                @blur="askFocused = false"
+              />
+              <MagicBorderBeam
+                v-if="askFocused"
+                :size="26"
+                :duration="6"
+                :border-width="1"
+                color-from="var(--td-brand-color)"
+                color-to="var(--landing-accent-ink)"
+              />
             </span>
-            <input
-              ref="inputEl"
-              v-model="askQuery"
-              type="text"
-              class="hero__ask-input"
-              :placeholder="$t('welcomeHome.askPlaceholder')"
-              :aria-label="$t('welcomeHome.askAria')"
-              autocomplete="off"
-            />
-            <button type="submit" class="hero__ask-send" :aria-label="$t('welcomeHome.sendAria')">
-              <SendIcon />
+            <button class="ask__send" type="submit" :aria-label="$t('welcomeHome.head.sendAria')" :disabled="!askQuery.trim()">
+              <SendIcon size="15px" />
             </button>
           </form>
-
-          <div class="hero__chips">
-            <button
-              v-for="q in suggestions"
-              :key="q"
-              type="button"
-              class="hero__chip"
-              @click="useSuggestion(q)"
-            >
-              {{ q }}
+          <div class="board-head__tools">
+            <button class="tool" type="button" @click="openPalette">
+              <span class="tool__kbd">{{ modifierLabel }} K</span>
+              <span>{{ $t('welcomeHome.head.palette') }}</span>
+            </button>
+            <button class="tool" type="button" :disabled="refreshing" @click="doRefresh">
+              <RefreshIcon class="tool__icon" :class="{ 'is-spin': refreshing }" size="14px" aria-hidden="true" />
+              <span>{{ $t('welcomeHome.head.refresh') }}</span>
             </button>
           </div>
+        </header>
 
-          <div class="hero__stage">
-            <svg class="hero__stage-lines" viewBox="0 0 1100 520" aria-hidden="true">
-              <path d="M70 410 C 210 300, 330 420, 470 320 S 760 190, 1010 300" />
-              <path d="M130 180 C 300 260, 380 120, 560 210 S 830 320, 980 180" />
-            </svg>
-
-            <div class="product">
-              <aside class="product__side">
-                <div class="product__brand">
-                  <span>WellRead</span>
-                </div>
-                <div class="product__nav">
-                  <span class="product__nav-row is-active"><ChatIcon /> {{ $t('menu.chat') }}</span>
-                  <span class="product__nav-row"><FolderIcon /> {{ $t('menu.knowledgeBase') }}</span>
-                  <span class="product__nav-row"><BookOpenIcon /> {{ $t('menu.reading') }}</span>
-                  <span class="product__nav-row"><ChartIcon /> {{ $t('menu.review') }}</span>
-                  <span class="product__nav-row"><StarIcon /> {{ $t('menu.skills') }}</span>
-                  <span class="product__nav-row"><AiTerminalIcon /> {{ $t('menu.agent') }}</span>
-                </div>
-                <div class="product__side-foot">
-                  <LockOnIcon />
-                  <span>{{ $t('welcomeHome.preview.localNote') }}</span>
-                </div>
-              </aside>
-
-              <div class="product__main">
-                <div class="product__head">
-                  <span class="product__title">{{ $t('welcomeHome.preview.chatTitle') }}</span>
-                  <span class="product__status">{{ $t('welcomeHome.preview.cite') }}</span>
-                </div>
-                <div class="product__chat">
-                  <div class="product__bubble product__bubble--user">
-                    {{ $t('welcomeHome.preview.question') }}
-                  </div>
-                  <div class="product__bubble product__bubble--ai">
-                    <p>{{ $t('welcomeHome.preview.answer') }}</p>
-                    <span class="product__cite"><LinkIcon /> {{ $t('welcomeHome.preview.cite') }}</span>
-                  </div>
-                  <div class="product__composer">
-                    <span>{{ $t('welcomeHome.preview.composer') }}</span>
-                    <SendIcon />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="float-card float-card--kb">
-              <span class="float-card__icon float-card__icon--green"><FolderIcon /></span>
-              <div>
-                <strong>{{ $t('welcomeHome.preview.kbTitle') }}</strong>
-                <small>{{ $t('welcomeHome.preview.kbMeta') }}</small>
-              </div>
-              <span class="float-card__dots"><i class="on" /><i class="on" /><i class="on" /><i /></span>
-            </div>
-
-            <div class="float-card float-card--review">
-              <span class="float-card__icon float-card__icon--amber"><ChartIcon /></span>
-              <div>
-                <strong>{{ $t('welcomeHome.preview.reviewTitle') }}</strong>
-                <small>{{ $t('welcomeHome.preview.reviewMeta') }}</small>
-              </div>
-              <span class="float-card__heat">
-                <i v-for="n in 12" :key="n" :class="'heat-' + ((n * 5) % 4)" />
-              </span>
-            </div>
-          </div>
-        </section>
-
-        <section id="features" class="bento-section" data-reveal>
-          <header class="section-head">
-            <h2>{{ $t('welcomeHome.features.title') }}</h2>
-          </header>
-
-          <div class="bento">
-            <article
-              v-for="feature in features"
-              :key="feature.key"
-              class="bento__card"
-              :class="`bento__card--${feature.key}`"
-            >
-              <div class="bento__head">
-                <span class="bento__icon" :class="`bento__icon--${feature.tone}`">
-                  <component :is="feature.icon" />
-                </span>
-                <span class="bento__tag">{{ feature.tag }}</span>
-              </div>
-              <h3>{{ feature.title }}</h3>
-              <p class="bento__desc">{{ feature.desc }}</p>
-
-              <div v-if="feature.key === 'ask'" class="bento-visual bento-visual--ask">
-                <div class="mini-chat">
-                  <span class="mini-chat__user">{{ $t('welcomeHome.preview.question') }}</span>
-                  <span class="mini-chat__ai">
-                    {{ $t('welcomeHome.preview.answer') }}
-                    <em><LinkIcon /> {{ $t('welcomeHome.preview.cite') }}</em>
-                  </span>
-                </div>
-              </div>
-
-              <div v-else-if="feature.key === 'kb'" class="bento-visual bento-visual--kb">
-                <span class="mini-file"><FileIcon /> paper.pdf <em>42p</em></span>
-                <span class="mini-file"><FileIcon /> notes.md <em>18c</em></span>
-                <span class="mini-file"><CodeIcon /> /src <em>96f</em></span>
-                <span class="mini-index">
-                  <i v-for="n in 10" :key="n" :class="{ on: n <= 7 }" />
-                  <em>7 / 10</em>
-                </span>
-              </div>
-
-              <div v-else-if="feature.key === 'review'" class="bento-visual bento-visual--review">
-                <div class="mini-heat">
-                  <i v-for="n in 28" :key="n" :class="'heat-' + ((n * 7) % 4)" />
-                </div>
-                <div class="mini-review-foot">
-                  <span>1</span><span>2</span><span>3</span><span>4</span>
-                </div>
-              </div>
-
-              <div v-else-if="feature.key === 'reading'" class="bento-visual bento-visual--reading">
-                <span class="mini-chapter"><em>01</em><i style="width: 100%" /></span>
-                <span class="mini-chapter"><em>02</em><i style="width: 82%" /></span>
-                <span class="mini-chapter"><em>03</em><i style="width: 46%" /></span>
-                <span class="mini-chapter-note">{{ feature.meta }}</span>
-              </div>
-
-              <div v-else class="bento-visual bento-visual--mcp">
-                <span class="mini-code">GET /api/v1/sessions</span>
-                <span class="mini-code mini-code--dim">authorization: Bearer ••••</span>
-                <span class="mini-badge"><LockOnIcon /> {{ feature.meta }}</span>
-              </div>
-            </article>
-          </div>
-        </section>
-
-        <section id="architecture" class="architecture" data-reveal>
-          <header class="section-head">
-            <h2>{{ $t('welcomeHome.arch.title') }}</h2>
-          </header>
-
-          <div class="architecture__switch" role="tablist" :aria-label="$t('welcomeHome.arch.title')" @keydown="onArchTabKeydown">
-            <button
-              id="arch-tab-platform"
-              type="button"
-              role="tab"
-              class="architecture__tab"
-              :class="{ 'is-active': activeDiagram === 'platform' }"
-              :aria-selected="activeDiagram === 'platform'"
-              aria-controls="architecture-panel"
-              :tabindex="activeDiagram === 'platform' ? 0 : -1"
-              @click="activeDiagram = 'platform'"
-            >
-              {{ $t('welcomeHome.arch.platform') }}
-            </button>
-            <button
-              id="arch-tab-rag"
-              type="button"
-              role="tab"
-              class="architecture__tab"
-              :class="{ 'is-active': activeDiagram === 'rag' }"
-              :aria-selected="activeDiagram === 'rag'"
-              aria-controls="architecture-panel"
-              :tabindex="activeDiagram === 'rag' ? 0 : -1"
-              @click="activeDiagram = 'rag'"
-            >
-              {{ $t('welcomeHome.arch.rag') }}
-            </button>
-          </div>
-
-          <div
-            id="architecture-panel"
-            class="architecture__frame"
-            role="tabpanel"
-            :aria-labelledby="activeDiagram === 'platform' ? 'arch-tab-platform' : 'arch-tab-rag'"
+        <!-- KPI 行：四个决策位 -->
+        <section class="kpis" :aria-busy="reviewState === 'loading'">
+          <button
+            v-for="kpi in kpis"
+            :key="kpi.key"
+            class="kpi"
+            :class="`is-${kpi.tone}`"
+            type="button"
+            @click="go(kpi.path)"
           >
-            <iframe
-              ref="diagramFrame"
-              :key="`${activeDiagram}-${diagramTheme}`"
-              :src="diagramSrc"
-              :title="activeDiagram === 'platform' ? $t('welcomeHome.arch.platform') : $t('welcomeHome.arch.rag')"
-              loading="lazy"
-              allowtransparency="true"
-              :style="{ height: `${diagramHeight}px` }"
-              @load="handleDiagramLoad"
-            />
-          </div>
+            <span class="kpi__label">{{ kpi.label }}</span>
+            <span class="kpi__value">
+              <template v-if="kpi.value !== null">
+            <MagicNumberTicker :value="kpi.value" :duration="0.9" :color="kpiColor(kpi.tone)" />
+              </template>
+              <span v-else class="sk sk--value" aria-hidden="true"></span>
+            </span>
+            <span class="kpi__hint">
+              <template v-if="kpi.hint">{{ kpi.hint }}</template>
+              <span v-else class="sk sk--line" aria-hidden="true"></span>
+            </span>
+            <span class="kpi__go">
+              {{ kpi.enter }}
+              <ChevronRightIcon size="13px" aria-hidden="true" />
+            </span>
+          </button>
         </section>
 
-        <section id="how" class="how-section" data-reveal>
-          <header class="section-head">
-            <h2>{{ $t('welcomeHome.how.title') }}</h2>
-          </header>
+        <div class="board-grid">
+          <!-- 继续：四类混合，状态点 + 下一步 -->
+          <section class="panel panel--resume">
+            <header class="panel__head">
+              <h2 class="panel__title">
+                <MagicBlurFade :text="$t('welcomeHome.resume.title')" direction="up" :duration="0.4" :offset="6" />
+              </h2>
+              <span class="panel__note">{{ $t('welcomeHome.resume.note') }}</span>
+            </header>
+            <div v-if="resumeState === 'loading'" class="panel__body">
+              <div v-for="n in 4" :key="n" class="sk sk--row" aria-hidden="true"></div>
+            </div>
+            <div v-else-if="resumeState === 'error'" class="panel__body">
+              <p class="state state--error">{{ $t('welcomeHome.resume.error') }}</p>
+              <button class="link-btn" type="button" @click="doRefresh">{{ $t('welcomeHome.resume.retry') }}</button>
+            </div>
+            <div v-else-if="!resumeRows.length" class="panel__body">
+              <p class="state">{{ $t('welcomeHome.resume.empty') }}</p>
+              <div class="state__actions">
+                <button class="btn btn--primary" type="button" @click="go('/platform/creatChat')">
+                  {{ $t('welcomeHome.resume.emptyChat') }}
+                </button>
+                <button class="btn" type="button" @click="go('/platform/knowledge-bases/new')">
+                  {{ $t('welcomeHome.resume.emptyIngest') }}
+                </button>
+              </div>
+            </div>
+            <ul v-else class="resume">
+              <li v-for="row in resumeRows" :key="row.key" class="resume__row">
+                <span class="resume__dot" :class="[`is-${row.kind}`, { 'is-active': row.active }]" aria-hidden="true"></span>
+                <span class="resume__kind">{{ kindLabel(row.kind) }}</span>
+                <button class="resume__main" type="button" @click="go(row.path)">
+                  <span class="resume__title">{{ row.title }}</span>
+                  <span class="resume__meta">{{ row.meta }}</span>
+                </button>
+                <span class="resume__time">{{ relativeTime(row.at) }}</span>
+              </li>
+            </ul>
+          </section>
 
-          <div class="how">
-            <svg class="how__line" viewBox="0 0 960 120" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M80 60 C 220 0, 300 120, 480 60 S 740 0, 880 60" />
-            </svg>
-            <article v-for="(step, index) in steps" :key="step.key" class="how__step">
-              <span class="how__num">0{{ index + 1 }}</span>
-              <span class="how__icon" :class="`how__icon--${step.tone}`"><component :is="step.icon" /></span>
-              <h3>{{ step.title }}</h3>
-              <p>{{ step.desc }}</p>
-            </article>
-          </div>
-        </section>
+          <aside class="board-side">
+            <!-- 未来 7 天到期 -->
+            <section class="panel panel--forecast">
+              <header class="panel__head">
+                <h2 class="panel__title">{{ $t('welcomeHome.forecast.title') }}</h2>
+                <span class="panel__note">{{ $t('welcomeHome.forecast.note') }}</span>
+              </header>
+              <div v-if="reviewState === 'loading'" class="panel__body">
+                <div v-for="n in 3" :key="n" class="sk sk--bar" aria-hidden="true"></div>
+              </div>
+              <div v-else-if="reviewState === 'error'" class="panel__body">
+                <p class="state state--error">{{ $t('welcomeHome.forecast.error') }}</p>
+                <button class="link-btn" type="button" @click="doRefresh">{{ $t('welcomeHome.resume.retry') }}</button>
+              </div>
+              <div v-else-if="!forecast.length" class="panel__body">
+                <p class="state">{{ $t('welcomeHome.forecast.empty') }}</p>
+              </div>
+              <ul v-else class="bars">
+                <li v-for="bar in forecast" :key="bar.date" class="bars__row" :class="{ 'is-today': bar.today }">
+                  <span class="bars__day">{{ bar.dayLabel }}</span>
+                  <span class="bars__track">
+                    <span class="bars__fill" :style="{ width: `${bar.pct}%` }"></span>
+                  </span>
+                  <span class="bars__num">{{ bar.count }}</span>
+                </li>
+              </ul>
+              <footer v-if="review" class="panel__foot">
+                {{ $t('welcomeHome.forecast.today', { count: review.due }) }}
+              </footer>
+            </section>
 
-        <section class="scenarios" data-reveal>
-          <header class="section-head">
-            <h2>{{ $t('welcomeHome.scenarios.title') }}</h2>
-          </header>
-          <div class="scenarios__grid">
-            <button
-              v-for="scenario in scenarios"
-              :key="scenario.key"
-              type="button"
-              class="scenario"
-              @click="go(scenario.path)"
-            >
-              <span class="scenario__icon" :class="`scenario__icon--${scenario.tone}`">
-                <component :is="scenario.icon" />
-              </span>
-              <span class="scenario__copy">
-                <strong>{{ scenario.title }}</strong>
-                <small>{{ scenario.desc }}</small>
-              </span>
-              <span class="scenario__arrow"><ChevronRightIcon /></span>
-            </button>
-          </div>
-        </section>
+            <!-- 数据与运行：默认一行状态，展开看明细 -->
+            <section class="panel panel--runtime">
+              <button class="runtime__summary" type="button" :aria-expanded="runtimeOpen" @click="toggleRuntime">
+                <span class="runtime__led" :class="`is-${runtimeLed}`" aria-hidden="true"></span>
+                <span class="runtime__text">{{ runtimeSummary }}</span>
+                <ChevronDownIcon class="runtime__chev" :class="{ 'is-open': runtimeOpen }" size="14px" aria-hidden="true" />
+              </button>
+              <template v-if="runtimeOpen">
+                <div v-if="runtimeState === 'loading'" class="panel__body">
+                  <div v-for="n in 3" :key="n" class="sk sk--line" aria-hidden="true"></div>
+                </div>
+                <div v-else-if="runtimeState === 'error'" class="panel__body">
+                  <p class="state state--error">{{ $t('welcomeHome.runtime.error') }}</p>
+                  <button class="link-btn" type="button" @click="doRefresh">{{ $t('welcomeHome.resume.retry') }}</button>
+                </div>
+                <dl v-else class="runtime__grid">
+                  <template v-for="row in runtimeRows" :key="row.label">
+                    <dt class="runtime__label">{{ row.label }}</dt>
+                    <dd class="runtime__value" :class="{ 'is-warn': row.warn, 'is-danger': row.danger }">{{ row.value }}</dd>
+                  </template>
+                </dl>
+              </template>
+            </section>
 
-        <section class="final-cta" data-reveal>
-          <MagicShinyText
-            text="WellRead"
-            text-class="final-cta__brand"
-            :shimmer-width="90"
-            base-color="var(--kb-ink)"
-          />
-          <h2>{{ $t('welcomeHome.finalCta.title') }}</h2>
-          <div class="final-cta__actions">
-            <t-button class="landing-btn landing-btn--primary" theme="primary" size="large" @click="goChat">
-              {{ $t('welcomeHome.finalCta.primary') }}
-            </t-button>
-            <t-button class="landing-btn" theme="default" variant="outline" size="large" @click="go('/platform/knowledge-bases/new')">
-              {{ $t('welcomeHome.finalCta.secondary') }}
-            </t-button>
-          </div>
-        </section>
+          </aside>
+        </div>
+
+        <!-- 总跳转台：一行常驻，不与数据抢高度 -->
+        <nav class="jumpbar" :aria-label="$t('welcomeHome.jumps.title')">
+          <button
+            v-for="jump in jumps"
+            :key="jump.path"
+            class="jumpbar__item"
+            type="button"
+            @click="go(jump.path)"
+          >
+            <component :is="jump.icon" class="jumpbar__icon" size="14px" aria-hidden="true" />
+            <span>{{ jump.label }}</span>
+          </button>
+        </nav>
+
+        <footer class="board-foot">
+          <span>{{ $t('welcomeHome.foot.local') }}</span>
+          <span class="board-foot__sep" aria-hidden="true">·</span>
+          <span>{{ $t('welcomeHome.foot.version', { version, db }) }}</span>
+          <span class="board-foot__sep" aria-hidden="true">·</span>
+          <span>{{ $t('welcomeHome.foot.keys', { modifier: modifierLabel }) }}</span>
+        </footer>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
-  AiTerminalIcon,
   BookOpenIcon,
   ChartIcon,
   ChatIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
-  CodeIcon,
-  FileIcon,
   FolderIcon,
   LinkIcon,
-  LockOnIcon,
+  RefreshIcon,
+  SearchIcon,
   SendIcon,
   StarIcon,
 } from 'tdesign-icons-vue-next'
 import { useMenuStore } from '@/stores/menu'
-import { useTheme } from '@/composables/useTheme'
+import { useCommandPaletteStore } from '@/stores/commandPalette'
 import MagicBlurFade from '@/components/magicui/MagicBlurFade.vue'
 import MagicBorderBeam from '@/components/magicui/MagicBorderBeam.vue'
-import MagicShinyText from '@/components/magicui/MagicShinyText.vue'
+import MagicNumberTicker from '@/components/magicui/MagicNumberTicker.vue'
+import {
+  formatRelative,
+  formatUptime,
+  toneForDue,
+  toneForFailed,
+  toneForStreak,
+  useLandingSnapshot,
+  type ResumeKind,
+} from '@/composables/useLandingSnapshot'
 
 const router = useRouter()
 const menuStore = useMenuStore()
+const paletteStore = useCommandPaletteStore()
 const { t } = useI18n()
-const { currentTheme } = useTheme()
+const translate = (key: string, options?: Record<string, unknown>) =>
+  t(key, options as Record<string, never>)
 
 const pageEl = ref<HTMLElement | null>(null)
 const scrollEl = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLInputElement | null>(null)
 const askQuery = ref('')
-const activeDiagram = ref<'platform' | 'rag'>('platform')
-const systemDark = ref(false)
-const media = window.matchMedia('(prefers-color-scheme: dark)')
-const updateSystemDark = () => { systemDark.value = media.matches }
-updateSystemDark()
-const diagramTheme = computed(() =>
-  currentTheme.value === 'dark' || (currentTheme.value === 'system' && systemDark.value) ? 'dark' : 'light',
-)
-const diagramSrc = computed(
-  () => `/diagrams/${activeDiagram.value}-architecture.html?embed=1&theme=${diagramTheme.value}`,
-)
-const diagramFrame = ref<HTMLIFrameElement | null>(null)
-const diagramHeight = ref(620)
-let diagramResizeObserver: ResizeObserver | null = null
+const askFocused = ref(false)
+const runtimeOpen = ref(false)
 
-function syncDiagramHeight() {
-  const win = diagramFrame.value?.contentWindow
-  const doc = win?.document
-  if (!win || !doc) return
-  const container = doc.querySelector<HTMLElement>('.container')
-  const measured = Math.ceil(container?.getBoundingClientRect().height || doc.body.scrollHeight || 0)
-  if (measured > 0) {
-    diagramHeight.value = Math.max(560, measured + 16)
-  }
+const {
+  review,
+  ingest,
+  runtime,
+  resumeRows,
+  reviewState,
+  ingestState,
+  runtimeState,
+  resumeState,
+  loadedAt,
+  refreshing,
+  refresh,
+  loadRuntimeDetail,
+} = useLandingSnapshot(translate)
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+const modifierLabel = isMac ? '⌘' : 'Ctrl'
+
+const dateLabel = computed(() => {
+  const now = new Date()
+  return new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', weekday: 'long' }).format(now)
+})
+
+const dataTimeLabel = computed(() => {
+  if (!loadedAt.value) return '—'
+  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(loadedAt.value))
+})
+
+const version = computed(() => runtime.value?.version || '—')
+const db = computed(() => {
+  const info = runtime.value
+  if (!info || info.dbVersion === null) return '—'
+  return info.migrationError ? `${info.dbVersion} (${translate('welcomeHome.runtime.migrationError')})` : info.dbVersion
+})
+
+interface KpiCard {
+  key: string
+  label: string
+  value: number | null
+  hint: string
+  tone: 'neutral' | 'warn' | 'danger'
+  enter: string
+  path: string
 }
 
-function handleDiagramLoad() {
-  syncDiagramHeight()
-  window.setTimeout(syncDiagramHeight, 350)
-  diagramResizeObserver?.disconnect()
-  diagramResizeObserver = null
-  const win = diagramFrame.value?.contentWindow
-  const container = win?.document.querySelector<HTMLElement>('.container')
-  const ResizeObserverCtor = (win as unknown as { ResizeObserver?: typeof ResizeObserver } | null)?.ResizeObserver
-  if (win && container && ResizeObserverCtor) {
-    diagramResizeObserver = new ResizeObserverCtor(syncDiagramHeight)
-    diagramResizeObserver.observe(container)
+const kpis = computed<KpiCard[]>(() => {
+  const r = review.value
+  const i = ingest.value
+  const loading = (state: string) => state === 'loading'
+  const failedValue = i ? i.failed + i.processing : null
+  const cards: KpiCard[] = [
+    {
+      key: 'due',
+      label: translate('welcomeHome.kpi.dueLabel'),
+      value: r ? r.due : null,
+      hint: r
+        ? translate('welcomeHome.kpi.dueHint', { done: r.completedToday, limit: r.limit })
+        : '',
+      tone: r ? toneForDue(r.due) : 'neutral',
+      enter: translate('welcomeHome.kpi.dueEnter'),
+      path: '/platform/review',
+    },
+    {
+      key: 'new',
+      label: translate('welcomeHome.kpi.newLabel'),
+      value: r ? r.newCount : null,
+      hint: r ? translate('welcomeHome.kpi.newHint', { limit: r.newLimit }) : '',
+      tone: 'neutral',
+      enter: translate('welcomeHome.kpi.newEnter'),
+      path: '/platform/review',
+    },
+    {
+      key: 'ingest',
+      label: translate('welcomeHome.kpi.ingestLabel'),
+      value: failedValue,
+      hint: i
+        ? translate('welcomeHome.kpi.ingestHint', {
+            processing: i.processing,
+            failed: i.failedKnown ? i.failed : '?',
+          })
+        : '',
+      tone: i ? toneForFailed(i.failed, i.failedKnown) : 'neutral',
+      enter: translate('welcomeHome.kpi.ingestEnter'),
+      path: '/platform/knowledge-bases',
+    },
+    {
+      key: 'streak',
+      label: translate('welcomeHome.kpi.streakLabel'),
+      value: r ? r.streak : null,
+      hint: r ? translate('welcomeHome.kpi.streakHint', { cards: r.totalCards }) : '',
+      tone: toneForStreak(),
+      enter: translate('welcomeHome.kpi.streakEnter'),
+      path: '/platform/review',
+    },
+  ]
+  if (loading(reviewState.value) || loading(ingestState.value)) {
+    return cards.map((card) => ({ ...card, value: null, hint: '' }))
   }
-}
+  return cards
+})
 
-let revealObserver: IntersectionObserver | null = null
-const reducedMotion = ref(false)
-
-const suggestions = computed(() => [
-  t('welcomeHome.suggestions.0'),
-  t('welcomeHome.suggestions.1'),
-  t('welcomeHome.suggestions.2'),
-])
-const features = computed(() => [
-  {
-    key: 'ask',
-    tag: t('welcomeHome.features.askTag'),
-    title: t('welcomeHome.features.askTitle'),
-    desc: t('welcomeHome.features.askDesc'),
-    tone: 'green',
-    icon: ChatIcon,
-  },
-  {
-    key: 'kb',
-    tag: t('welcomeHome.features.kbTag'),
-    title: t('welcomeHome.features.kbTitle'),
-    desc: t('welcomeHome.features.kbDesc'),
-    tone: 'blue',
-    icon: FolderIcon,
-  },
-  {
-    key: 'review',
-    tag: t('welcomeHome.features.reviewTag'),
-    title: t('welcomeHome.features.reviewTitle'),
-    desc: t('welcomeHome.features.reviewDesc'),
-    tone: 'amber',
-    icon: ChartIcon,
-  },
-  {
-    key: 'reading',
-    tag: t('welcomeHome.features.readingTag'),
-    title: t('welcomeHome.features.readingTitle'),
-    desc: t('welcomeHome.features.readingDesc'),
-    meta: t('welcomeHome.features.readingMeta'),
-    tone: 'lilac',
-    icon: BookOpenIcon,
-  },
-  {
-    key: 'mcp',
-    tag: t('welcomeHome.features.mcpTag'),
-    title: t('welcomeHome.features.mcpTitle'),
-    desc: t('welcomeHome.features.mcpDesc'),
-    meta: t('welcomeHome.features.mcpMeta'),
-    tone: 'ink',
-    icon: LockOnIcon,
-  },
-])
-const steps = computed(() => [
-  { key: 'capture', title: t('welcomeHome.how.step1Title'), desc: t('welcomeHome.how.step1Desc'), tone: 'green', icon: FileIcon },
-  { key: 'find', title: t('welcomeHome.how.step2Title'), desc: t('welcomeHome.how.step2Desc'), tone: 'blue', icon: ChatIcon },
-  { key: 'remember', title: t('welcomeHome.how.step3Title'), desc: t('welcomeHome.how.step3Desc'), tone: 'amber', icon: ChartIcon },
-])
-const scenarios = computed(() => [
-  { key: 'paper', title: t('welcomeHome.scenarios.paperTitle'), desc: t('welcomeHome.scenarios.paperDesc'), tone: 'green', icon: BookOpenIcon, path: '/platform/reading' },
-  { key: 'code', title: t('welcomeHome.scenarios.codeTitle'), desc: t('welcomeHome.scenarios.codeDesc'), tone: 'blue', icon: CodeIcon, path: '/platform/knowledge-bases' },
-  { key: 'learn', title: t('welcomeHome.scenarios.learnTitle'), desc: t('welcomeHome.scenarios.learnDesc'), tone: 'amber', icon: StarIcon, path: '/platform/review' },
-])
-
-function onArchTabKeydown(event: KeyboardEvent) {
-  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
-  if (!keys.includes(event.key)) return
-  event.preventDefault()
-  const next = event.key === 'Home' ? 'platform' : event.key === 'End' ? 'rag' : activeDiagram.value === 'platform' ? 'rag' : 'platform'
-  activeDiagram.value = next
-  nextTick(() => {
-    pageEl.value?.querySelector<HTMLElement>(`#arch-tab-${next}`)?.focus()
+const forecast = computed(() => {
+  const points = review.value?.dueForecast ?? []
+  const max = Math.max(1, ...points.map((p) => p.count))
+  const today = new Date()
+  const iso = today.toISOString().slice(0, 10)
+  const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
+  return points.map((point) => {
+    const date = new Date(`${point.date}T00:00:00`)
+    return {
+      date: point.date,
+      dayLabel: dayFormat.format(date),
+      count: point.count,
+      pct: Math.round((point.count / max) * 100),
+      today: point.date === iso,
+    }
   })
+})
+
+const runtimeLed = computed<'neutral' | 'warn' | 'danger'>(() => {
+  if (runtimeState.value === 'error') return 'danger'
+  const i = ingest.value
+  if (i?.failedKnown && i.failed > 0) return 'danger'
+  if (runtime.value?.migrationError) return 'danger'
+  if ((i && i.processing > 0) || runtime.value?.docreaderConnected === false) return 'warn'
+  return 'neutral'
+})
+
+const runtimeSummary = computed(() => {
+  if (runtimeState.value === 'error') return translate('welcomeHome.runtime.error')
+  const i = ingest.value
+  if (i?.failedKnown && i.failed > 0) return translate('welcomeHome.runtime.failed', { count: i.failed })
+  if (runtime.value?.migrationError) return translate('welcomeHome.runtime.migrationError')
+  if (i && i.processing > 0) return translate('welcomeHome.runtime.processing', { count: i.processing })
+  if (runtime.value?.docreaderConnected === false) return translate('welcomeHome.runtime.docreaderOff')
+  return translate('welcomeHome.runtime.ok', { uptime: formatUptime(runtime.value?.uptimeSeconds ?? 0) })
+})
+
+// 后端会把未启用的引擎写成 "Not Enabled"，这里统一换成本地文案，避免中英混排。
+const engineLabel = (value: string | undefined) => {
+  const v = (value || '').trim()
+  if (!v || v === '—') return '—'
+  return /^(not\s+enabled|disabled|none|off)$/i.test(v) ? translate('welcomeHome.runtime.engineOff') : v
 }
 
-function go(path: string) {
+const runtimeRows = computed(() => {
+  const i = ingest.value
+  const r = runtime.value
+  const rows: Array<{ label: string; value: string; warn?: boolean; danger?: boolean }> = []
+  if (i) {
+    rows.push({
+      label: translate('welcomeHome.runtime.corpus'),
+      value: translate('welcomeHome.runtime.corpusValue', {
+        bases: i.bases,
+        documents: i.documents,
+        chunks: i.chunks,
+        trash: i.trash,
+      }),
+    })
+    rows.push({
+      label: translate('welcomeHome.runtime.processingLabel'),
+      value: translate('welcomeHome.runtime.processingValue', {
+        processing: i.processing,
+        bases: i.processingBases,
+      }),
+    })
+    rows.push({
+      label: translate('welcomeHome.runtime.failedLabel'),
+      value: i.failedKnown
+        ? translate('welcomeHome.runtime.failedValue', { failed: i.failed })
+        : translate('welcomeHome.runtime.unavailable'),
+      danger: i.failedKnown && i.failed > 0,
+    })
+  }
+  if (r) {
+    rows.push({
+      label: translate('welcomeHome.runtime.engines'),
+      value: translate('welcomeHome.runtime.enginesValue', {
+        keyword: engineLabel(r.keywordEngine),
+        vector: engineLabel(r.vectorEngine),
+        graph: engineLabel(r.graphEngine),
+      }),
+    })
+    rows.push({
+      label: translate('welcomeHome.runtime.parsers'),
+      value: r.parserEngines === null
+        ? translate('welcomeHome.runtime.loading')
+        : translate('welcomeHome.runtime.parsersValue', {
+            count: r.parserEngines,
+            docreader: r.docreaderConnected ? translate('welcomeHome.runtime.docreaderOn') : translate('welcomeHome.runtime.docreaderOff'),
+          }),
+      warn: r.docreaderConnected === false,
+    })
+  }
+  return rows
+})
+
+const kindLabels: Record<ResumeKind, string> = {
+  reading: 'welcomeHome.resume.kindReading',
+  review: 'welcomeHome.resume.kindReview',
+  chat: 'welcomeHome.resume.kindChat',
+  kb: 'welcomeHome.resume.kindKb',
+}
+const kindLabel = (kind: ResumeKind) => translate(kindLabels[kind])
+
+const kpiColor = (tone: KpiCard['tone']) =>
+  tone === 'danger'
+    ? 'var(--td-error-color, #b5200d)'
+    : tone === 'warn'
+      ? 'var(--td-warning-color, #895503)'
+      : 'var(--kb-ink)'
+
+// 相对时间以数据加载时刻为基准，刷新时一起前移。
+const nowTick = ref(Date.now())
+const relativeTime = (iso: string | null) => formatRelative(iso, nowTick.value, translate)
+const doRefresh = async () => {
+  await refresh()
+  nowTick.value = Date.now()
+}
+
+const jumps = computed(() => [
+  { path: '/platform/creatChat', label: translate('welcomeHome.jumps.chat'), icon: ChatIcon },
+  { path: '/platform/knowledge-bases', label: translate('welcomeHome.jumps.knowledge'), icon: FolderIcon },
+  { path: '/platform/reading', label: translate('welcomeHome.jumps.reading'), icon: BookOpenIcon },
+  { path: '/platform/review', label: translate('welcomeHome.jumps.review'), icon: ChartIcon },
+  { path: '/platform/skills', label: translate('welcomeHome.jumps.skills'), icon: StarIcon },
+  { path: '/platform/settings?section=integrations', label: translate('welcomeHome.jumps.apiAccess'), icon: LinkIcon },
+])
+
+const go = (path: string) => {
   router.push(path)
 }
 
-function goChat() {
-  router.push('/platform/creatChat')
+const openPalette = () => {
+  paletteStore.openPalette('')
 }
 
-function scrollToSection(id: string) {
-  const target = scrollEl.value?.querySelector<HTMLElement>(`#${id}`)
-  target?.scrollIntoView({ behavior: reducedMotion.value ? 'auto' : 'smooth', block: 'start' })
-}
-
-function useSuggestion(value: string) {
-  askQuery.value = value
-  nextTick(() => inputEl.value?.focus())
-}
-
-function submitAsk() {
+const submitAsk = () => {
   const query = askQuery.value.trim()
-  if (!query) {
-    inputEl.value?.focus()
-    return
-  }
+  if (!query) return
   menuStore.setPrefillQuery(query)
   router.push('/platform/creatChat')
 }
 
-function setupReveal() {
-  reducedMotion.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const items = pageEl.value?.querySelectorAll<HTMLElement>('[data-reveal]')
-  if (!items?.length) return
-  if (reducedMotion.value || !scrollEl.value) {
-    items.forEach((item) => item.classList.add('is-visible'))
-    return
-  }
-  pageEl.value?.classList.add('reveal-ready')
-  revealObserver = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible')
-          revealObserver?.unobserve(entry.target)
-        }
-      })
-    },
-    { root: scrollEl.value, rootMargin: '0px 0px -8% 0px', threshold: 0.08 },
-  )
-  items.forEach((item) => revealObserver?.observe(item))
+const toggleRuntime = () => {
+  runtimeOpen.value = !runtimeOpen.value
+  if (runtimeOpen.value) void loadRuntimeDetail()
 }
 
 onMounted(() => {
-  setupReveal()
-  media.addEventListener('change', updateSystemDark)
-})
-
-onBeforeUnmount(() => {
-  revealObserver?.disconnect()
-  revealObserver = null
-  media.removeEventListener('change', updateSystemDark)
-  diagramResizeObserver?.disconnect()
-  diagramResizeObserver = null
+  void doRefresh()
+  pageEl.value?.classList.add('is-ready')
 })
 </script>
 
-<style lang="less" scoped>
+<style scoped>
 @font-face {
-  font-family: "DM Sans";
+  font-family: 'DM Sans';
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 400;
   font-display: swap;
-  src: url("../../assets/fonts/dm-sans-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  src: url('../../assets/fonts/dm-sans-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
-
 @font-face {
-  font-family: "DM Sans";
+  font-family: 'DM Sans';
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 700;
   font-display: swap;
-  src: url("../../assets/fonts/dm-sans-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
-    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  src: url('../../assets/fonts/dm-sans-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02B5, U+02B7-02FF, U+0304, U+0308, U+0329, U+1E00-1E0F, U+1E12-1E3F,
+    U+1E40-1E49, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
 }
 
 .landing {
-  --landing-accent-ink: color-mix(in srgb, var(--td-brand-color) 72%, var(--kb-ink));
-  --landing-accent-on-dark: color-mix(in srgb, var(--td-brand-color) 45%, #fff);
-  --landing-accent-soft: color-mix(in srgb, var(--td-brand-color) 14%, var(--kb-surface-2));
+  --landing-accent-ink: var(--td-brand-color);
+  position: relative;
   height: 100%;
   min-height: 0;
-  position: relative;
-  background: transparent;
-  color: var(--kb-ink);
-  font-family: "DM Sans", var(--app-font-family);
   overflow: hidden;
+  background: var(--kb-canvas, var(--w-bg, #f7f7f5));
+  color: var(--kb-ink, #0d0e11);
+  font-family: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-feature-settings: 'cv01' 1, 'ss03' 1;
 }
 
 .landing__scroll {
-  position: relative;
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-behavior: smooth;
-}
-
-.landing__flow {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 0;
-
-  svg {
-    width: 100%;
-    height: 1700px;
-    display: block;
-  }
-}
-
-.landing__flow-line {
-  fill: none;
-  stroke-width: 1.4;
-  stroke-dasharray: 12 18;
-  animation: landing-flow 16s linear infinite;
-}
-
-.landing__flow-line--slow {
-  stroke-dasharray: 4 22;
-  animation-duration: 24s;
-  animation-direction: reverse;
-}
-
-.landing__flow-line--faint {
-  opacity: 0.45;
-  animation-duration: 30s;
-}
-
-@keyframes landing-flow {
-  to {
-    stroke-dashoffset: -300;
-  }
+  scrollbar-width: thin;
+  scrollbar-color: var(--kb-hairline-strong) transparent;
 }
 
 .landing__inner {
-  position: relative;
-  z-index: 1;
-  width: min(1160px, calc(100% - 96px));
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 76px 0 48px;
-}
-
-:global(.app-shell--fullscreen .landing__inner) {
-  width: min(1600px, calc(100% - 48px));
-}
-
-:global(.app-shell--fullscreen .hero__stage) {
-  width: min(1240px, 100%);
-}
-
-.hero {
-  position: relative;
-  text-align: center;
-  padding: 24px 0 0;
-}
-
-.hero__title {
-  max-width: 920px;
-  margin: 0 auto;
-  font-size: clamp(52px, 7vw, 92px);
-  line-height: 0.98;
-  letter-spacing: -0.055em;
-  font-weight: 600;
-  color: var(--kb-ink);
-
-  :deep(.hero__title-accent) {
-    position: relative;
-    white-space: nowrap;
-
-    &::after {
-      content: "";
-      position: absolute;
-      left: 1%;
-      right: 1%;
-      bottom: 0.09em;
-      height: 0.13em;
-      border-radius: 2px;
-      background: color-mix(in srgb, var(--td-brand-color) 28%, transparent);
-      z-index: -1;
-    }
-  }
-}
-
-.hero__sub {
-  max-width: 640px;
-  margin: 26px auto 0;
-  color: var(--kb-ink-muted);
-  font-size: 17px;
-  line-height: 1.65;
-}
-
-.hero__actions {
+  padding: 26px 24px 34px;
   display: flex;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 30px;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100%;
+  box-sizing: border-box;
 }
 
-.landing-btn {
-  border-radius: 4px !important;
-  font-weight: 500;
+/* ---------- 页头 ---------- */
+.board-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  flex-wrap: wrap;
 }
-
-.hero__ask {
+.board-head__id {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-right: auto;
+}
+.board-head__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--kb-ink);
+}
+.board-head__meta {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--kb-ink-subtle);
+}
+.board-head__sep {
+  color: var(--kb-hairline-strong);
+}
+.board-head__tools {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: min(620px, 100%);
-  margin: 30px auto 0;
-  padding: 7px 8px 7px 16px;
+}
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
   border: 1px solid var(--kb-hairline);
   border-radius: 4px;
   background: var(--kb-surface-1);
-  transition: border-color 0.2s ease;
-
-  &:focus-within {
-    border-color: color-mix(in srgb, var(--td-brand-color) 55%, transparent);
-  }
+  color: var(--kb-ink-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
 }
-
-.hero__ask-icon {
-  display: flex;
+.tool:hover:not(:disabled) {
+  border-color: var(--kb-hairline-strong);
+  color: var(--kb-ink);
+}
+.tool:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.tool__kbd {
+  font-size: 12px;
   color: var(--kb-ink-subtle);
-
-  svg {
-    width: 18px;
-    height: 18px;
+  border: 1px solid var(--kb-hairline);
+  border-radius: 3px;
+  padding: 0 4px;
+  line-height: 18px;
+}
+.tool__icon.is-spin {
+  animation: board-spin 1s linear infinite;
+}
+@keyframes board-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-.hero__ask-input {
+.ask {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  width: min(340px, 46vw);
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--kb-hairline);
+  border-radius: 4px;
+  background: var(--kb-surface-1);
+}
+.ask__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   flex: 1;
   min-width: 0;
-  border: 0;
+}
+.ask__icon {
+  color: var(--kb-ink-subtle);
+  flex: none;
+}
+.ask__input {
+  flex: 1;
+  min-width: 0;
+  border: none;
   outline: none;
   background: transparent;
   color: var(--kb-ink);
   font: inherit;
-  font-size: 14px;
-
-  &::placeholder {
-    color: var(--kb-ink-subtle);
-  }
+  font-size: 13px;
 }
-
-.hero__ask-send {
+.ask__input::placeholder {
+  color: var(--kb-ink-subtle);
+}
+.ask__send {
+  flex: none;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 4px;
-  background: var(--td-brand-color);
-  color: var(--kb-surface-1);
-  cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
-
-  &:hover {
-    background: var(--td-brand-color-hover);
-    transform: translateY(-1px);
-  }
-}
-
-.hero__chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.hero__chip {
-  padding: 6px 11px;
-  border: 1px solid var(--kb-hairline);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--kb-surface-1) 70%, transparent);
+  border: none;
+  border-radius: 3px;
+  background: var(--kb-surface-2);
   color: var(--kb-ink-muted);
-  font-size: 12px;
-  font-family: inherit;
   cursor: pointer;
-  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
-
-  &:hover {
-    border-color: var(--kb-hairline-strong);
-    color: var(--kb-ink);
-    background: var(--kb-surface-1);
-  }
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.ask__send:hover:not(:disabled) {
+  background: var(--landing-accent-ink);
+  color: #fff;
+}
+.ask__send:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
-.hero__stage {
+/* ---------- KPI ---------- */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.kpi {
   position: relative;
-  width: min(1020px, 100%);
-  margin: 58px auto 0;
-  padding: 0 46px;
-}
-
-.hero__stage-lines {
-  position: absolute;
-  inset: -24px 0 0;
-  width: 100%;
-  height: 120%;
-  pointer-events: none;
-  overflow: visible;
-
-  path {
-    fill: none;
-    stroke: var(--kb-hairline);
-    stroke-width: 1;
-    stroke-dasharray: 6 10;
-    animation: landing-flow 22s linear infinite;
-  }
-}
-
-.product {
-  position: relative;
-  display: flex;
-  width: 100%;
-  min-height: 370px;
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+  gap: 2px 8px;
+  padding: 13px 14px 11px;
+  text-align: left;
   border: 1px solid var(--kb-hairline);
   border-radius: 4px;
   background: var(--kb-surface-1);
-  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
-
-.product__side {
-  display: flex;
-  flex-direction: column;
-  width: 188px;
-  flex-shrink: 0;
-  padding: 18px 14px;
-  border-right: 1px solid var(--kb-hairline);
+.kpi:hover {
+  border-color: var(--kb-hairline-strong);
   background: var(--kb-surface-2);
 }
-
-.product__brand {
-  display: flex;
-  align-items: center;
-  color: var(--kb-ink);
-  font-family: "WellReadSerif", Georgia, serif;
-  font-size: 17px;
-  font-weight: 400;
-  line-height: 1;
-  padding: 0 8px 16px;
+.kpi:focus-visible {
+  outline: 2px solid var(--landing-accent-ink);
+  outline-offset: 1px;
 }
-
-.product__nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.product__nav-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 9px;
-  border-radius: 4px;
-  color: var(--kb-ink-muted);
-  font-size: 12px;
-
-  svg {
-    width: 15px;
-    height: 15px;
-  }
-
-  &.is-active {
-    background: var(--landing-accent-soft);
-    color: var(--landing-accent-ink);
-    font-weight: 600;
-  }
-}
-
-.product__side-foot {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: auto;
-  padding: 10px 9px 0;
-  border-top: 1px solid var(--kb-hairline);
+.kpi__label {
+  font-size: 12.5px;
   color: var(--kb-ink-subtle);
-  font-size: 11px;
-
-  svg {
-    width: 13px;
-    height: 13px;
-  }
 }
+.kpi__value {
+  grid-column: 1;
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--kb-ink);
+}
+.kpi__hint {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--kb-ink-muted);
+  min-height: 17px;
+}
+.kpi__go {
+  grid-row: 1;
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.kpi:hover .kpi__go,
+.kpi:focus-visible .kpi__go {
+  opacity: 1;
+}
+/* 只有数字本身变色（见 kpiColor），卡片边框保持中性，避免整页报警感。 */
 
-.product__main {
-  flex: 1;
-  min-width: 0;
+/* ---------- 主体网格 ---------- */
+.board-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr);
+  gap: 14px;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.panel--resume {
   display: flex;
   flex-direction: column;
 }
-
-.product__head {
+.panel--resume .resume {
+  flex: 1;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 15px 20px;
-  border-bottom: 1px solid var(--kb-hairline);
-  font-size: 12px;
+  flex-direction: column;
 }
-
-.product__title {
+.panel--resume .resume__row {
+  flex: 1 1 auto;
+  max-height: 52px;
+}
+.board-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+/* 右栏的预测面板吃掉剩余高度，避免两栏底部不齐。 */
+.panel--forecast {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.panel--forecast .bars {
+  flex: 1;
+  justify-content: space-between;
+}
+.panel--forecast .panel__foot {
+  margin-top: auto;
+}
+.panel {
+  border: 1px solid var(--kb-hairline);
+  border-radius: 4px;
+  background: var(--kb-surface-1);
+  padding: 14px 16px;
+}
+.panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.panel__title {
+  margin: 0;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--kb-ink);
 }
-
-.product__status {
+.panel__note {
+  font-size: 12px;
   color: var(--kb-ink-subtle);
-  font-size: 11px;
 }
-
-.product__chat {
-  flex: 1;
-  padding: 22px 22px 18px;
-  background:
-    radial-gradient(circle at 80% 0%, color-mix(in srgb, var(--td-brand-color) 8%, transparent), transparent 46%),
-    var(--kb-surface-1);
+.panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-
-.product__bubble {
-  max-width: 82%;
-  padding: 11px 14px;
-  border-radius: 4px;
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-
-.product__bubble--user {
-  margin-left: auto;
-  background: var(--kb-surface-2);
+.panel__foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--kb-hairline);
+  font-size: 12px;
   color: var(--kb-ink-muted);
 }
-
-.product__bubble--ai {
-  margin-top: 12px;
+.state {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--kb-ink-subtle);
+}
+.state--error {
+  color: var(--td-error-color, #b5200d);
+}
+.state__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.link-btn {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--landing-accent-ink);
+  cursor: pointer;
+}
+.btn {
+  height: 30px;
+  padding: 0 12px;
   border: 1px solid var(--kb-hairline);
+  border-radius: 4px;
   background: var(--kb-surface-1);
   color: var(--kb-ink-muted);
-
-  p {
-    margin: 0;
-  }
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.btn:hover {
+  border-color: var(--kb-hairline-strong);
+  color: var(--kb-ink);
+}
+.btn--primary {
+  background: var(--landing-accent-ink);
+  border-color: var(--landing-accent-ink);
+  color: #fff;
 }
 
-.product__cite {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 9px;
-  color: var(--landing-accent-ink);
-  font-size: 11px;
-
-  svg {
-    width: 12px;
-    height: 12px;
-  }
+/* ---------- 继续列表 ---------- */
+.resume {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
-
-.product__composer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 18px;
-  padding: 10px 13px;
-  border: 1px solid var(--kb-hairline);
-  border-radius: 4px;
-  color: var(--kb-ink-subtle);
-  font-size: 12px;
-
-  svg {
-    width: 15px;
-    height: 15px;
-    color: var(--td-brand-color);
-  }
-}
-
-.float-card {
-  position: absolute;
-  display: flex;
+.resume__row {
+  display: grid;
+  grid-template-columns: 8px 44px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 11px 13px;
-  border: 1px solid var(--kb-hairline);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--kb-surface-1) 92%, transparent);
-  backdrop-filter: blur(10px);
-  animation: float-card 7s ease-in-out infinite;
-
-  strong,
-  small {
-    display: block;
-  }
-
-  strong {
-    font-size: 11.5px;
-    color: var(--kb-ink);
-  }
-
-  small {
-    margin-top: 2px;
-    color: var(--kb-ink-subtle);
-    font-size: 10px;
-  }
-}
-
-.float-card--kb {
-  top: 42px;
-  right: -6px;
-}
-
-.float-card--review {
-  left: -6px;
-  bottom: 34px;
-  animation-delay: -3.4s;
-}
-
-.float-card__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 4px;
-
-  svg {
-    width: 15px;
-    height: 15px;
-  }
-}
-
-.float-card__icon--green {
-  background: var(--landing-accent-soft);
-  color: var(--landing-accent-ink);
-}
-
-.float-card__icon--amber {
-  background: rgb(255, 244, 226);
-  color: #a26b0b;
-}
-
-.float-card__dots {
-  display: flex;
-  gap: 3px;
-  margin-left: 2px;
-
-  i {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--kb-hairline);
-
-    &.on {
-      background: var(--td-brand-color);
-    }
-  }
-}
-
-.float-card__heat {
-  display: grid;
-  grid-template-columns: repeat(4, 5px);
-  gap: 3px;
-  margin-left: 2px;
-
-  i {
-    width: 5px;
-    height: 5px;
-    border-radius: 1.5px;
-    background: var(--kb-surface-3);
-  }
-
-  .heat-1 {
-    background: color-mix(in srgb, var(--td-brand-color) 18%, var(--kb-surface-1));
-  }
-
-  .heat-2 {
-    background: color-mix(in srgb, var(--td-brand-color) 42%, var(--kb-surface-1));
-  }
-
-  .heat-3 {
-    background: #f0c98a;
-  }
-}
-
-@keyframes float-card {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-
-  50% {
-    transform: translateY(-7px);
-  }
-}
-
-.section-head {
-  max-width: 760px;
-  margin: 0 auto;
-  text-align: center;
-
-  h2 {
-    margin: 0;
-    font-size: clamp(32px, 4vw, 48px);
-    line-height: 1.08;
-    letter-spacing: -0.045em;
-    font-weight: 600;
-    color: var(--kb-ink);
-  }
-}
-
-.bento-section,
-.how-section,
-.scenarios,
-.architecture {
-  padding-top: 118px;
-}
-
-.architecture__switch {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 32px;
-}
-
-.architecture__tab {
-  padding: 8px 16px;
-  border: 1px solid var(--kb-hairline);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--kb-surface-1) 70%, transparent);
-  color: var(--kb-ink-muted);
-  font-family: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-
-  &:hover {
-    border-color: var(--kb-hairline-strong);
-    color: var(--kb-ink);
-  }
-
-  &.is-active {
-    border-color: var(--kb-ink);
-    background: var(--kb-ink);
-    color: var(--kb-surface-1);
-  }
-}
-
-.architecture__frame {
-  min-height: 620px;
-  margin-top: 18px;
-  padding: 4px 0;
-  border-top: 1px solid var(--kb-hairline);
+  padding: 8px 0;
   border-bottom: 1px solid var(--kb-hairline);
-  background: transparent;
-
-  iframe {
-    display: block;
-    width: 100%;
-    height: 620px;
-    border: 0;
-    background: transparent;
-    transition: height 0.2s ease;
-  }
 }
-
-
-.bento {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 16px;
-  margin-top: 46px;
+.resume__row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
 }
-
-.bento__card {
+.resume__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kb-hairline-strong);
+}
+.resume__dot.is-reading {
+  background: var(--td-brand-color);
+}
+.resume__dot.is-review {
+  background: var(--rv-haze-d, #5d7b8a);
+}
+.resume__dot.is-chat {
+  background: var(--kb-ink-subtle);
+}
+.resume__dot.is-kb {
+  background: var(--rv-sage-d, #5a8a6a);
+}
+.resume__dot.is-active::after {
+  content: '';
   position: relative;
+  left: -3px;
+  top: 2px;
+  display: block;
+  width: 11px;
+  height: 11px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.35;
+}
+.resume__kind {
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+}
+.resume__main {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.resume__title {
+  font-size: 13.5px;
+  color: var(--kb-ink);
   overflow: hidden;
-  padding: 24px;
-  border: 1px solid var(--kb-hairline);
-  border-radius: 4px;
-  background: var(--kb-surface-1);
-  transition: transform 0.25s ease, border-color 0.25s ease;
-
-  &:hover {
-    transform: translateY(-3px);
-    border-color: var(--kb-hairline-strong);
-  }
-
-  h3 {
-    margin: 16px 0 8px;
-    font-size: 20px;
-    line-height: 1.2;
-    letter-spacing: -0.025em;
-    color: var(--kb-ink);
-  }
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-.bento__card--ask {
-  grid-column: span 4;
-}
-
-.bento__card--kb {
-  grid-column: span 2;
-}
-
-.bento__card--review {
-  grid-column: span 2;
-}
-
-.bento__card--reading {
-  grid-column: span 2;
-}
-
-.bento__card--mcp {
-  grid-column: span 2;
-}
-
-.bento__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.bento__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 4px;
-
-  svg {
-    width: 18px;
-    height: 18px;
-  }
-}
-
-.bento__icon--green,
-.how__icon--green,
-.scenario__icon--green {
-  background: var(--landing-accent-soft);
+.resume__main:hover .resume__title {
   color: var(--landing-accent-ink);
 }
-
-.bento__icon--blue,
-.how__icon--blue,
-.scenario__icon--blue {
-  background: #eaf1ff;
-  color: #3867b7;
-}
-
-.bento__icon--amber,
-.how__icon--amber,
-.scenario__icon--amber {
-  background: rgb(255, 244, 226);
-  color: #a26b0b;
-}
-
-.bento__icon--lilac,
-.scenario__icon--lilac {
-  background: #f2ecff;
-  color: #7650b8;
-}
-
-.bento__icon--ink {
-  background: var(--kb-surface-2);
-  color: var(--kb-ink-muted);
-}
-
-.bento__tag {
+.resume__meta {
+  font-size: 12px;
   color: var(--kb-ink-subtle);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.resume__time {
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+  font-variant-numeric: tabular-nums;
 }
 
-.bento__desc {
+/* ---------- 到期柱 ---------- */
+.bars {
+  list-style: none;
   margin: 0;
-  color: var(--kb-ink-muted);
-  font-size: 13.5px;
-  line-height: 1.6;
-}
-
-.bento-visual {
-  margin-top: 22px;
-}
-
-.bento-visual--ask {
-  padding: 16px;
-  border-radius: 4px;
-  background: var(--kb-surface-2);
-}
-
-.mini-chat {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.mini-chat__user {
-  align-self: flex-end;
-  max-width: 78%;
-  padding: 8px 11px;
-  border-radius: 4px;
-  background: var(--kb-surface-2);
-  color: var(--kb-ink-muted);
-  font-size: 11.5px;
-}
-
-.mini-chat__ai {
-  max-width: 88%;
-  padding: 9px 11px;
-  border: 1px solid var(--kb-hairline);
-  border-radius: 4px;
-  background: var(--kb-surface-1);
-  color: var(--kb-ink-muted);
-  font-size: 11.5px;
-  line-height: 1.55;
-
-  em {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-top: 7px;
-    color: var(--landing-accent-ink);
-    font-size: 10.5px;
-    font-style: normal;
-
-    svg {
-      width: 11px;
-      height: 11px;
-    }
-  }
-}
-
-.bento-visual--kb {
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-
-.mini-file {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 9px;
-  border: 1px solid var(--kb-hairline);
-  border-radius: 4px;
-  background: var(--kb-surface-1);
-  color: var(--kb-ink-muted);
-  font-size: 11px;
-
-  svg {
-    width: 13px;
-    height: 13px;
-    color: var(--kb-ink-subtle);
-  }
-
-  em {
-    margin-left: auto;
-    color: var(--kb-ink-subtle);
-    font-style: normal;
-  }
-}
-
-.mini-index {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  margin-top: 6px;
-
-  i {
-    width: 5px;
-    height: 12px;
-    border-radius: 2px;
-    background: var(--kb-surface-3);
-
-    &.on {
-      background: var(--td-brand-color);
-    }
-  }
-
-  em {
-    margin-left: auto;
-    color: var(--kb-ink-subtle);
-    font-size: 10px;
-    font-style: normal;
-  }
-}
-
-.mini-heat {
+.bars__row {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
-
-  i {
-    aspect-ratio: 1;
-    border-radius: 3px;
-    background: var(--kb-surface-3);
-  }
-
-  .heat-1 {
-    background: color-mix(in srgb, var(--td-brand-color) 18%, var(--kb-surface-1));
-  }
-
-  .heat-2 {
-    background: color-mix(in srgb, var(--td-brand-color) 42%, var(--kb-surface-1));
-  }
-
-  .heat-3 {
-    background: #f1c985;
-  }
-}
-
-.mini-review-foot {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 10px;
-
-  span {
-    flex: 1;
-    padding: 5px 0;
-    border: 1px solid var(--kb-hairline);
-    border-radius: 4px;
-    color: var(--kb-ink-subtle);
-    font-size: 10px;
-    text-align: center;
-
-    &:not(:last-child) {
-      margin-right: 4px;
-    }
-  }
-}
-
-.mini-chapter {
-  display: flex;
+  grid-template-columns: 34px minmax(0, 1fr) 28px;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
-
-  em {
-    width: 18px;
-    color: var(--kb-ink-subtle);
-    font-size: 10px;
-    font-style: normal;
-  }
-
-  i {
-    display: block;
-    height: 6px;
-    border-radius: 2px;
-    background: var(--kb-hairline);
-  }
-
-  &:nth-child(3) i {
-    background: #b9a7e6;
-  }
 }
-
-.mini-chapter-note {
-  display: block;
-  margin-top: 8px;
+.bars__day {
+  font-size: 12px;
   color: var(--kb-ink-subtle);
-  font-size: 10.5px;
 }
-
-.bento-visual--mcp {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 12px;
-  border-radius: 4px;
-  background: var(--kb-ink);
+.bars__row.is-today .bars__day,
+.bars__row.is-today .bars__num {
+  color: var(--kb-ink);
+  font-weight: 600;
 }
-
-.mini-code {
-  color: var(--landing-accent-on-dark);
-  font-family: var(--app-font-family-mono);
-  font-size: 10.5px;
-
-  &--dim {
-    color: var(--kb-ink-subtle);
-  }
+.bars__track {
+  height: 8px;
+  border-radius: 2px;
+  background: var(--kb-surface-3);
+  overflow: hidden;
 }
-
-.mini-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 6px;
-  color: var(--landing-accent-on-dark);
-  font-size: 10px;
-
-  svg {
-    width: 11px;
-    height: 11px;
-  }
-}
-
-.how {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 56px;
-  margin-top: 58px;
-}
-
-.how__line {
-  position: absolute;
-  top: 30px;
-  left: 8%;
-  width: 84%;
-  height: 90px;
-  pointer-events: none;
-
-  path {
-    fill: none;
-    stroke: var(--kb-hairline);
-    stroke-width: 1;
-    stroke-dasharray: 5 9;
-    animation: landing-flow 18s linear infinite;
-  }
-}
-
-.how__step {
-  position: relative;
-  z-index: 1;
-  text-align: center;
-
-  h3 {
-    margin: 16px 0 8px;
-    font-size: 19px;
-    letter-spacing: -0.02em;
-    color: var(--kb-ink);
-  }
-
-  p {
-    max-width: 290px;
-    margin: 0 auto;
-    color: var(--kb-ink-muted);
-    font-size: 13.5px;
-    line-height: 1.65;
-  }
-}
-
-.how__num {
+.bars__fill {
   display: block;
-  color: var(--kb-ink-subtle);
-  font-size: 11px;
-  letter-spacing: 0.1em;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--landing-accent-ink);
+  opacity: 0.75;
+  transition: width 0.3s ease;
+}
+.bars__row.is-today .bars__fill {
+  opacity: 1;
+}
+.bars__num {
+  font-size: 12px;
+  text-align: right;
+  color: var(--kb-ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.how__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  margin-top: 14px;
-  border-radius: 4px;
-
-  svg {
-    width: 22px;
-    height: 22px;
-  }
+/* ---------- 运行状态 ---------- */
+.panel--runtime {
+  padding: 0;
 }
-
-.scenarios__grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  margin-top: 44px;
-}
-
-.scenario {
+.runtime__summary {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 18px;
-  border: 1px solid var(--kb-hairline);
-  border-radius: 4px;
-  background: var(--kb-surface-1);
+  gap: 9px;
+  width: 100%;
+  padding: 13px 16px;
+  border: none;
+  background: none;
+  font: inherit;
   text-align: left;
-  font-family: inherit;
   cursor: pointer;
-  transition: transform 0.22s ease, border-color 0.22s ease;
-
-  &:hover {
-    transform: translateY(-2px);
-    border-color: var(--kb-hairline-strong);
-  }
+  color: var(--kb-ink-muted);
+  font-size: 12.5px;
 }
-
-.scenario__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-  border-radius: 4px;
-
-  svg {
-    width: 19px;
-    height: 19px;
-  }
+.runtime__summary:hover {
+  background: var(--kb-surface-2);
 }
-
-.scenario__copy {
+.runtime__led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--td-brand-color);
+}
+.runtime__led.is-warn {
+  background: var(--td-warning-color, #895503);
+}
+.runtime__led.is-danger {
+  background: var(--td-error-color, #b5200d);
+}
+.runtime__text {
   flex: 1;
   min-width: 0;
-
-  strong {
-    display: block;
-    color: var(--kb-ink);
-    font-size: 14px;
-  }
-
-  small {
-    display: block;
-    margin-top: 4px;
-    color: var(--kb-ink-muted);
-    font-size: 12px;
-    line-height: 1.5;
-  }
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-.scenario__arrow {
-  display: flex;
+.runtime__chev {
+  flex: none;
+  color: var(--kb-ink-subtle);
+  transition: transform 0.18s ease;
+}
+.runtime__chev.is-open {
+  transform: rotate(180deg);
+}
+.runtime__grid {
+  margin: 0;
+  padding: 2px 16px 14px;
+  border-top: 1px solid var(--kb-hairline);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  align-items: baseline;
+}
+.runtime__grid .runtime__label {
+  margin: 8px 0 0;
+  font-size: 12px;
   color: var(--kb-ink-subtle);
 }
-
-.final-cta {
-  padding: 126px 0 108px;
-  text-align: center;
-
-  h2 {
-    margin: 18px 0 0;
-    font-size: clamp(36px, 4.6vw, 56px);
-    line-height: 1.05;
-    letter-spacing: -0.05em;
-    font-weight: 600;
-    color: var(--kb-ink);
-  }
+.runtime__grid .runtime__value {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--kb-ink);
+  font-variant-numeric: tabular-nums;
+}
+.runtime__value.is-warn {
+  color: var(--td-warning-color, #895503);
+}
+.runtime__value.is-danger {
+  color: var(--td-error-color, #b5200d);
 }
 
-.final-cta__brand {
-  font-family: "WellReadSerif", Georgia, serif;
-  font-size: 32px;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0;
-}
-
-.final-cta__actions {
+/* ---------- 总跳转台 ---------- */
+.jumpbar {
   display: flex;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 28px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-
-.reveal-ready [data-reveal] {
-  opacity: 0;
-  transform: translateY(18px);
-  transition: opacity 0.55s ease, transform 0.55s ease;
-}
-
-.reveal-ready [data-reveal].is-visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-/* Dark theme keeps the landing readable while preserving the light-paper
-   structure of the page. */
-:global(html[theme-mode="dark"] .landing) {
-  background: transparent;
-  color: var(--kb-ink);
-}
-
-:global(html[theme-mode="dark"] .hero__chip),
-:global(html[theme-mode="dark"] .hero__ask) {
-  border-color: var(--kb-hairline);
-  background: var(--kb-surface-1);
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .hero__title),
-:global(html[theme-mode="dark"] .section-head h2),
-:global(html[theme-mode="dark"] .final-cta h2),
-:global(html[theme-mode="dark"] .bento__card h3),
-:global(html[theme-mode="dark"] .how__step h3),
-:global(html[theme-mode="dark"] .scenario__copy strong) {
-  color: var(--kb-ink);
-}
-
-:global(html[theme-mode="dark"] .hero__sub),
-:global(html[theme-mode="dark"] .bento__desc),
-:global(html[theme-mode="dark"] .how__step p),
-:global(html[theme-mode="dark"] .scenario__copy small) {
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .hero__ask-input) {
-  color: var(--kb-ink);
-}
-
-:global(html[theme-mode="dark"] .hero__ask-input::placeholder) {
-  color: var(--kb-ink-subtle);
-}
-
-:global(html[theme-mode="dark"] .hero__chip:hover) {
-  border-color: var(--kb-hairline-strong);
-  color: var(--kb-ink);
-  background: var(--kb-surface-2);
-}
-
-:global(html[theme-mode="dark"] .product) {
-  border-color: var(--kb-hairline);
-  background: var(--kb-surface-1);
-}
-
-:global(html[theme-mode="dark"] .product__side) {
-  border-color: var(--kb-hairline);
-  background: var(--kb-surface-2);
-}
-
-:global(html[theme-mode="dark"] .product__brand),
-:global(html[theme-mode="dark"] .product__title) {
-  color: var(--kb-ink);
-}
-
-:global(html[theme-mode="dark"] .product__nav-row) {
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .product__nav-row.is-active) {
-  background: var(--landing-accent-soft);
-  color: var(--landing-accent-ink);
-}
-
-:global(html[theme-mode="dark"] .product__side-foot),
-:global(html[theme-mode="dark"] .product__head) {
-  border-color: var(--kb-hairline);
-}
-
-:global(html[theme-mode="dark"] .product__chat) {
-  background: var(--kb-surface-1);
-}
-
-:global(html[theme-mode="dark"] .product__bubble--user) {
-  background: var(--kb-surface-2);
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .product__bubble--ai) {
-  border-color: var(--kb-hairline);
-  background: var(--kb-surface-2);
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .product__composer) {
-  border-color: var(--kb-hairline);
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .float-card) {
-  border-color: var(--kb-hairline);
-  background: var(--kb-surface-1);
-}
-
-:global(html[theme-mode="dark"] .float-card strong) {
-  color: var(--kb-ink);
-}
-
-:global(html[theme-mode="dark"] .float-card small) {
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .bento__card),
-:global(html[theme-mode="dark"] .scenario) {
-  border-color: var(--kb-hairline);
-  background: var(--kb-surface-1);
-}
-
-:global(html[theme-mode="dark"] .bento__card:hover),
-:global(html[theme-mode="dark"] .scenario:hover) {
-  border-color: var(--kb-hairline);
-}
-
-:global(html[theme-mode="dark"] .bento-visual--ask) {
-  background: var(--kb-surface-2);
-}
-
-:global(html[theme-mode="dark"] .mini-chat__user) {
-  background: var(--kb-surface-2);
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .mini-chat__ai),
-:global(html[theme-mode="dark"] .mini-file) {
-  border-color: var(--kb-hairline);
-  background: var(--kb-surface-1);
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .mini-file em),
-:global(html[theme-mode="dark"] .mini-chapter em),
-:global(html[theme-mode="dark"] .mini-chapter-note),
-:global(html[theme-mode="dark"] .bento__tag) {
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .mini-heat i),
-:global(html[theme-mode="dark"] .mini-review-foot span),
-:global(html[theme-mode="dark"] .mini-index i) {
-  border-color: var(--kb-hairline);
-  background: var(--kb-surface-2);
-}
-
-:global(html[theme-mode="dark"] .mini-chapter i) {
-  background: var(--kb-hairline);
-}
-
-:global(html[theme-mode="dark"] .mini-review-foot span) {
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .architecture__tab) {
-  border-color: var(--kb-hairline);
-  background: var(--kb-surface-1);
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .architecture__tab.is-active) {
-  /* 暗色下不做反白药丸（--kb-ink 在暗色是近白），改用抬升面 + 亮字，与壳层选中态同族 */
-  border-color: var(--kb-hairline-strong);
-  background: var(--kb-surface-3);
-  color: var(--kb-ink);
-}
-
-:global(html[theme-mode="dark"] .architecture__frame) {
-  border-color: var(--kb-hairline);
-}
-
-:global(html[theme-mode="dark"] .bento__icon--green),
-:global(html[theme-mode="dark"] .how__icon--green),
-:global(html[theme-mode="dark"] .scenario__icon--green),
-:global(html[theme-mode="dark"] .float-card__icon--green) {
-  background: var(--landing-accent-soft);
-  color: var(--landing-accent-ink);
-}
-
-:global(html[theme-mode="dark"] .bento__icon--blue),
-:global(html[theme-mode="dark"] .how__icon--blue),
-:global(html[theme-mode="dark"] .scenario__icon--blue) {
-  background: #182a44;
-  color: #8fb8ff;
-}
-
-:global(html[theme-mode="dark"] .bento__icon--amber),
-:global(html[theme-mode="dark"] .how__icon--amber),
-:global(html[theme-mode="dark"] .scenario__icon--amber),
-:global(html[theme-mode="dark"] .float-card__icon--amber) {
-  background: #35290f;
-  color: #f0c27a;
-}
-
-:global(html[theme-mode="dark"] .bento__icon--lilac),
-:global(html[theme-mode="dark"] .scenario__icon--lilac) {
-  background: #2a2140;
-  color: #c9b2f2;
-}
-
-:global(html[theme-mode="dark"] .bento__icon--ink) {
-  background: var(--kb-surface-2);
-  color: var(--kb-ink-muted);
-}
-
-:global(html[theme-mode="dark"] .product__cite),
-:global(html[theme-mode="dark"] .mini-chat__ai em) {
-  color: var(--landing-accent-ink);
-}
-
-:global(html[theme-mode="dark"] .hero__stage-lines path),
-:global(html[theme-mode="dark"] .how__line path) {
-  stroke: var(--kb-hairline);
-}
-
-:global(html[theme-mode="dark"] .bento-visual--mcp) {
+.jumpbar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
   border: 1px solid var(--kb-hairline);
+  border-radius: 4px;
   background: var(--kb-surface-1);
+  color: var(--kb-ink-muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.jumpbar__item:hover {
+  border-color: var(--kb-hairline-strong);
+  background: var(--kb-surface-2);
+  color: var(--kb-ink);
+}
+.jumpbar__item:focus-visible {
+  outline: 2px solid var(--landing-accent-ink);
+  outline-offset: 1px;
+}
+.jumpbar__icon {
+  color: var(--kb-ink-subtle);
 }
 
-:global(html[theme-mode="dark"] .float-card__dots i) {
-  background: var(--kb-hairline);
+/* ---------- 页脚 ---------- */
+.board-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+}
+.board-foot__sep {
+  color: var(--kb-hairline-strong);
 }
 
-@media (max-width: 1100px) {
+/* ---------- 骨架 ---------- */
+.sk {
+  display: block;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--kb-surface-2) 0%, var(--kb-surface-3) 40%, var(--kb-surface-2) 80%);
+  background-size: 200% 100%;
+  animation: sk-shimmer 1.4s ease-in-out infinite;
+}
+.sk--value {
+  width: 44px;
+  height: 26px;
+}
+.sk--line {
+  width: 70%;
+  height: 12px;
+}
+.sk--row {
+  height: 18px;
+  margin: 10px 0;
+}
+.sk--bar {
+  height: 8px;
+  margin: 9px 0;
+}
+@keyframes sk-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -20% 0;
+  }
+}
+
+@media (max-width: 1080px) {
+  .board-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 820px) {
   .landing__inner {
-    width: calc(100% - 56px);
+    padding: 20px 16px 28px;
   }
-
-  .hero__stage {
-    padding: 0 12px;
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .float-card--kb {
-    right: 0;
+  .ask {
+    width: 100%;
+    order: 3;
   }
-
-  .float-card--review {
-    left: 0;
-  }
-
-  .bento {
-    grid-template-columns: repeat(4, 1fr);
-  }
-
-  .bento__card--ask {
-    grid-column: span 4;
-  }
-
-  .bento__card--kb,
-  .bento__card--review,
-  .bento__card--reading,
-  .bento__card--mcp {
-    grid-column: span 2;
+  .board-head__id {
+    margin-right: 0;
   }
 }
-
-@media (max-width: 860px) {
-  .landing__inner {
-    width: calc(100% - 36px);
-    padding-top: 52px;
+@media (max-width: 520px) {
+  .resume__row {
+    grid-template-columns: 8px minmax(0, 1fr) auto;
   }
-
-  .hero__title {
-    font-size: clamp(42px, 11vw, 64px);
-  }
-
-  .hero__sub {
-    font-size: 15px;
-  }
-
-  .product__side {
+  .resume__kind {
     display: none;
   }
-
-  .hero__stage {
-    padding: 0;
-  }
-
-  .float-card {
-    display: none;
-  }
-
-  .bento {
-    grid-template-columns: 1fr;
-  }
-
-  .bento__card--ask,
-  .bento__card--kb,
-  .bento__card--review,
-  .bento__card--reading,
-  .bento__card--mcp {
-    grid-column: span 1;
-  }
-
-  .how {
-    grid-template-columns: 1fr;
-    gap: 30px;
-  }
-
-  .how__line {
-    display: none;
-  }
-
-  .scenarios__grid {
-    grid-template-columns: 1fr;
-  }
-
-  .bento-section,
-  .how-section,
-  .scenarios,
-  .architecture {
-    padding-top: 84px;
-  }
-
-  .architecture__frame {
-    min-height: 480px;
-  }
-
-  .final-cta {
-    padding: 90px 0 72px;
-  }
-}
-
-@media (max-width: 600px) {
-  .hero__actions,
-  .final-cta__actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .hero__ask {
-    border-radius: 4px;
-  }
-
-  .hero__chips {
-    justify-content: flex-start;
-  }
-
-  .product {
-    min-height: 330px;
-  }
-
-  .product__chat {
-    padding: 16px;
+  .kpis {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landing__flow-line,
-  .hero__stage-lines path,
-  .how__line path,
-  .float-card {
-    animation: none !important;
+  .sk,
+  .tool__icon.is-spin {
+    animation: none;
   }
-
-  .reveal-ready [data-reveal] {
-    opacity: 1;
-    transform: none;
+  .bars__fill,
+  .runtime__chev {
     transition: none;
-  }
-
-  .landing__scroll {
-    scroll-behavior: auto;
   }
 }
 </style>

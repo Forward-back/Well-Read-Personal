@@ -7339,74 +7339,101 @@ export default {
     deleteAria: '删除 {name}'
   },
   welcomeHome: {
-    titlePrefix: '你的知识，',
-    titleAccent: '随叫随到',
-    subtitle: '把文档、网页与代码收进本地知识库；提问带引用，读过的内容按节奏复习。',
-    primaryCta: '开始提问',
-    secondaryCta: '看看它怎么工作',
-    askPlaceholder: '问点什么…',
-    askAria: '向 WellRead 提问',
-    sendAria: '发送问题',
-    suggestions: ['总结我最近读过的文档', '找出我复习里最薄弱的知识块', '对比两篇论文的方法差异'],
-    preview: {
-      chatTitle: '论文精读 · 注意力机制',
-      question: '帮我找出「注意力机制」在论文里的定义',
-      answer: '论文把注意力描述为对输入序列的加权求和：每个位置根据相关性获得权重。',
-      cite: '论文.pdf · 第 3 页 · 分块 12',
-      composer: '继续追问…',
-      kbTitle: '知识库',
-      kbMeta: '3 个来源 · 已索引',
-      reviewTitle: '今日复习',
-      reviewMeta: '9 张待补强',
-      localNote: '本地部署'
+    head: {
+      today: '今天',
+      dataAt: '数据截至 {time}',
+      askPlaceholder: '问点什么…',
+      askAria: '向 WellRead 提问',
+      sendAria: '发送问题',
+      palette: '命令面板',
+      refresh: '刷新'
     },
-    features: {
-      title: '从收进来到记得住',
-      askTag: '问答',
-      askTitle: '问得准，也答得有据',
-      askDesc: '回答带可定位引用，点一下回到原文。',
-      kbTag: '知识库',
-      kbTitle: '资料收进来就整理好',
-      kbDesc: '文档、网页与代码统一解析与索引。',
-      reviewTag: '复习',
-      reviewTitle: '让重要的内容定期回来',
-      reviewDesc: '四档评分与漏洞热力图，每天只补最该补的。',
-      readingTag: '精读',
-      readingTitle: '长文慢慢读，边读边留下',
-      readingDesc: '按章节推进，问题、笔记与结论都带出处。',
-      readingMeta: '第 3 / 8 章',
-      mcpTag: '接入',
-      mcpTitle: '对你的工具保持开放',
-      mcpDesc: '内置 17 个只读 MCP 工具。',
-      mcpMeta: 'MCP · 只读'
+    kpi: {
+      dueLabel: '待复习',
+      dueHint: '今日已完成 {done} · 队列上限 {limit}',
+      dueEnter: '去复习',
+      newLabel: '新卡',
+      newHint: '每日新卡上限 {limit}',
+      newEnter: '排新卡',
+      ingestLabel: '入库异常',
+      ingestHint: '处理中 {processing} · 解析失败 {failed}',
+      ingestEnter: '看知识库',
+      streakLabel: '连续天数',
+      streakHint: '卡片总量 {cards} 张',
+      streakEnter: '看趋势'
     },
-    how: {
-      title: '三步就够',
-      step1Title: '收进来',
-      step1Desc: '文档、网页或代码项目，解析与索引都在本机。',
-      step2Title: '查得到',
-      step2Desc: '先检索相关分块，再基于你的资料回答。',
-      step3Title: '记得住',
-      step3Desc: '关键点沉淀成卡片，按间隔重复回来找你。'
+    resume: {
+      title: '继续',
+      note: '最近的精读、复习、问答与知识库',
+      empty: '还没有活动记录，先收一篇文档。',
+      emptyChat: '提第一个问题',
+      emptyIngest: '创建知识库',
+      error: '活动记录读取失败',
+      retry: '重试',
+      kindReading: '精读',
+      kindReview: '复习',
+      kindChat: '问答',
+      kindKb: '知识库',
+      chapters: '章',
+      noChapters: '未分章',
+      readingFallback: '精读任务',
+      readingDone: '已完成',
+      readingActive: '进行中',
+      reviewDue: '到期卡片',
+      chatFallback: '对话',
+      chatMeta: '历史会话',
+      kbFallback: '知识库',
+      kbDocs: '{n} 篇文档'
     },
-    scenarios: {
-      title: '使用场景',
-      paperTitle: '读论文',
-      paperDesc: '先精读方法，再把关键细节放进复习。',
-      codeTitle: '写代码',
-      codeDesc: '项目文档与代码库随时可查。',
-      learnTitle: '长期学习',
-      learnDesc: '每次问答沉淀成卡片，隔几天再见。'
+    forecast: {
+      title: '未来 7 天到期',
+      note: '按天统计',
+      empty: '未来 7 天没有到期卡片。',
+      error: '到期预测读取失败',
+      today: '今天到期 {count} 张'
     },
-    finalCta: {
-      title: '让资料开始为你工作',
-      primary: '开始提问',
-      secondary: '创建知识库'
+    runtime: {
+      ok: '系统正常 · 已运行 {uptime}',
+      processing: '{count} 篇文档处理中',
+      failed: '{count} 篇解析失败',
+      error: '运行信息读取失败',
+      migrationError: '数据库迁移异常',
+      docreaderOn: '在线',
+      docreaderOff: 'docreader 未连接',
+      loading: '读取中…',
+      unavailable: '暂不可用',
+      corpus: '语料',
+      corpusValue: '{bases} 个知识库 · {documents} 篇文档 · {chunks} 个分块 · 回收站 {trash} 篇',
+      processingLabel: '处理中',
+      processingValue: '{processing} 篇 · {bases} 个知识库在处理',
+      failedLabel: '解析失败',
+      failedValue: '{failed} 篇',
+      engines: '检索引擎',
+      enginesValue: '关键词 {keyword} · 向量 {vector} · 图 {graph}',
+      engineOff: '未启用',
+      parsers: '解析引擎',
+      parsersValue: '{count} 个可用 · docreader {docreader}'
     },
-    arch: {
-      title: '架构',
-      platform: '平台架构',
-      rag: 'RAG 架构'
+    jumps: {
+      title: '入口',
+      chat: '新建问答',
+      knowledge: '知识库列表',
+      reading: '创建精读',
+      review: '复习队列',
+      skills: '技能管理',
+      apiAccess: '外部接入'
+    },
+    foot: {
+      local: '全部数据保存在本机',
+      version: '版本 {version} · 迁移 {db}',
+      keys: '按 {modifier} K 唤起命令面板'
+    },
+    time: {
+      justNow: '刚刚',
+      minutes: '{n} 分钟前',
+      hours: '{n} 小时前',
+      yesterday: '昨天',
+      days: '{n} 天前'
     }
   },
   settingsPages: {
