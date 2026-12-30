@@ -2,7 +2,7 @@
   <div ref="pageEl" class="landing">
     <div ref="scrollEl" class="landing__scroll">
       <div class="landing__inner">
-        <!-- 页头：今天 / 数据时间 / 提问入口 / 刷新 -->
+        <!-- 页头：今天 / 数据时间 / 提问入口 / 窗口切换 / 刷新 -->
         <header class="board-head">
           <div class="board-head__id">
             <h1 class="board-head__title">{{ $t('welcomeHome.head.today') }}</h1>
@@ -39,6 +39,18 @@
             </button>
           </form>
           <div class="board-head__tools">
+            <div class="range" role="group" :aria-label="$t('welcomeHome.head.rangeAria')">
+              <button
+                v-for="option in rangeOptions"
+                :key="option"
+                class="range__item"
+                :class="{ 'is-on': option === rangeDays }"
+                type="button"
+                @click="setRange(option)"
+              >
+                {{ $t(`welcomeHome.head.range${option}`) }}
+              </button>
+            </div>
             <button class="tool" type="button" @click="openPalette">
               <span class="tool__kbd">{{ modifierLabel }} K</span>
               <span>{{ $t('welcomeHome.head.palette') }}</span>
@@ -50,7 +62,7 @@
           </div>
         </header>
 
-        <!-- KPI 行：四个决策位 -->
+        <!-- 今日四个决策位 -->
         <section class="kpis" :aria-busy="reviewState === 'loading'">
           <button
             v-for="kpi in kpis"
@@ -63,7 +75,7 @@
             <span class="kpi__label">{{ kpi.label }}</span>
             <span class="kpi__value">
               <template v-if="kpi.value !== null">
-            <MagicNumberTicker :value="kpi.value" :duration="0.9" :color="kpiColor(kpi.tone)" />
+                <MagicNumberTicker :value="kpi.value" :duration="0.9" :color="kpiColor(kpi.tone)" />
               </template>
               <span v-else class="sk sk--value" aria-hidden="true"></span>
             </span>
@@ -79,43 +91,81 @@
         </section>
 
         <div class="board-grid">
-          <!-- 继续：四类混合，状态点 + 下一步 -->
-          <section class="panel panel--resume">
+          <!-- 主视觉：近 N 天投入日历板 -->
+          <section class="panel panel--cal">
             <header class="panel__head">
               <h2 class="panel__title">
-                <MagicBlurFade :text="$t('welcomeHome.resume.title')" direction="up" :duration="0.4" :offset="6" />
+                <MagicBlurFade :text="calTitle" direction="up" :duration="0.4" :offset="6" />
               </h2>
-              <span class="panel__note">{{ $t('welcomeHome.resume.note') }}</span>
+              <span class="panel__note">{{ $t('welcomeHome.cal.note') }}</span>
             </header>
-            <div v-if="resumeState === 'loading'" class="panel__body">
-              <div v-for="n in 4" :key="n" class="sk sk--row" aria-hidden="true"></div>
+
+            <div v-if="calState === 'loading'" class="panel__body">
+              <div v-for="n in 4" :key="n" class="sk sk--cal" aria-hidden="true"></div>
             </div>
-            <div v-else-if="resumeState === 'error'" class="panel__body">
-              <p class="state state--error">{{ $t('welcomeHome.resume.error') }}</p>
-              <button class="link-btn" type="button" @click="doRefresh">{{ $t('welcomeHome.resume.retry') }}</button>
+            <div v-else-if="calState === 'error'" class="panel__body">
+              <p class="state state--error">{{ $t('welcomeHome.cal.error') }}</p>
+              <button class="link-btn" type="button" @click="loadBoard">{{ $t('welcomeHome.resume.retry') }}</button>
             </div>
-            <div v-else-if="!resumeRows.length" class="panel__body">
-              <p class="state">{{ $t('welcomeHome.resume.empty') }}</p>
-              <div class="state__actions">
-                <button class="btn btn--primary" type="button" @click="go('/platform/creatChat')">
-                  {{ $t('welcomeHome.resume.emptyChat') }}
-                </button>
-                <button class="btn" type="button" @click="go('/platform/knowledge-bases/new')">
-                  {{ $t('welcomeHome.resume.emptyIngest') }}
-                </button>
+            <div v-else-if="!cells.length" class="panel__body">
+              <p class="state">{{ $t('welcomeHome.cal.empty') }}</p>
+            </div>
+            <template v-else>
+              <div class="cal__legend">
+                <span v-for="mark in legend" :key="mark.key" class="cal__legend-item">
+                  <span class="cal__legend-dot" :style="{ background: mark.color }" aria-hidden="true"></span>
+                  {{ mark.label }}
+                </span>
               </div>
-            </div>
-            <ul v-else class="resume">
-              <li v-for="row in resumeRows" :key="row.key" class="resume__row">
-                <span class="resume__dot" :class="[`is-${row.kind}`, { 'is-active': row.active }]" aria-hidden="true"></span>
-                <span class="resume__kind">{{ kindLabel(row.kind) }}</span>
-                <button class="resume__main" type="button" @click="go(row.path)">
-                  <span class="resume__title">{{ row.title }}</span>
-                  <span class="resume__meta">{{ row.meta }}</span>
-                </button>
-                <span class="resume__time">{{ relativeTime(row.at) }}</span>
-              </li>
-            </ul>
+              <div class="cal__week" aria-hidden="true">
+                <span v-for="label in weekLabels" :key="label">{{ label }}</span>
+              </div>
+              <div
+                class="cal__grid"
+                :class="`is-${rangeDays}`"
+                role="grid"
+                :aria-label="calTitle"
+                @keydown="onGridKeydown"
+              >
+                <template v-for="cell in cells" :key="cell.date">
+                  <span v-if="cell.date.startsWith('pad')" class="cal__cell is-pad" aria-hidden="true"></span>
+                  <span
+                    v-else
+                    class="cal__cell"
+                    :class="{
+                      'is-gap': !cell.isGap && cell.total === 0,
+                      'is-today': cell.isToday,
+                      'is-sel': cell.date === selectedDate,
+                    }"
+                    :style="cellStyle(cell)"
+                    :data-date="cell.date"
+                    role="gridcell"
+                    :tabindex="cell.date === selectedDate ? 0 : -1"
+                    :aria-label="cellAria(cell)"
+                    @click="pickCell(cell)"
+                    @focus="selectedDate = cell.date"
+                  >
+                    <span class="cal__date">{{ cell.day }}</span>
+                    <span class="cal__total">{{ cell.total || '' }}</span>
+                    <span class="cal__dots" aria-hidden="true">
+                      <span
+                        v-for="mark in cell.marks"
+                        :key="mark.key"
+                        class="cal__dot"
+                        :style="{ background: mark.color }"
+                      ></span>
+                    </span>
+                  </span>
+                </template>
+              </div>
+              <footer class="panel__foot cal__foot">
+                <span>{{ $t('welcomeHome.cal.stat', {
+                  active: calStats.active, total: calStats.total, streak: calStats.streak,
+                }) }}</span>
+                <span v-if="snapshot?.truncated" class="cal__warn">{{ $t('welcomeHome.cal.truncated') }}</span>
+                <span v-else-if="snapshot && !snapshot.items.length" class="cal__hint">{{ $t('welcomeHome.cal.hint') }}</span>
+              </footer>
+            </template>
           </section>
 
           <aside class="board-side">
@@ -149,6 +199,43 @@
               </footer>
             </section>
 
+            <!-- 最近对象：日历之外的直达入口 -->
+            <section class="panel panel--resume">
+              <header class="panel__head">
+                <h2 class="panel__title">{{ $t('welcomeHome.resume.title') }}</h2>
+                <span class="panel__note">{{ $t('welcomeHome.resume.note') }}</span>
+              </header>
+              <div v-if="resumeState === 'loading'" class="panel__body">
+                <div v-for="n in 3" :key="n" class="sk sk--row" aria-hidden="true"></div>
+              </div>
+              <div v-else-if="resumeState === 'error'" class="panel__body">
+                <p class="state state--error">{{ $t('welcomeHome.resume.error') }}</p>
+                <button class="link-btn" type="button" @click="doRefresh">{{ $t('welcomeHome.resume.retry') }}</button>
+              </div>
+              <div v-else-if="!resumeRows.length" class="panel__body">
+                <p class="state">{{ $t('welcomeHome.resume.empty') }}</p>
+                <div class="state__actions">
+                  <button class="btn btn--primary" type="button" @click="go('/platform/creatChat')">
+                    {{ $t('welcomeHome.resume.emptyChat') }}
+                  </button>
+                  <button class="btn" type="button" @click="go('/platform/knowledge-bases/new')">
+                    {{ $t('welcomeHome.resume.emptyIngest') }}
+                  </button>
+                </div>
+              </div>
+              <ul v-else class="resume">
+                <li v-for="row in resumeRows.slice(0, 5)" :key="row.key" class="resume__row">
+                  <span class="resume__dot" :style="{ background: moduleColor(row.kind) }" aria-hidden="true"></span>
+                  <span class="resume__kind">{{ kindLabel(row.kind) }}</span>
+                  <button class="resume__main" type="button" @click="go(row.path)">
+                    <span class="resume__title">{{ row.title }}</span>
+                    <span class="resume__meta">{{ row.meta }}</span>
+                  </button>
+                  <span class="resume__time">{{ relativeTime(row.at) }}</span>
+                </li>
+              </ul>
+            </section>
+
             <!-- 数据与运行：默认一行状态，展开看明细 -->
             <section class="panel panel--runtime">
               <button class="runtime__summary" type="button" :aria-expanded="runtimeOpen" @click="toggleRuntime">
@@ -172,7 +259,6 @@
                 </dl>
               </template>
             </section>
-
           </aside>
         </div>
 
@@ -199,11 +285,21 @@
         </footer>
       </div>
     </div>
+
+    <LandingDayDrawer
+      :visible="drawerOpen"
+      :cell="selectedCell"
+      :items="drawerItems"
+      :trend="trend"
+      @close="drawerOpen = false"
+      @pick="pickDate"
+      @open="openFromDrawer"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -216,7 +312,6 @@ import {
   LinkIcon,
   RefreshIcon,
   SearchIcon,
-  SendIcon,
   StarIcon,
 } from 'tdesign-icons-vue-next'
 import { useMenuStore } from '@/stores/menu'
@@ -224,6 +319,15 @@ import { useCommandPaletteStore } from '@/stores/commandPalette'
 import MagicBlurFade from '@/components/magicui/MagicBlurFade.vue'
 import MagicBorderBeam from '@/components/magicui/MagicBorderBeam.vue'
 import MagicNumberTicker from '@/components/magicui/MagicNumberTicker.vue'
+import { getDashboardDaily, type DashboardItem, type DashboardSnapshot } from '@/api/dashboard'
+import LandingDayDrawer from './LandingDayDrawer.vue'
+import {
+  buildCells,
+  dayTotal,
+  MODULE_COLORS,
+  type BoardCell,
+  type ModuleKey,
+} from '@/composables/landingBoard'
 import {
   formatRelative,
   formatUptime,
@@ -237,7 +341,7 @@ import {
 const router = useRouter()
 const menuStore = useMenuStore()
 const paletteStore = useCommandPaletteStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const translate = (key: string, options?: Record<string, unknown>) =>
   t(key, options as Record<string, never>)
 
@@ -452,6 +556,8 @@ const kindLabels: Record<ResumeKind, string> = {
   kb: 'welcomeHome.resume.kindKb',
 }
 const kindLabel = (kind: ResumeKind) => translate(kindLabels[kind])
+const moduleColor = (kind: ResumeKind | ModuleKey) =>
+  MODULE_COLORS[(kind === 'kb' ? 'knowledge' : kind) as ModuleKey] ?? MODULE_COLORS.knowledge
 
 const kpiColor = (tone: KpiCard['tone']) =>
   tone === 'danger'
@@ -463,8 +569,159 @@ const kpiColor = (tone: KpiCard['tone']) =>
 // 相对时间以数据加载时刻为基准，刷新时一起前移。
 const nowTick = ref(Date.now())
 const relativeTime = (iso: string | null) => formatRelative(iso, nowTick.value, translate)
+
+// ── 日历板 ────────────────────────────────────────────────────────────────
+const RANGE_KEY = 'wr_landing_range'
+const RANGE_OPTIONS = [7, 30, 90] as const
+
+function initialRange(): number {
+  if (typeof localStorage === 'undefined') return 30
+  const stored = Number(localStorage.getItem(RANGE_KEY))
+  return (RANGE_OPTIONS as readonly number[]).includes(stored) ? stored : 30
+}
+
+const rangeDays = ref<number>(initialRange())
+const rangeOptions = RANGE_OPTIONS as readonly number[]
+const snapshot = ref<DashboardSnapshot | null>(null)
+const calState = ref<'loading' | 'ready' | 'error'>('loading')
+const selectedDate = ref('')
+const drawerOpen = ref(false)
+
+function todayIso(): string {
+  const now = new Date()
+  const offset = now.getTimezoneOffset() * 60_000
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10)
+}
+
+async function loadBoard(): Promise<void> {
+  calState.value = 'loading'
+  try {
+    const res = await getDashboardDaily({
+      days: rangeDays.value,
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    })
+    snapshot.value = res?.data ?? null
+    calState.value = snapshot.value ? 'ready' : 'error'
+    if (snapshot.value && !snapshot.value.days.some((day) => day.date === selectedDate.value)) {
+      selectedDate.value = todayIso()
+    }
+  } catch {
+    snapshot.value = null
+    calState.value = 'error'
+  }
+}
+
+function setRange(days: number): void {
+  if (days === rangeDays.value) return
+  rangeDays.value = days
+  if (typeof localStorage !== 'undefined') localStorage.setItem(RANGE_KEY, String(days))
+  void loadBoard()
+}
+
+const calTitle = computed(() => translate('welcomeHome.cal.title', { days: rangeDays.value }))
+
+const weekLabels = computed(() => {
+  const format = new Intl.DateTimeFormat(locale.value, { weekday: 'short' })
+  // 2026-12-28 是周一，用它当基准生成周一起始的七天标签。
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(Date.UTC(2026, 11, 28 + index))
+    return format.format(date)
+  })
+})
+
+const cells = computed(() => buildCells(snapshot.value?.days ?? [], todayIso()))
+
+const legend = computed(() => (
+  (['review', 'reading', 'knowledge', 'chat', 'agent'] as ModuleKey[]).map((key) => ({
+    key,
+    color: MODULE_COLORS[key],
+    label: translate(`welcomeHome.cal.legend.${key}`),
+  }))
+))
+
+const calStats = computed(() => {
+  const days = snapshot.value?.days ?? []
+  const active = days.filter((day) => dayTotal(day) > 0).length
+  const total = days.reduce((sum, day) => sum + dayTotal(day), 0)
+  let streak = 0
+  let best = 0
+  days.forEach((day) => {
+    if (dayTotal(day) > 0) {
+      streak += 1
+      best = Math.max(best, streak)
+    } else {
+      streak = 0
+    }
+  })
+  return { active, total, streak: best }
+})
+
+const selectedCell = computed<BoardCell | null>(
+  () => cells.value.find((cell) => cell.date === selectedDate.value) ?? null,
+)
+
+const drawerItems = computed<DashboardItem[]>(() =>
+  (snapshot.value?.items ?? []).filter((item) => item.date === selectedDate.value),
+)
+
+/** 抽屉里的曲线：选中日往前最多 14 天。 */
+const trend = computed(() => {
+  const days = snapshot.value?.days ?? []
+  const index = days.findIndex((day) => day.date === selectedDate.value)
+  const end = index >= 0 ? index : days.length - 1
+  return days.slice(Math.max(0, end - 13), end + 1).map((day) => ({ date: day.date, total: dayTotal(day) }))
+})
+
+const cellAria = (cell: BoardCell) =>
+  translate('welcomeHome.cal.cellAria', { date: cell.date, total: cell.total })
+
+/** 强度用中性墨色，颜色只留给模块点，避免和知识库主色撞车。 */
+const CAL_TINT = ['transparent', '9%', '19%', '29%', '40%']
+const cellStyle = (cell: BoardCell) => ({
+  '--cal-tint': cell.date.startsWith('pad')
+    ? 'transparent'
+    : cell.level === 0
+      ? CAL_TINT[0]
+      : `color-mix(in srgb, var(--kb-ink) ${CAL_TINT[cell.level]}, transparent)`,
+})
+
+function pickCell(cell: BoardCell): void {
+  if (cell.date.startsWith('pad')) return
+  selectedDate.value = cell.date
+  drawerOpen.value = true
+}
+
+function pickDate(date: string): void {
+  selectedDate.value = date
+}
+
+function openFromDrawer(path: string): void {
+  drawerOpen.value = false
+  go(path)
+}
+
+/** 日历用 roving tabindex：方向键换天，回车开抽屉。 */
+function onGridKeydown(event: KeyboardEvent): void {
+  const real = cells.value.filter((cell) => !cell.date.startsWith('pad'))
+  if (!real.length) return
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key]
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    drawerOpen.value = true
+    return
+  }
+  if (step === undefined) return
+  event.preventDefault()
+  const index = real.findIndex((cell) => cell.date === selectedDate.value)
+  const next = real[Math.min(real.length - 1, Math.max(0, (index < 0 ? real.length - 1 : index) + step))]
+  selectedDate.value = next.date
+  void nextTick(() => {
+    pageEl.value?.querySelector<HTMLElement>(`.cal__cell[data-date="${next.date}"]`)?.focus()
+  })
+}
+
 const doRefresh = async () => {
-  await refresh()
+  await Promise.all([refresh(), loadBoard()])
   nowTick.value = Date.now()
 }
 
@@ -497,10 +754,36 @@ const toggleRuntime = () => {
   if (runtimeOpen.value) void loadRuntimeDetail()
 }
 
+/** 首页快捷键：/ 聚焦提问，R 刷新，Esc 关抽屉。 */
+function onWindowKeydown(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null
+  const typing = target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
+  if (event.key === 'Escape') {
+    drawerOpen.value = false
+    return
+  }
+  if (typing || event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.key === '/') {
+    event.preventDefault()
+    inputEl.value?.focus()
+  } else if (event.key === 'r' || event.key === 'R') {
+    event.preventDefault()
+    void doRefresh()
+  }
+}
+
 onMounted(() => {
+  selectedDate.value = todayIso()
   void doRefresh()
   pageEl.value?.classList.add('is-ready')
+  window.addEventListener('keydown', onWindowKeydown)
 })
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onWindowKeydown)
+})
+
+watch(locale, () => void loadBoard())
 </script>
 
 <style scoped>
@@ -590,6 +873,34 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.range {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--kb-hairline);
+  border-radius: 4px;
+  background: var(--kb-surface-2);
+  padding: 2px;
+}
+.range__item {
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+  padding: 4px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.range__item:hover {
+  color: var(--kb-ink);
+}
+.range__item.is-on {
+  background: var(--kb-surface-1);
+  color: var(--kb-ink);
+  font-weight: 600;
+  border: 1px solid var(--kb-hairline);
+  padding: 3px 8px;
 }
 .tool {
   display: inline-flex;
@@ -689,11 +1000,13 @@ onMounted(() => {
   cursor: default;
 }
 
-/* ---------- KPI ---------- */
+/* ---------- 今日决策位 ---------- */
 .kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  border: 1px solid var(--kb-hairline);
+  border-radius: 4px;
+  background: var(--kb-surface-1);
 }
 .kpi {
   position: relative;
@@ -701,18 +1014,20 @@ onMounted(() => {
   grid-template-columns: 1fr auto;
   align-content: start;
   gap: 2px 8px;
-  padding: 13px 14px 11px;
+  padding: 12px 16px 11px;
   text-align: left;
-  border: 1px solid var(--kb-hairline);
-  border-radius: 4px;
-  background: var(--kb-surface-1);
+  border: 0;
+  border-left: 1px solid var(--kb-hairline);
+  background: transparent;
   color: inherit;
   font: inherit;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: background 0.15s ease;
+}
+.kpi:first-child {
+  border-left: 0;
 }
 .kpi:hover {
-  border-color: var(--kb-hairline-strong);
   background: var(--kb-surface-2);
 }
 .kpi:focus-visible {
@@ -757,42 +1072,36 @@ onMounted(() => {
 /* ---------- 主体网格 ---------- */
 .board-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
   gap: 14px;
   align-items: stretch;
   flex: 1 1 auto;
   min-height: 0;
 }
+.board-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.panel--forecast {
+  display: flex;
+  flex-direction: column;
+}
+.panel--forecast .panel__foot {
+  margin-top: auto;
+}
 .panel--resume {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 .panel--resume .resume {
   flex: 1;
   display: flex;
   flex-direction: column;
-}
-.panel--resume .resume__row {
-  flex: 1 1 auto;
-  max-height: 52px;
-}
-.board-side {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-/* 右栏的预测面板吃掉剩余高度，避免两栏底部不齐。 */
-.panel--forecast {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-.panel--forecast .bars {
-  flex: 1;
   justify-content: space-between;
-}
-.panel--forecast .panel__foot {
-  margin-top: auto;
 }
 .panel {
   border: 1px solid var(--kb-hairline);
@@ -873,7 +1182,134 @@ onMounted(() => {
   color: #fff;
 }
 
-/* ---------- 继续列表 ---------- */
+/* ---------- 日历板 ---------- */
+.panel--cal {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cal__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 8px;
+}
+.cal__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+}
+.cal__legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.cal__week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 5px;
+}
+.cal__week span {
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+}
+.cal__grid {
+  --cal-cell: 58px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  flex: 1 1 auto;
+  grid-auto-rows: minmax(var(--cal-cell), 1fr);
+}
+.cal__grid.is-7 {
+  --cal-cell: 84px;
+}
+.cal__grid.is-90 {
+  --cal-cell: 34px;
+}
+.cal__cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: var(--cal-cell);
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--kb-surface-3);
+  background-color: var(--cal-tint, transparent);
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+}
+.cal__cell:hover {
+  border-color: var(--kb-hairline-strong);
+}
+.cal__cell:focus-visible {
+  outline: 2px solid var(--landing-accent-ink);
+  outline-offset: 1px;
+}
+.cal__cell.is-pad {
+  border: none;
+  background: none;
+  cursor: default;
+}
+.cal__cell.is-today {
+  border-color: var(--landing-accent-ink);
+}
+.cal__cell.is-sel {
+  outline: 1px solid var(--kb-ink);
+  outline-offset: -1px;
+}
+.cal__date {
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.cal__cell.is-today .cal__date {
+  color: var(--landing-accent-ink);
+  font-weight: 600;
+}
+.cal__total {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--kb-ink);
+  font-variant-numeric: tabular-nums;
+}
+.cal__grid.is-90 .cal__total {
+  font-size: 13px;
+}
+.cal__grid.is-90 .cal__dots {
+  display: none;
+}
+.cal__dots {
+  display: flex;
+  gap: 3px;
+  min-height: 7px;
+}
+.cal__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.cal__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cal__hint,
+.cal__warn {
+  color: var(--kb-ink-subtle);
+}
+.cal__warn {
+  color: var(--td-warning-color, #895503);
+}
+
+/* ---------- 最近对象 ---------- */
 .resume {
   list-style: none;
   margin: 0;
@@ -884,7 +1320,7 @@ onMounted(() => {
   grid-template-columns: 8px 44px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 8px 0;
+  padding: 7px 0;
   border-bottom: 1px solid var(--kb-hairline);
 }
 .resume__row:last-child {
@@ -894,32 +1330,7 @@ onMounted(() => {
 .resume__dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
-  background: var(--kb-hairline-strong);
-}
-.resume__dot.is-reading {
-  background: var(--td-brand-color);
-}
-.resume__dot.is-review {
-  background: var(--rv-haze-d, #5d7b8a);
-}
-.resume__dot.is-chat {
-  background: var(--kb-ink-subtle);
-}
-.resume__dot.is-kb {
-  background: var(--rv-sage-d, #5a8a6a);
-}
-.resume__dot.is-active::after {
-  content: '';
-  position: relative;
-  left: -3px;
-  top: 2px;
-  display: block;
-  width: 11px;
-  height: 11px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  opacity: 0.35;
+  border-radius: 2px;
 }
 .resume__kind {
   font-size: 12px;
@@ -938,7 +1349,7 @@ onMounted(() => {
   cursor: pointer;
 }
 .resume__title {
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--kb-ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1094,20 +1505,20 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--kb-hairline);
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
   border-radius: 4px;
-  background: var(--kb-surface-1);
+  background: transparent;
   color: var(--kb-ink-muted);
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 .jumpbar__item:hover {
-  border-color: var(--kb-hairline-strong);
   background: var(--kb-surface-2);
+  border-color: var(--kb-hairline-strong);
   color: var(--kb-ink);
 }
 .jumpbar__item:focus-visible {
@@ -1150,11 +1561,14 @@ onMounted(() => {
 }
 .sk--row {
   height: 18px;
-  margin: 10px 0;
+  margin: 8px 0;
 }
 .sk--bar {
   height: 8px;
   margin: 9px 0;
+}
+.sk--cal {
+  height: 96px;
 }
 @keyframes sk-shimmer {
   from {
@@ -1184,6 +1598,9 @@ onMounted(() => {
   .board-head__id {
     margin-right: 0;
   }
+  .cal__total {
+    font-size: 14px;
+  }
 }
 @media (max-width: 520px) {
   .resume__row {
@@ -1195,6 +1612,9 @@ onMounted(() => {
   .kpis {
     grid-template-columns: minmax(0, 1fr);
   }
+  .cal__dots {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1203,7 +1623,8 @@ onMounted(() => {
     animation: none;
   }
   .bars__fill,
-  .runtime__chev {
+  .runtime__chev,
+  .cal__cell {
     transition: none;
   }
 }

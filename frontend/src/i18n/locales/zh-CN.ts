@@ -7346,7 +7346,11 @@ export default {
       askAria: '向 WellRead 提问',
       sendAria: '发送问题',
       palette: '命令面板',
-      refresh: '刷新'
+      refresh: '刷新',
+      rangeAria: '统计窗口',
+      range7: '7 天',
+      range30: '30 天',
+      range90: '90 天'
     },
     kpi: {
       dueLabel: '待复习',
@@ -7413,6 +7417,53 @@ export default {
       engineOff: '未启用',
       parsers: '解析引擎',
       parsersValue: '{count} 个可用 · docreader {docreader}'
+    },
+    cal: {
+      title: '近 {days} 天投入',
+      note: '每格 = 当天动作的对象数，点开看明细',
+      empty: '这段时间还没有活动记录。',
+      error: '日历读取失败',
+      stat: '活跃 {active} 天 · 共 {total} 项 · 最长连续 {streak} 天',
+      hint: '方向键换天，回车看明细',
+      truncated: '对象过多，明细仅保留最近 800 条',
+      cellAria: '{date}，{total} 项活动',
+      legend: {
+        review: '复习',
+        reading: '精读',
+        knowledge: '入库',
+        chat: '问答',
+        agent: '智能体',
+        skills: '技能'
+      }
+    },
+    drawer: {
+      total: '共 {n} 项投入',
+      close: '关闭',
+      modules: '模块分布',
+      trend: '近 14 天曲线',
+      items: '当天对象',
+      noItems: '这天没有可跳转的对象。',
+      more: '展开其余 {n} 条',
+      less: '收起',
+      idle: '这天没有记录，换个日子看看。',
+      truncated: '更早的对象已省略',
+      retention: '保持率 {value}%',
+      steps: '{value} 步推进',
+      chunks: '{value} 个分块',
+      citations: '{value} 次引用',
+      kindSession: '复习会话',
+      kindCard: '卡片',
+      kindReading: '精读',
+      kindDocument: '文档',
+      kindChat: '问答',
+      kindAgent: '智能体',
+      statusFinished: '已完成',
+      statusFailed: '失败',
+      statusProcessing: '处理中',
+      statusPending: '待处理',
+      statusStopped: '已中断',
+      statusExpired: '已过期',
+      statusOpen: '进行中'
     },
     jumps: {
       title: '入口',
