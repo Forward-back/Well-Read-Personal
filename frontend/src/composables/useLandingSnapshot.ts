@@ -16,8 +16,6 @@ import { listKnowledgeTrash } from '@/api/knowledge-base/trash'
 import { listReadingHistory } from '@/api/reading'
 import type { ReadingHistoryItem } from '@/api/reading'
 import { getSessionsList } from '@/api/chat'
-import { getParserEngines, getSystemInfo } from '@/api/system'
-import type { SystemInfo } from '@/api/system'
 
 export type BlockState = 'loading' | 'ready' | 'error'
 export type Tone = 'neutral' | 'warn' | 'danger'
@@ -49,20 +47,6 @@ export interface IngestSnapshot {
   trash: number
 }
 
-export interface RuntimeSnapshot {
-  uptimeSeconds: number
-  dbVersion: string
-  migrationError: string
-  keywordEngine: string
-  vectorEngine: string
-  graphEngine: string
-  version: string
-  commitId: string
-  parserEngines: number
-  docreaderConnected: boolean | null
-  parserEnginesState: BlockState
-}
-
 export type ResumeKind = 'reading' | 'review' | 'chat' | 'kb'
 
 export interface ResumeRow {
@@ -92,17 +76,6 @@ export function toneForFailed(value: number, known = true): Tone {
 /** 连续天数只是节奏，不是故障：任何取值都不标色。 */
 export function toneForStreak(): Tone {
   return 'neutral'
-}
-
-/** `12401` → `3h26m`；不足一小时 → `45m`；跨天 → `2d5h`。 */
-export function formatUptime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '0m'
-  const days = Math.floor(seconds / 86400)
-  const hours = Math.floor((seconds % 86400) / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  if (days > 0) return `${days}d${hours}h`
-  if (hours > 0) return `${hours}h${String(minutes).padStart(2, '0')}m`
-  return `${minutes}m`
 }
 
 /** 相对时间：刚刚 / N 分钟前 / N 小时前 / 昨天 / N 天前 / M-D。 */
@@ -222,10 +195,8 @@ function num(value: unknown): number {
 export function useLandingSnapshot(translate: Translate) {
   const review = ref<ReviewSnapshot | null>(null)
   const ingest = ref<IngestSnapshot | null>(null)
-  const runtime = ref<RuntimeSnapshot | null>(null)
   const reviewState = ref<BlockState>('loading')
   const ingestState = ref<BlockState>('loading')
-  const runtimeState = ref<BlockState>('loading')
   const resumeState = ref<BlockState>('loading')
   const loadedAt = ref<number | null>(null)
   const refreshing = ref(false)
@@ -252,11 +223,10 @@ export function useLandingSnapshot(translate: Translate) {
     const basesCall = listKnowledgeBases()
     const readingCall = listReadingHistory(20)
     const sessionsCall = getSessionsList(1, 6)
-    const systemCall = getSystemInfo()
     const trashCall = listKnowledgeTrash({ page: 1, page_size: 1 })
 
-    const [queueRes, statsRes, basesRes, readingRes, sessionsRes, systemRes, trashRes] = await Promise.allSettled([
-      queueCall, statsCall, basesCall, readingCall, sessionsCall, systemCall, trashCall,
+    const [queueRes, statsRes, basesRes, readingRes, sessionsRes, trashRes] = await Promise.allSettled([
+      queueCall, statsCall, basesCall, readingCall, sessionsCall, trashCall,
     ])
 
     // ── 复习 ──────────────────────────────────────────────────────────────
@@ -329,28 +299,6 @@ export function useLandingSnapshot(translate: Translate) {
       ingestState.value = 'error'
     }
 
-    // ── 运行信息 ──────────────────────────────────────────────────────────
-    if (systemRes.status === 'fulfilled') {
-      const info: SystemInfo | undefined = systemRes.value?.data
-      runtime.value = {
-        uptimeSeconds: num(info?.uptime_seconds),
-        dbVersion: String(info?.db_version ?? '—'),
-        migrationError: info?.db_migration_error ?? '',
-        keywordEngine: info?.keyword_index_engine ?? '—',
-        vectorEngine: info?.vector_store_engine ?? '—',
-        graphEngine: info?.graph_database_engine ?? '—',
-        version: info?.version ?? '—',
-        commitId: info?.commit_id ?? '',
-        parserEngines: runtime.value?.parserEngines ?? 0,
-        docreaderConnected: runtime.value?.docreaderConnected ?? null,
-        parserEnginesState: runtime.value?.parserEnginesState ?? 'loading',
-      }
-      runtimeState.value = 'ready'
-    } else {
-      runtime.value = null
-      runtimeState.value = 'error'
-    }
-
     // ── 继续列表 ──────────────────────────────────────────────────────────
     readingRuns.value = readingRes.status === 'fulfilled' ? asArray<ReadingHistoryItem>(readingRes.value?.data) : []
     sessions.value = sessionsRes.status === 'fulfilled'
@@ -362,38 +310,17 @@ export function useLandingSnapshot(translate: Translate) {
     refreshing.value = false
   }
 
-  /** 解析引擎数量只在展开「数据与运行」时才取（首屏不请求明细）。 */
-  async function loadRuntimeDetail(): Promise<void> {
-    if (!runtime.value) return
-    if (runtime.value.parserEnginesState === 'ready') return
-    try {
-      const res = await getParserEngines()
-      const engines = asArray<unknown>(res?.data)
-      runtime.value = {
-        ...runtime.value,
-        parserEngines: engines.length,
-        docreaderConnected: typeof res?.connected === 'boolean' ? res.connected : null,
-        parserEnginesState: 'ready',
-      }
-    } catch {
-      runtime.value = { ...runtime.value, parserEnginesState: 'error' }
-    }
-  }
-
   return {
     review,
     ingest,
-    runtime,
     resumeRows,
     reviewState,
     ingestState,
-    runtimeState,
     resumeState,
     loadedAt,
     refreshing,
     dueCards,
     newCards,
     refresh: load,
-    loadRuntimeDetail,
   }
 }

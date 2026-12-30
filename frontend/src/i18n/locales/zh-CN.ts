@@ -7394,28 +7394,6 @@ export default {
       error: '到期预测读取失败',
       today: '今天到期 {count} 张'
     },
-    runtime: {
-      ok: '系统正常 · 已运行 {uptime}',
-      processing: '{count} 篇文档处理中',
-      failed: '{count} 篇解析失败',
-      error: '运行信息读取失败',
-      migrationError: '数据库迁移异常',
-      docreaderOn: '在线',
-      docreaderOff: 'docreader 未连接',
-      loading: '读取中…',
-      unavailable: '暂不可用',
-      corpus: '语料',
-      corpusValue: '{bases} 个知识库 · {documents} 篇文档 · {chunks} 个分块 · 回收站 {trash} 篇',
-      processingLabel: '处理中',
-      processingValue: '{processing} 篇 · {bases} 个知识库在处理',
-      failedLabel: '解析失败',
-      failedValue: '{failed} 篇',
-      engines: '检索引擎',
-      enginesValue: '关键词 {keyword} · 向量 {vector} · 图 {graph}',
-      engineOff: '未启用',
-      parsers: '解析引擎',
-      parsersValue: '{count} 个可用 · docreader {docreader}'
-    },
     cal: {
       title: '近 {days} 天投入',
       empty: '这段时间还没有活动记录。',
@@ -7475,9 +7453,6 @@ export default {
       review: '复习队列',
       skills: '技能管理',
       apiAccess: '外部接入'
-    },
-    foot: {
-      version: '版本 {version} · 迁移 {db}'
     },
     time: {
       justNow: '刚刚',

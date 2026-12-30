@@ -132,7 +132,7 @@
                     v-else
                     class="cal__cell"
                     :class="{
-                      'is-gap': cell.isGap && !cell.isFuture,
+                      'is-gap': cell.isGap && !cell.isFuture && !cell.isToday,
                       'is-today': cell.isToday,
                       'is-future': cell.isFuture,
                       'is-sel': cell.date === selectedDate,
@@ -140,7 +140,7 @@
                     :style="cellStyle(cell)"
                     :data-date="cell.date"
                     role="gridcell"
-                    :tabindex="cell.date === selectedDate ? 0 : -1"
+                    :tabindex="cell.date === rovingDate ? 0 : -1"
                     :aria-label="cellAria(cell)"
                     @click="pickCell(cell)"
                     @focus="selectedDate = cell.date"
@@ -232,29 +232,6 @@
               </ul>
             </section>
 
-            <!-- 数据与运行：默认一行状态，展开看明细 -->
-            <section class="panel panel--runtime">
-              <button class="runtime__summary" type="button" :aria-expanded="runtimeOpen" @click="toggleRuntime">
-                <span class="runtime__led" :class="`is-${runtimeLed}`" aria-hidden="true"></span>
-                <span class="runtime__text">{{ runtimeSummary }}</span>
-                <ChevronDownIcon class="runtime__chev" :class="{ 'is-open': runtimeOpen }" size="14px" aria-hidden="true" />
-              </button>
-              <template v-if="runtimeOpen">
-                <div v-if="runtimeState === 'loading'" class="panel__body">
-                  <div v-for="n in 3" :key="n" class="sk sk--line" aria-hidden="true"></div>
-                </div>
-                <div v-else-if="runtimeState === 'error'" class="panel__body">
-                  <p class="state state--error">{{ $t('welcomeHome.runtime.error') }}</p>
-                  <button class="link-btn" type="button" @click="doRefresh">{{ $t('welcomeHome.resume.retry') }}</button>
-                </div>
-                <dl v-else class="runtime__grid">
-                  <template v-for="row in runtimeRows" :key="row.label">
-                    <dt class="runtime__label">{{ row.label }}</dt>
-                    <dd class="runtime__value" :class="{ 'is-warn': row.warn, 'is-danger': row.danger }">{{ row.value }}</dd>
-                  </template>
-                </dl>
-              </template>
-            </section>
           </aside>
         </div>
 
@@ -272,9 +249,6 @@
           </button>
         </nav>
 
-        <footer class="board-foot">
-          <span>{{ $t('welcomeHome.foot.version', { version, db }) }}</span>
-        </footer>
       </div>
     </div>
 
@@ -301,7 +275,6 @@ import {
   BookOpenIcon,
   ChartIcon,
   ChatIcon,
-  ChevronDownIcon,
   ChevronRightIcon,
   FolderIcon,
   LinkIcon,
@@ -330,7 +303,6 @@ import {
 } from '@/composables/landingBoard'
 import {
   formatRelative,
-  formatUptime,
   toneForDue,
   toneForFailed,
   toneForStreak,
@@ -350,21 +322,17 @@ const scrollEl = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLInputElement | null>(null)
 const askQuery = ref('')
 const askFocused = ref(false)
-const runtimeOpen = ref(false)
 
 const {
   review,
   ingest,
-  runtime,
   resumeRows,
   reviewState,
   ingestState,
-  runtimeState,
   resumeState,
   loadedAt,
   refreshing,
   refresh,
-  loadRuntimeDetail,
 } = useLandingSnapshot(translate)
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -378,13 +346,6 @@ const dateLabel = computed(() => {
 const dataTimeLabel = computed(() => {
   if (!loadedAt.value) return '—'
   return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(loadedAt.value))
-})
-
-const version = computed(() => runtime.value?.version || '—')
-const db = computed(() => {
-  const info = runtime.value
-  if (!info || info.dbVersion === null) return '—'
-  return info.migrationError ? `${info.dbVersion} (${translate('welcomeHome.runtime.migrationError')})` : info.dbVersion
 })
 
 interface KpiCard {
@@ -471,84 +432,6 @@ const forecast = computed(() => {
   })
 })
 
-const runtimeLed = computed<'neutral' | 'warn' | 'danger'>(() => {
-  if (runtimeState.value === 'error') return 'danger'
-  const i = ingest.value
-  if (i?.failedKnown && i.failed > 0) return 'danger'
-  if (runtime.value?.migrationError) return 'danger'
-  if ((i && i.processing > 0) || runtime.value?.docreaderConnected === false) return 'warn'
-  return 'neutral'
-})
-
-const runtimeSummary = computed(() => {
-  if (runtimeState.value === 'error') return translate('welcomeHome.runtime.error')
-  const i = ingest.value
-  if (i?.failedKnown && i.failed > 0) return translate('welcomeHome.runtime.failed', { count: i.failed })
-  if (runtime.value?.migrationError) return translate('welcomeHome.runtime.migrationError')
-  if (i && i.processing > 0) return translate('welcomeHome.runtime.processing', { count: i.processing })
-  if (runtime.value?.docreaderConnected === false) return translate('welcomeHome.runtime.docreaderOff')
-  return translate('welcomeHome.runtime.ok', { uptime: formatUptime(runtime.value?.uptimeSeconds ?? 0) })
-})
-
-// 后端会把未启用的引擎写成 "Not Enabled"，这里统一换成本地文案，避免中英混排。
-const engineLabel = (value: string | undefined) => {
-  const v = (value || '').trim()
-  if (!v || v === '—') return '—'
-  return /^(not\s+enabled|disabled|none|off)$/i.test(v) ? translate('welcomeHome.runtime.engineOff') : v
-}
-
-const runtimeRows = computed(() => {
-  const i = ingest.value
-  const r = runtime.value
-  const rows: Array<{ label: string; value: string; warn?: boolean; danger?: boolean }> = []
-  if (i) {
-    rows.push({
-      label: translate('welcomeHome.runtime.corpus'),
-      value: translate('welcomeHome.runtime.corpusValue', {
-        bases: i.bases,
-        documents: i.documents,
-        chunks: i.chunks,
-        trash: i.trash,
-      }),
-    })
-    rows.push({
-      label: translate('welcomeHome.runtime.processingLabel'),
-      value: translate('welcomeHome.runtime.processingValue', {
-        processing: i.processing,
-        bases: i.processingBases,
-      }),
-    })
-    rows.push({
-      label: translate('welcomeHome.runtime.failedLabel'),
-      value: i.failedKnown
-        ? translate('welcomeHome.runtime.failedValue', { failed: i.failed })
-        : translate('welcomeHome.runtime.unavailable'),
-      danger: i.failedKnown && i.failed > 0,
-    })
-  }
-  if (r) {
-    rows.push({
-      label: translate('welcomeHome.runtime.engines'),
-      value: translate('welcomeHome.runtime.enginesValue', {
-        keyword: engineLabel(r.keywordEngine),
-        vector: engineLabel(r.vectorEngine),
-        graph: engineLabel(r.graphEngine),
-      }),
-    })
-    rows.push({
-      label: translate('welcomeHome.runtime.parsers'),
-      value: r.parserEngines === null
-        ? translate('welcomeHome.runtime.loading')
-        : translate('welcomeHome.runtime.parsersValue', {
-            count: r.parserEngines,
-            docreader: r.docreaderConnected ? translate('welcomeHome.runtime.docreaderOn') : translate('welcomeHome.runtime.docreaderOff'),
-          }),
-      warn: r.docreaderConnected === false,
-    })
-  }
-  return rows
-})
-
 const kindLabels: Record<ResumeKind, string> = {
   reading: 'welcomeHome.resume.kindReading',
   review: 'welcomeHome.resume.kindReview',
@@ -603,8 +486,10 @@ async function loadBoard(): Promise<void> {
     })
     snapshot.value = res?.data ?? null
     calState.value = snapshot.value ? 'ready' : 'error'
-    if (snapshot.value && !snapshot.value.days.some((day) => day.date === selectedDate.value)) {
-      selectedDate.value = todayIso()
+    // 换窗口后选中的日子可能落在窗外：清空比强行指回今天更诚实——不描边，抽屉也不显示旧日子。
+    if (snapshot.value && selectedDate.value && !snapshot.value.days.some((day) => day.date === selectedDate.value)) {
+      selectedDate.value = ''
+      drawerOpen.value = false
     }
   } catch {
     snapshot.value = null
@@ -690,6 +575,9 @@ const trend = computed(() => {
 const cellAria = (cell: BoardCell) =>
   translate('welcomeHome.cal.cellAria', { date: cell.date, total: cell.total })
 
+/** 没有选过日子时，键盘落点交给今天；不预先描边任何格子。 */
+const rovingDate = computed(() => selectedDate.value || todayIso())
+
 /** 强度用当天投入最多的那个模块色，透明度分档；0 档不填色。 */
 const CAL_TINT = ['transparent', '10%', '20%', '30%', '42%']
 const cellStyle = (cell: BoardCell) => ({
@@ -723,12 +611,13 @@ function onGridKeydown(event: KeyboardEvent): void {
   const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key]
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
+    if (!selectedDate.value) selectedDate.value = todayIso()
     drawerOpen.value = true
     return
   }
   if (step === undefined) return
   event.preventDefault()
-  const index = real.findIndex((cell) => cell.date === selectedDate.value)
+  const index = real.findIndex((cell) => cell.date === rovingDate.value)
   const next = real[Math.min(real.length - 1, Math.max(0, (index < 0 ? real.length - 1 : index) + step))]
   selectedDate.value = next.date
   void nextTick(() => {
@@ -765,11 +654,6 @@ const submitAsk = () => {
   router.push('/platform/creatChat')
 }
 
-const toggleRuntime = () => {
-  runtimeOpen.value = !runtimeOpen.value
-  if (runtimeOpen.value) void loadRuntimeDetail()
-}
-
 /** 首页快捷键：/ 聚焦提问，R 刷新，Esc 关抽屉。 */
 function onWindowKeydown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement | null
@@ -789,7 +673,6 @@ function onWindowKeydown(event: KeyboardEvent): void {
 }
 
 onMounted(() => {
-  selectedDate.value = todayIso()
   void doRefresh()
   pageEl.value?.classList.add('is-ready')
   window.addEventListener('keydown', onWindowKeydown)
@@ -1243,6 +1126,7 @@ watch(locale, () => void loadBoard())
   --cal-cell: 34px;
 }
 .cal__cell {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1267,12 +1151,21 @@ watch(locale, () => void loadBoard())
   background: none;
   cursor: default;
 }
-.cal__cell.is-today {
-  border-color: var(--landing-accent-ink);
-}
+/* 今天只用角标与日期色提示，不给整格描边——窗口末日永远是今天，
+   描边会让最后一格看起来一直选中着。 */
 .cal__cell.is-sel {
   outline: 1px solid var(--kb-ink);
   outline-offset: -1px;
+}
+.cal__cell.is-today::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--landing-accent-ink);
 }
 .cal__cell.is-gap {
   background-image: repeating-linear-gradient(
@@ -1433,82 +1326,6 @@ watch(locale, () => void loadBoard())
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- 运行状态 ---------- */
-.panel--runtime {
-  padding: 0;
-}
-.runtime__summary {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 13px 16px;
-  border: none;
-  background: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  color: var(--kb-ink-muted);
-  font-size: 12.5px;
-}
-.runtime__summary:hover {
-  background: var(--kb-surface-2);
-}
-.runtime__led {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
-  background: var(--td-brand-color);
-}
-.runtime__led.is-warn {
-  background: var(--td-warning-color, #895503);
-}
-.runtime__led.is-danger {
-  background: var(--td-error-color, #b5200d);
-}
-.runtime__text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.runtime__chev {
-  flex: none;
-  color: var(--kb-ink-subtle);
-  transition: transform 0.18s ease;
-}
-.runtime__chev.is-open {
-  transform: rotate(180deg);
-}
-.runtime__grid {
-  margin: 0;
-  padding: 2px 16px 14px;
-  border-top: 1px solid var(--kb-hairline);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px 14px;
-  align-items: baseline;
-}
-.runtime__grid .runtime__label {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--kb-ink-subtle);
-}
-.runtime__grid .runtime__value {
-  margin: 8px 0 0;
-  font-size: 12.5px;
-  color: var(--kb-ink);
-  font-variant-numeric: tabular-nums;
-}
-.runtime__value.is-warn {
-  color: var(--td-warning-color, #895503);
-}
-.runtime__value.is-danger {
-  color: var(--td-error-color, #b5200d);
-}
-
 /* ---------- 总跳转台 ---------- */
 .jumpbar {
   display: flex;
@@ -1541,20 +1358,6 @@ watch(locale, () => void loadBoard())
 }
 .jumpbar__icon {
   color: var(--kb-ink-subtle);
-}
-
-/* ---------- 页脚 ---------- */
-.board-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-top: 4px;
-  font-size: 12px;
-  color: var(--kb-ink-subtle);
-}
-.board-foot__sep {
-  color: var(--kb-hairline-strong);
 }
 
 /* ---------- 骨架 ---------- */
@@ -1637,7 +1440,6 @@ watch(locale, () => void loadBoard())
     animation: none;
   }
   .bars__fill,
-  .runtime__chev,
   .cal__cell {
     transition: none;
   }
