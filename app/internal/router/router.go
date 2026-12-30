@@ -67,6 +67,7 @@ type RouterParams struct {
 	GazePageHandler              *handler.GazePageHandler
 	ReadingHandler               *handler.ReadingHandler
 	ReviewHandler                *handler.ReviewHandler
+	DashboardHandler             *handler.DashboardHandler
 }
 
 // NewRouter 创建新的路由
@@ -188,6 +189,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterReadingRoutes(v1, params.ReadingHandler, apiKeyGuards)
 		RegisterReviewRoutes(v1, params.ReviewHandler)
 		RegisterAgentWorkspaceRoutes(v1, params.SessionHandler)
+		RegisterDashboardRoutes(v1, params.DashboardHandler)
 
 		// Fail fast if any declared API-key policy points at a route
 		// template that does not actually exist (typo / path drift). A

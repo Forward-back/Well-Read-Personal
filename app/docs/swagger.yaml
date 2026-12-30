@@ -5371,6 +5371,36 @@ paths:
       summary: 删除生成的问题
       tags:
       - 分块管理
+  /dashboard/daily:
+    get:
+      consumes:
+      - application/json
+      description: 按 owner 本地日历天聚合复习、精读、入库、问答与智能体活动，并返回可跳转对象清单
+      parameters:
+      - description: 开始日期 YYYY-MM-DD（含）
+        in: query
+        name: from
+        type: string
+      - description: 结束日期 YYYY-MM-DD（含）
+        in: query
+        name: to
+        type: string
+      - description: 回看天数，默认 30，上限 120
+        in: query
+        name: days
+        type: integer
+      - description: IANA 时区名，例如 Asia/Shanghai
+        in: query
+        name: tz
+        type: string
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - Bearer: []
+      summary: 首页看板按天聚合
+      tags:
+      - 看板
   /datasource:
     get:
       description: List all data sources for a specific knowledge base

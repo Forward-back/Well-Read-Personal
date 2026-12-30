@@ -136,6 +136,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewRetrievalAuditRepository))
 	must(container.Provide(repository.NewReadingRunRepository))
 	must(container.Provide(repository.NewReviewRepository))
+	must(container.Provide(repository.NewDashboardRepository))
 	must(container.Provide(repository.NewCustomAgentRepository))
 	must(container.Provide(service.NewWebSearchStateService))
 	must(container.Provide(repository.NewDataSourceRepository))
@@ -280,6 +281,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewSkillUsageService))
 	must(container.Provide(service.NewReadingRunService))
 	must(container.Provide(service.NewReviewServiceWithGeneration))
+	must(container.Provide(service.NewDashboardService))
 	// Reading self-test import depends on this narrow slice of the review
 	// service, not on review handlers or its full interface.
 	must(container.Provide(func(svc interfaces.ReviewService) interfaces.ReviewCardImporter {
@@ -390,6 +392,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	}))
 	must(container.Provide(handler.NewReadingHandler))
 	must(container.Provide(handler.NewReviewHandler))
+	must(container.Provide(handler.NewDashboardHandler))
 
 	// Data source handler
 	must(container.Provide(handler.NewDataSourceHandler))

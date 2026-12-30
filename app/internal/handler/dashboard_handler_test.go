@@ -1,0 +1,92 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"gaze/internal/errors"
+	"gaze/internal/types"
+)
+
+type stubDashboardService struct {
+	snapshot *types.DashboardSnapshot
+	req      *types.DashboardRequest
+	err      error
+}
+
+func (s *stubDashboardService) GetSnapshot(
+	_ context.Context, req *types.DashboardRequest,
+) (*types.DashboardSnapshot, error) {
+	s.req = req
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.snapshot, nil
+}
+
+func TestDashboardHandlerDaily(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(
+		http.MethodGet, "/api/v1/dashboard/daily?days=45&tz=Asia/Shanghai&from=2026-12-01", nil,
+	)
+	h := NewDashboardHandler(&stubDashboardService{snapshot: &types.DashboardSnapshot{
+		From: "2026-11-16", To: "2026-12-30", Zone: "Asia/Shanghai",
+		Days: []*types.DailyUsage{{Date: "2026-12-30"}},
+	}})
+
+	h.Daily(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var body struct {
+		Success bool                   `json:"success"`
+		Data    types.DashboardSnapshot `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.True(t, body.Success)
+	require.Len(t, body.Data.Days, 1)
+	assert.Equal(t, "2026-12-30", body.Data.Days[0].Date)
+
+	stub := h.service.(*stubDashboardService)
+	assert.Equal(t, 45, stub.req.Days)
+	assert.Equal(t, "Asia/Shanghai", stub.req.Zone)
+	assert.Equal(t, "2026-12-01", stub.req.From)
+}
+
+func TestDashboardHandlerDailyRejectsNonNumericDays(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/dashboard/daily?days=two", nil)
+	h := NewDashboardHandler(&stubDashboardService{})
+
+	h.Daily(c)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Nil(t, h.service.(*stubDashboardService).req)
+}
+
+func TestDashboardHandlerDailyPropagatesServiceError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/dashboard/daily", nil)
+	h := NewDashboardHandler(&stubDashboardService{
+		err: errors.NewBadRequestError("无效的时区: Mars/Olympus"),
+	})
+
+	h.Daily(c)
+
+	// App errors are rendered by the central error middleware, so the handler
+	// only records them on the context.
+	require.Len(t, c.Errors, 1)
+	assert.Contains(t, c.Errors[0].Error(), "无效的时区")
+}

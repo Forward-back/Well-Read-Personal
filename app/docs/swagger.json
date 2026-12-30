@@ -1684,6 +1684,53 @@
                 }
             }
         },
+        "/dashboard/daily": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "按 owner 本地日历天聚合复习、精读、入库、问答与智能体活动，并返回可跳转对象清单",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "看板"
+                ],
+                "summary": "首页看板按天聚合",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "开始日期 YYYY-MM-DD（含）",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束日期 YYYY-MM-DD（含）",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "回看天数，默认 30，上限 120",
+                        "name": "days",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA 时区名，例如 Asia/Shanghai",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {}
+            }
+        },
         "/datasource": {
             "get": {
                 "description": "List all data sources for a specific knowledge base",
