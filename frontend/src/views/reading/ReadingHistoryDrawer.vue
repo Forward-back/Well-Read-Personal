@@ -394,8 +394,8 @@ watch(
 }
 
 .rv-history-card.is-expanded {
-  border-color: #c9dfd1;
-  background: #fcfdfb;
+  border-color: var(--rv-card-hi-line);
+  background: var(--rv-card-hi);
 }
 
 .rv-history-card__head {
@@ -438,18 +438,18 @@ watch(
 }
 
 .rv-history-card__status.is-finished {
-  color: #3e6b4f;
-  background: #e9f3ec;
+  color: var(--rv-ok-fg);
+  background: var(--rv-ok-bg);
 }
 
 .rv-history-card__status.is-stopped {
-  color: #8a6a3b;
-  background: #f5efe2;
+  color: var(--rv-warn-fg);
+  background: var(--rv-warn-bg);
 }
 
 .rv-history-card__status.is-abandoned {
-  color: #8a5f58;
-  background: #f5e9e6;
+  color: var(--rv-danger-fg);
+  background: var(--rv-danger-bg);
 }
 
 .rv-history-card__meta {
@@ -496,7 +496,7 @@ watch(
   border: 1px solid var(--rv-hair);
   border-radius: var(--rv-r);
   outline: none;
-  background: #fff;
+  background: var(--rv-bg);
   color: var(--rv-text);
   font: inherit;
   font-size: 13px;
@@ -557,7 +557,7 @@ watch(
 .rv-history-card__open {
   margin-top: 4px;
   padding: 5px 10px;
-  border: 1px solid #c9dfd1;
+  border: 1px solid var(--rv-card-hi-line);
   border-radius: var(--rv-r);
   color: var(--rv-green-deep);
   background: var(--rv-green-bg);

@@ -4645,6 +4645,16 @@ onBeforeUnmount(() => {
   --rv-r: 4px;
   --rv-r-pop: 6px;
   --rv-shadow-pop: 0 4px 14px rgba(9, 12, 16, 0.1);
+  /* Status/raised surfaces: the history drawer had light-only literals and
+     stayed white in dark mode. Tokenised here so the dark block flips them. */
+  --rv-card-hi: #fcfdfb;
+  --rv-card-hi-line: #c9dfd1;
+  --rv-ok-fg: #3e6b4f;
+  --rv-ok-bg: #e9f3ec;
+  --rv-warn-fg: #8a6a3b;
+  --rv-warn-bg: #f5efe2;
+  --rv-danger-fg: #8a5f58;
+  --rv-danger-bg: #f5e9e6;
 
   position: relative;
   display: flex;
@@ -7343,6 +7353,14 @@ onBeforeUnmount(() => {
   --rv-mauve: #2a2431;
   --rv-mauve-d: #c1a6ca;
   --rv-yellow: #d8b36a;
+  --rv-card-hi: var(--w-surface, #16171a);
+  --rv-card-hi-line: #2f4a3b;
+  --rv-ok-fg: #7fcf9f;
+  --rv-ok-bg: #1e3a2b;
+  --rv-warn-fg: #d3bd8f;
+  --rv-warn-bg: #2d2821;
+  --rv-danger-fg: #d9a9a1;
+  --rv-danger-bg: #332523;
 }
 
 :global(html[theme-mode="dark"] .reading-page .rv-primary) {

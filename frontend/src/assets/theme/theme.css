@@ -213,8 +213,11 @@ select:-webkit-autofill {
 /* WellRead Linear cool-neutral dark foundation (ADR 0020).
    AppShell adds page-specific accents; this block keeps TDesign popups and
    teleported overlays on the same surfaces as the shell. The 2026-11-26
-   warm-charcoal ramp is historical — see 界面规范 §深色模式. */
-:root[theme-mode="dark"] {
+   warm-charcoal ramp is historical — see 界面规范 §深色模式.
+   Selector must be :root:root[theme-mode="dark"] to tie with the legacy
+   TDesign block at the top of this file (same specificity, later order wins);
+   plain :root[theme-mode="dark"] lost to it and left components on #181818. */
+:root:root[theme-mode="dark"] {
     --td-bg-color-container: #16171a;
     --td-bg-color-container-select: #1c1d21;
     --td-bg-color-container-hover: #23252a;

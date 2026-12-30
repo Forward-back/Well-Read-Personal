@@ -47,6 +47,10 @@ const seed = {
   gaze_user: JSON.stringify(login.user),
   gaze_tenant: JSON.stringify(login.tenant),
 };
+// Preference key the app reads at boot (preferenceStorage.userKey): seeding it
+// makes useTheme apply the theme itself — attribute, .dark class and the
+// inline root background — instead of the harness faking the attribute only.
+const THEME_PREF = `Gaze_${login.user?.id ?? 'anon'}_theme`;
 
 const puppeteer = (await import('puppeteer-core')).default;
 const browser = await puppeteer.launch({
@@ -71,6 +75,20 @@ const CIRC = '.gaze-pet,[data-accept-circle]';
 const auditFn = (floatSel, circSel) => {
   const px = v => parseFloat(v) || 0;
   const radius = r => Math.max(...String(r).split('/').map(s => px(s.trim())));
+  // Dark-mode fork detector: a light-only literal background stays white when
+  // the theme flips (the history drawer did exactly this). Relative luminance
+  // > 0.7 on an opaque fill = light surface inside a dark page.
+  const rgb = c => {
+    const m = String(c).match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  };
+  const lum = ({ r, g, b }) => {
+    const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const darkTheme = document.documentElement.getAttribute('theme-mode') === 'dark';
   const sel = el => {
     if (el.id) return '#' + el.id;
     const cls = [...el.classList].slice(0, 3).join('.');
@@ -94,7 +112,7 @@ const auditFn = (floatSel, circSel) => {
   for (const t of ['--w-page-accent', '--w-hairline', '--w-line', '--w-surface', '--w-cream', '--w-paper', '--w-ink', '--w-body', '--w-muted', '--kb-canvas', '--kb-surface-1', '--kb-hairline', '--w-card-radius', '--w-control-radius']) {
     tokens[t] = (shellStyle || root).getPropertyValue(t).trim();
   }
-  const out = { feature: shell?.dataset?.feature ?? null, tokens, radius: {}, shadowStatic: {}, shadowFloat: {}, smallText: {}, scrollbars: 0 };
+  const out = { feature: shell?.dataset?.feature ?? null, tokens, radius: {}, shadowStatic: {}, shadowFloat: {}, smallText: {}, lightOnDark: {}, scrollbars: 0 };
   const nodes = [...document.querySelectorAll('body *')].filter(el => {
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false;
@@ -104,6 +122,13 @@ const auditFn = (floatSel, circSel) => {
   for (const el of nodes) {
     const s = getComputedStyle(el);
     const b = el.getBoundingClientRect();
+    if (darkTheme && b.width >= 24 && b.height >= 16 && !el.closest('img,canvas,svg')) {
+      const bg = rgb(s.backgroundColor);
+      if (bg && bg.a > 0.7 && lum(bg) > 0.7) {
+        const k = `${sel(el)} {${s.backgroundColor}} :: ${path(el)}`;
+        out.lightOnDark[k] = (out.lightOnDark[k] || 0) + 1;
+      }
+    }
     const rd = Math.max(radius(s.borderTopLeftRadius), radius(s.borderTopRightRadius), radius(s.borderBottomLeftRadius), radius(s.borderBottomRightRadius));
     const circle = Math.abs(b.width - b.height) <= 2 && rd >= Math.min(b.width, b.height) / 2 - 0.5;
     if (!(circle || el.closest(circSel)) && rd > 4) {
@@ -127,6 +152,7 @@ const auditFn = (floatSel, circSel) => {
 
 const report = {};
 for (const theme of THEMES) {
+  await page.evaluateOnNewDocument((k, t) => localStorage.setItem(k, t), THEME_PREF, theme);
   for (const route of ROUTES) {
     await page.goto(BASE + route.path, { waitUntil: 'networkidle2', timeout: 60000 }).catch(e => console.log('NAV_FAIL', route.path, e.message));
     for (const click of route.clicks) {
@@ -137,6 +163,7 @@ for (const theme of THEMES) {
     await new Promise(r => setTimeout(r, SETTLE));
     const key = `${theme}:${route.name}`;
     report[key] = await page.evaluate(auditFn, FLOAT, CIRC);
+    report[key].lightOnDarkCount = Object.keys(report[key].lightOnDark).length;
     report[key].url = page.url();
     const file = `${OUT}/${PREFIX}-${theme}-${route.name}.png`;
     await page.screenshot({ path: file, fullPage: FULL });
@@ -153,6 +180,8 @@ for (const [k, v] of Object.entries(report)) {
     staticShadow: Object.keys(v.shadowStatic).length,
     floatShadow: Object.keys(v.shadowFloat).length,
     textUnder12: Object.keys(v.smallText).length,
+    lightOnDark: Object.keys(v.lightOnDark || {}).length,
+    lightOnDarkKeys: Object.keys(v.lightOnDark || {}).slice(0, 8),
     accent: v.tokens['--w-page-accent'], canvas: v.tokens['--kb-canvas'] || v.tokens['--w-cream'],
     hairline: v.tokens['--kb-hairline'] || v.tokens['--w-hairline'],
     radius: Object.keys(v.radius).slice(0, 8),
