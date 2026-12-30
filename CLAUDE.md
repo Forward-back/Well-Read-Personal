@@ -63,7 +63,7 @@ make migrate-up / migrate-down
 make health
 ```
 
-- 前端开发：`cd frontend && npm run dev`，`/api` 代理到 6152。视觉对齐阶段统一用 `http://localhost:5173` 查看，不为单点视觉修正重建前端镜像；批量签收后再重建 `gaze-ui:personal`。
+- 前端开发：`cd frontend && npm run dev`，`/api` 代理到 6152。前端页面重构/视觉对齐与验收统一走热挂载 `http://localhost:5173`；**前后端镜像只在必要时重建**：能在热挂载模式（5173 + 6152 后端 dev 热重载）验收的改动不重建镜像；前端逐页重构未完成、不重建前端镜像，全部页面完成签收后再统一重建一次；后端仅在签收后或有必须部署的改动时重建。
 - RAG 语法：`cd rag && python -m compileall -q src`。
 - MCP 测试：`cd mcp && uv sync --extra test && uv run pytest -q`。
 - Swagger：`cd app && GOSUMDB=off go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g cmd/server/main.go -o ./docs --parseDependency --parseInternal`，然后 `go test ./docs/`。
