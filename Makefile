@@ -3,7 +3,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose -f deployments/docker-compose.yml
 DEV_COMPOSE := docker compose -f deployments/docker-compose.yml -f deployments/docker-compose.hotreload.yml
 
-.PHONY: help up down restart ps logs dev dev-logs dev-stop test test-app test-frontend test-rag test-mcp build-app build-frontend images images-app images-docreader images-frontend package-lite migrate-up migrate-down health
+.PHONY: help up down restart ps logs dev dev-logs dev-stop test check-docs test-app test-frontend test-rag test-mcp build-app build-frontend images images-app images-docreader images-frontend package-lite migrate-up migrate-down health
 
 help:
 	@echo "WellRead / Gaze 根 Makefile"
@@ -76,7 +76,11 @@ test-rag:
 test-mcp:
 	cd mcp && uv sync --extra test && uv run pytest -q
 
-test: test-app test-frontend test-rag test-mcp
+# 文档门禁：相对链接可达 + 状态字段只用 当前/优化中/重构中/规划/历史
+check-docs:
+	node scripts/check-doc-links.mjs
+
+test: check-docs test-app test-frontend test-rag test-mcp
 
 images:
 	./scripts/build_images.sh
