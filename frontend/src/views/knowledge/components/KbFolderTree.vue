@@ -491,7 +491,7 @@ watch(
 }
 
 :deep(.kb-folder-row__count) {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--td-text-color-placeholder);
   font-variant-numeric: tabular-nums;
   line-height: 1;

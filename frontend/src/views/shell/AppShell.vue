@@ -593,18 +593,18 @@ onUnmounted(() => {
   --w-base: #eeefe9;
   --w-topbar: #cbd5b9;
   --w-window: #d3dac6;
-  --w-cream: #fdfdf8;
+  --w-cream: #fbfbfc;
   --w-paper: #ffffff;
-  --w-accent: #e5e7e0;
+  --w-accent: #eceef1;
   --w-ink: #111827;
   --w-body: #374151;
-  --w-muted: #5f6b5f;
-  --w-line: #bfc1b7;
-  --w-hairline: #e6e1d7;
-  --w-line-strong: #d3c9b6;
+  --w-muted: #646b73;
+  --w-line: #d0d4d9;
+  --w-hairline: #e1e4e8;
+  --w-line-strong: #b9bfc7;
   --w-surface: #ffffff;
-  --w-surface-raised: #f8f6f1;
-  --w-surface-hover: #f1efea;
+  --w-surface-raised: #f5f6f7;
+  --w-surface-hover: #eef0f2;
   --w-card-radius: 12px;
   --w-control-radius: 8px;
   --w-panel-radius: 16px;
@@ -620,7 +620,10 @@ onUnmounted(() => {
   --w-green-dark: #07c05f;
   --w-green-deep: #06b04d;
   --w-green-soft: #e9f8ec;
-  --w-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  /* Overlay-only shadow (drawers, popovers, mobile nav). Chrome and page
+     surfaces use hairlines instead — see ADR 0020. */
+  --w-shadow: 0 25px 50px -12px rgba(9, 12, 16, 0.25);
+  --w-window-shadow: 0 24px 48px -24px rgba(9, 12, 16, 0.28);
   --w-font: var(--app-font-family, "DM Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif);
 
   --td-brand-color: var(--w-green-dark);
@@ -661,39 +664,42 @@ onUnmounted(() => {
 }
 
 html[theme-mode="dark"] .app-shell {
-  --w-base: #12100e;
-  --w-topbar: #191714;
-  --w-window: #191714;
-  --w-cream: #211e1a;
-  --w-paper: #2a2621;
-  --w-accent: #2a2621;
-  --w-ink: #f3efe8;
-  --w-body: #c8c1b5;
-  --w-muted: #978e80;
-  --w-line: #3a342c;
-  --w-hairline: #3a342c;
-  --w-line-strong: #4b4338;
-  --w-surface: #211e1a;
-  --w-surface-raised: #2a2621;
-  --w-surface-hover: #2e2923;
+  /* Linear cool-neutral ramp (ADR 0020); the agent workbench keeps its own
+     GitHub dark-high-contrast tokens. */
+  --w-base: #08090a;
+  --w-topbar: #0f1011;
+  --w-window: #0f1011;
+  --w-cream: #16171a;
+  --w-paper: #1c1d21;
+  --w-accent: #1c1d21;
+  --w-ink: #f7f8f8;
+  --w-body: #c7ccc9;
+  --w-muted: #8a9190;
+  --w-line: #2e3035;
+  --w-hairline: #23252a;
+  --w-line-strong: #3a3d42;
+  --w-surface: #16171a;
+  --w-surface-raised: #1c1d21;
+  --w-surface-hover: #23252a;
   --w-green: #5edb95;
   --w-green-dark: #5edb95;
   --w-green-deep: #8be8b3;
   --w-green-soft: #1e3a2b;
   --w-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
-  --td-bg-color-container: #211e1a;
-  --td-bg-color-container-hover: #2e2923;
-  --td-bg-color-container-active: #332e27;
-  --td-bg-color-secondarycontainer: #2a2621;
-  --td-bg-color-secondarycontainer-hover: #332e27;
-  --td-bg-color-secondarycontainer-active: #3a342c;
-  --td-bg-color-page: #191714;
-  --td-component-stroke: #3a342c;
-  --td-component-border: #4b4338;
-  --td-text-color-primary: #f3efe8;
-  --td-text-color-secondary: #c8c1b5;
-  --td-text-color-placeholder: #978e80;
-  --td-text-color-disabled: #6c655b;
+  --w-window-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.6);
+  --td-bg-color-container: #16171a;
+  --td-bg-color-container-hover: #23252a;
+  --td-bg-color-container-active: #2e3035;
+  --td-bg-color-secondarycontainer: #1c1d21;
+  --td-bg-color-secondarycontainer-hover: #2e3035;
+  --td-bg-color-secondarycontainer-active: #3a3d42;
+  --td-bg-color-page: #0f1011;
+  --td-component-stroke: #23252a;
+  --td-component-border: #2e3035;
+  --td-text-color-primary: #f7f8f8;
+  --td-text-color-secondary: #c7ccc9;
+  --td-text-color-placeholder: #8a9190;
+  --td-text-color-disabled: #6e757a;
   --td-brand-color: #5edb95;
   --td-brand-color-hover: #82e8ae;
   --td-brand-color-active: #4fcf88;
@@ -787,7 +793,7 @@ html[theme-mode="dark"] .app-shell__bg {
   height: 40px;
   background: var(--w-topbar);
   border-radius: 4px;
-  box-shadow: var(--w-shadow);
+  border-bottom: 1px solid var(--w-hairline);
 }
 
 .app-topbar__inner {
@@ -832,7 +838,7 @@ html[theme-mode="dark"] .app-shell__bg {
   cursor: pointer;
 
   &:hover {
-    background: rgba(35, 37, 29, 0.07);
+    background: rgba(31, 35, 40, 0.07);
   }
 }
 
@@ -856,7 +862,7 @@ html[theme-mode="dark"] .app-brand:hover {
   place-items: center;
   padding: 0;
   overflow: hidden;
-  border: 1px solid rgba(35, 37, 29, 0.25);
+  border: 1px solid rgba(31, 35, 40, 0.25);
   border-radius: 4px;
   background: var(--w-cream);
   cursor: pointer;
@@ -900,7 +906,7 @@ html[theme-mode="dark"] .app-profile-btn {
   transition: background 0.15s ease, color 0.15s ease;
 
   &:hover {
-    background: rgba(35, 37, 29, 0.07);
+    background: rgba(31, 35, 40, 0.07);
     color: var(--w-ink);
   }
 }
@@ -1034,10 +1040,10 @@ html[theme-mode="dark"] .app-fullscreen-btn:hover {
   height: 95%;
   overflow: hidden;
   border-radius: 4px;
-  background: #f7f5f0;
+  background: var(--w-detail-bg, #f5f6f7);
   box-shadow:
-    0 30px 60px -20px rgba(31, 41, 26, 0.36),
-    0 0 0 1px rgba(158, 160, 150, 0.35);
+    var(--w-window-shadow),
+    0 0 0 1px rgba(176, 183, 192, 0.35);
   pointer-events: auto;
 }
 
@@ -1098,7 +1104,7 @@ html[theme-mode="light"] .app-shell--detail {
 
 .app-shell--detail .app-window,
 .app-shell--landing .app-window {
-  background-color: var(--w-detail-bg, #f7f5f0);
+  background-color: var(--w-detail-bg, #f5f6f7);
 }
 
 .app-shell--detail .app-window__content,
@@ -1187,7 +1193,7 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
     padding: 0;
     border: 0;
     border-radius: 4px;
-    background: rgba(35, 37, 29, 0.08);
+    background: rgba(31, 35, 40, 0.08);
     color: var(--w-ink);
     cursor: pointer;
   }

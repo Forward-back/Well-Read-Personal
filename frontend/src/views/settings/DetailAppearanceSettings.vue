@@ -232,6 +232,7 @@ const {
 } = useDetailAppearance()
 
 const PRESET_LABEL_KEYS: Record<string, string> = {
+  '#f5f6f7': 'detailAppearance.presetCool',
   '#f7f5f0': 'detailAppearance.presetWarm',
   '#ffffff': 'detailAppearance.presetWhite',
   '#f2f3f5': 'detailAppearance.presetGray',

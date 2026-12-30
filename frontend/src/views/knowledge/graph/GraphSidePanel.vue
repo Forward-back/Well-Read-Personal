@@ -502,7 +502,7 @@ function onCenter() {
 }
 
 .graph-side-doc-link:focus-visible {
-  outline: 2px solid var(--w-page-accent, #07c05f);
+  outline: 2px solid var(--w-page-accent, var(--td-brand-color));
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -659,7 +659,7 @@ function onCenter() {
 }
 
 .graph-side-summary-toggle:focus-visible {
-  outline: 2px solid var(--w-page-accent, #07c05f);
+  outline: 2px solid var(--w-page-accent, var(--td-brand-color));
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -717,7 +717,7 @@ function onCenter() {
 }
 
 .graph-side-relation__btn:focus-visible {
-  outline: 2px solid var(--w-page-accent, #07c05f);
+  outline: 2px solid var(--w-page-accent, var(--td-brand-color));
   outline-offset: -2px;
 }
 

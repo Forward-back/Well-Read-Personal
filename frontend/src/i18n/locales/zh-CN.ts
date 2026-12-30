@@ -7274,6 +7274,7 @@ export default {
     advancedTitle: '高级外观',
     canvasColor: '页面配色',
     canvasColorDesc: '详情页画布的底色；选择预设或使用取色器自定义。',
+    presetCool: '冷灰',
     presetWarm: '暖米纸',
     presetWhite: '纯白',
     presetGray: '浅灰',

@@ -13,13 +13,14 @@ export interface DetailColorPreset {
 }
 
 export const DETAIL_COLOR_PRESETS: DetailColorPreset[] = [
+  { value: '#f5f6f7', label: '冷灰' },
   { value: '#f7f5f0', label: '暖米纸' },
   { value: '#ffffff', label: '纯白' },
   { value: '#f2f3f5', label: '浅灰' },
   { value: '#eef7ee', label: '淡绿' },
 ]
 
-export const DEFAULT_DETAIL_COLOR = '#f7f5f0'
+export const DEFAULT_DETAIL_COLOR = '#f5f6f7'
 export const DEFAULT_DETAIL_TRANSPARENCY = 0
 
 // Shown when a level has no override yet. These approximate the built-in

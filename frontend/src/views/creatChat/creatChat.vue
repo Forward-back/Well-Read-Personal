@@ -7,11 +7,7 @@
         </PageTopbar>
         <div class="dialogue-answers">
             <div class="dialogue-title" style="--wails-draggable: drag">
-                <MagicShinyText
-                    :text="$t('createChat.title')"
-                    :shimmer-width="160"
-                    base-color="var(--td-text-color-primary)"
-                />
+                {{ $t('createChat.title') }}
             </div>
             <InputField ref="inputFieldRef" @send-msg="sendMsg"></InputField>
         </div>
@@ -30,7 +26,6 @@ import ContextualGuide from '@/components/ContextualGuide.vue';
 import InputField from '@/components/Input-field.vue';
 import PageTopbar from '@/components/layout/PageTopbar.vue';
 import MagicBlurFade from '@/components/magicui/MagicBlurFade.vue';
-import MagicShinyText from '@/components/magicui/MagicShinyText.vue';
 import { createSessions } from "@/api/chat/index";
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore } from '@/stores/settings';

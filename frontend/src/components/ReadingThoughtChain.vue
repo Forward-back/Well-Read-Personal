@@ -272,7 +272,7 @@ function onRoundChange(event: Event) {
 .rtc__meta {
   margin-left: auto;
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--rv-text-3, #9b9a97);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -280,7 +280,7 @@ function onRoundChange(event: Event) {
 
 .rtc__caret {
   flex: none;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--rv-text-3, #9b9a97);
 }
 
@@ -290,7 +290,7 @@ function onRoundChange(event: Event) {
   height: 24px;
   padding: 0 6px;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--rv-text-3, #9b9a97);
   background: transparent;
   border: 0;

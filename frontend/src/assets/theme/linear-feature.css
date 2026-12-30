@@ -2,7 +2,7 @@
    Other features keep the existing shell tokens until their own batch. */
 
 html[theme-mode="light"] .app-shell:is([data-feature="knowledge"], [data-feature="chat"], .app-shell--landing) {
-  --kb-canvas: var(--w-detail-bg, #f7f5f0);
+  --kb-canvas: var(--w-detail-bg, #f5f6f7);
   --kb-surface-1: #ffffff;
   --kb-surface-2: #f5f6f7;
   --kb-surface-3: #eceef1;

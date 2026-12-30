@@ -50,7 +50,6 @@
       >
         <t-icon v-if="busyAction" name="loading" size="14px" class="chat-header__menu-loading" />
         <t-icon v-else name="ellipsis" size="16px" />
-        <MagicShineBorder :duration="6" :border-width="1" />
       </button>
       <template #content>
         <div class="chat-header-menu" @click.stop>
@@ -102,7 +101,6 @@ import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import { copyToClipboard } from '@/utils/clipboard'
 import { getMessageList } from '@/api/chat'
 import MagicShinyText from '@/components/magicui/MagicShinyText.vue'
-import MagicShineBorder from '@/components/magicui/MagicShineBorder.vue'
 import {
   clearSession,
   removeSession,

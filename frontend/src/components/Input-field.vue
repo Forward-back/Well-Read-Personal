@@ -3517,7 +3517,7 @@ const getImgSrc = (url: string) => {
 
 .model-selector-ctx {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--td-text-color-placeholder, #999);
   font-weight: 400;

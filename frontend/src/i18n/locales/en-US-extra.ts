@@ -1477,6 +1477,7 @@ export default {
   "detailAppearance.advancedTitle": "Advanced appearance",
   "detailAppearance.canvasColor": "Page color",
   "detailAppearance.canvasColorDesc": "Canvas color for detail pages. Pick a preset or use the color picker.",
+  "detailAppearance.presetCool": "Cool gray",
   "detailAppearance.presetWarm": "Warm paper",
   "detailAppearance.presetWhite": "White",
   "detailAppearance.presetGray": "Light gray",

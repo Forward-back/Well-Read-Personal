@@ -292,7 +292,7 @@ watch(
   height: 100%;
   background: var(--rv-bg);
   border-left: 1px solid var(--rv-hair);
-  box-shadow: -8px 0 24px rgba(15, 15, 15, 0.08);
+  box-shadow: -8px 0 24px rgba(9, 12, 16, 0.1);
 }
 
 .rv-history__resizer {
@@ -389,7 +389,7 @@ watch(
 .rv-history-card {
   margin-bottom: 10px;
   border: 1px solid var(--rv-hair);
-  border-radius: var(--rv-r-pop);
+  border-radius: var(--rv-r);
   background: var(--rv-bg);
 }
 
@@ -431,9 +431,9 @@ watch(
 .rv-history-card__status {
   flex: none;
   padding: 1px 7px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
-  border-radius: 9px;
+  border-radius: 4px;
   white-space: nowrap;
 }
 
@@ -545,7 +545,7 @@ watch(
   overflow: hidden;
   padding: 1px 7px;
   border: 1px solid var(--rv-hair);
-  border-radius: 9px;
+  border-radius: 4px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

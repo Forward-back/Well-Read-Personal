@@ -1133,7 +1133,7 @@ onBeforeUnmount(() => {
 }
 
 .graph-legend__item--edge:focus-visible {
-  outline: 2px solid var(--w-page-accent, #07c05f);
+  outline: 2px solid var(--w-page-accent, var(--td-brand-color));
   outline-offset: 1px;
 }
 

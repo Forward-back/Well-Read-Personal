@@ -7,7 +7,9 @@
   --rvn-ink: #3f3a34;
   --rvn-ink-soft: #6e675e;
   --rvn-muted: #756c60;
-  --rvn-line: var(--w-hairline, #e0dbd1);
+  /* Paper-journal exception (ADR 0009/0020): review keeps its warm hairline
+     even though the shell ramp moved to Linear cool neutral. */
+  --rvn-line: #e0dbd1;
   --rvn-line-strong: rgba(63, 58, 52, 0.15);
   --rvn-gray-soft: #ede7dd;
   --rvn-red: #b0716b;

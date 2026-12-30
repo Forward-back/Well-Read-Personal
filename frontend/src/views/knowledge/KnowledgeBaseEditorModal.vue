@@ -1646,9 +1646,9 @@ watch(() => chatResources.allModels, (list) => {
   display: inline-flex;
   align-items: center;
   padding: 0 6px;
-  height: 16px;
+  height: 18px;
   border-radius: 3px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.4px;
