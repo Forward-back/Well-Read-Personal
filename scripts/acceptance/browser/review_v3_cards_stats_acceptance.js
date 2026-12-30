@@ -284,7 +284,7 @@ async function cardsChecks(page, seeded) {
     () => [...document.querySelectorAll('.t-dialog')].every(el => el.offsetHeight === 0),
     { timeout: 5000 },
   )
-  await clickText(page, '[data-testid="review-v3-card-performance"] .cards-subpage__head .rv-btn', '返回', { exact: false })
+  await clickText(page, '[data-testid="review-v3-card-performance"] .page-topbar .rv-btn', '返回', { exact: false })
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="review-v3-card-performance"]'),
     { timeout: 10000 },

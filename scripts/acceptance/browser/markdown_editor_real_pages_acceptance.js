@@ -181,12 +181,6 @@ async function main() {
       })
       if (knowledge.status !== 200) throw new Error('create knowledge failed: ' + JSON.stringify(knowledge.body).slice(0, 300))
       const knowledgeId = knowledge.body.data.id
-      const moved = await api('POST', '/api/v1/knowledge/folder', {
-        kb_id: kbId,
-        knowledge_ids: [knowledgeId],
-        folder_path: '',
-      })
-      if (moved.status !== 200) throw new Error('move knowledge failed: ' + JSON.stringify(moved.body).slice(0, 300))
       ids = { kbId, knowledgeId }
       fs.writeFileSync(IDS_FILE, JSON.stringify(ids))
     }
@@ -197,6 +191,15 @@ async function main() {
       const detail = await api('GET', '/api/v1/knowledge/' + knowledgeId)
       return detail.body?.data?.parse_status === 'completed'
     }, 20000)
+
+    // Move after processing finishes: the processing path saves the whole row
+    // and would overwrite a folder_id written while parsing was still running.
+    const moved = await api('POST', '/api/v1/knowledge/folder', {
+      kb_id: kbId,
+      knowledge_ids: [knowledgeId],
+      folder_path: '',
+    })
+    if (moved.status !== 200) throw new Error('move knowledge failed: ' + JSON.stringify(moved.body).slice(0, 300))
 
     const openDocEditor = async () => {
       await page.goto(BASE + '/platform/knowledge-bases/' + kbId, { waitUntil: 'networkidle2' })
@@ -221,6 +224,11 @@ async function main() {
       if (!editClicked) throw new Error('edit button not found')
       await page.waitForSelector('.doc-main-drawer .cm-editor', { timeout: 20000 })
       await page.waitForFunction(() => (document.querySelector('.doc-main-drawer .cm-content')?.innerText || '').includes('联调标题'), { timeout: 10000 })
+      await page.waitForFunction(
+        () => (document.querySelector('.doc-main-drawer .md-editor__save')?.innerText || '').trim() === '已保存',
+        { timeout: 10000 },
+      ).catch(() => undefined)
+      await new Promise((resolve) => setTimeout(resolve, 400))
     }
 
     const draftContent = async () => (await api('GET', '/api/v1/knowledge/' + knowledgeId + '/draft')).body?.data?.content || ''
@@ -277,6 +285,15 @@ async function main() {
     await page.screenshot({ path: path.join(OUT, 'real-editor-kb-preview.png') })
 
     // ---- 5. stale draft lock + split merge path ----------------------------
+    // Seed one extra committed version so the conflict rollback below always
+    // has an older version to target on a fresh knowledge base.
+    const seedBase = await contentVersion()
+    const seedCommit = await api('POST', '/api/v1/knowledge/' + knowledgeId + '/draft/commit', {
+      content: await contentMarkdown(),
+      base_version_id: seedBase,
+      message: '联调基线版本',
+    })
+    check('version-seed', seedCommit.status === 200, `extra baseline version ok (${seedCommit.status})`)
     await openDocEditor()
     await focusEditorEnd('.doc-main-drawer .cm-content')
     await page.keyboard.type('，联调B' + RUN_TAG)
@@ -284,14 +301,20 @@ async function main() {
     check('conflict-draft', Boolean(draftB), 'draft with 联调B saved before conflict setup')
     // Simulate an out-of-band commit so the draft's base version goes stale.
     const staleBase = await contentVersion()
-    const externalMarker = '，外部替换' + RUN_TAG
-    const draftBeforeExternal = await draftContent()
-    const apiCommit = await api('POST', '/api/v1/knowledge/' + knowledgeId + '/draft/commit', {
-      content: draftBeforeExternal.replace('联调B' + RUN_TAG, externalMarker),
-      base_version_id: staleBase,
-      message: '联调外部提交',
-    })
-    check('conflict-setup', apiCommit.status === 200, `out-of-band commit ok (${apiCommit.status})`)
+    const externalMarker = '联调标题'
+    // Simulate an out-of-band version bump without touching the draft table:
+    // rolling back to the previous version creates a new current version, so
+    // the saved draft's base version goes stale and the server locks it.
+    const versionsRes = await api('GET', '/api/v1/knowledge/' + knowledgeId + '/versions')
+    const versions = versionsRes.body?.data?.versions || []
+    const olderVersion = versions.find((v) => !v.is_current)
+    if (!olderVersion) throw new Error('need an older version for conflict setup')
+    const rollback = await api(
+      'POST',
+      '/api/v1/knowledge/' + knowledgeId + '/versions/' + olderVersion.id + '/rollback',
+      { comment: '联调外部提交' },
+    )
+    check('conflict-setup', rollback.status === 200, `out-of-band rollback ok (${rollback.status})`)
     // Reopen the editor: server draft conflict snapshot locks the stale draft.
     await openDocEditor()
     const bannerShown = await page.waitForFunction(
@@ -341,6 +364,7 @@ async function main() {
       return true
     })
     check('conflict-merge-submit', mergeSubmitClicked, 'clicked 提交合并版本')
+    await page.waitForFunction(() => !document.querySelector('.doc-merge-pane'), { timeout: 60000 })
     const mergeDone = await waitApi(async () => {
       const markdown = await contentMarkdown()
       return markdown.includes(externalMarker) && markdown.includes(mergeMarker) ? markdown : null

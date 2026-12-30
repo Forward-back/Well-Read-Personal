@@ -273,7 +273,7 @@ async function generateAndExport(page, seeded) {
       .find(el => el.offsetHeight > 0 && el.innerText.includes('生成卡片'))
     item?.click()
   })
-  await page.waitForSelector('[data-testid="review-v3-generate-dialog"]', { visible: true, timeout: 10000 })
+  await page.waitForSelector('.gen-page', { visible: true, timeout: 10000 })
   await sleep(1200)
   const kbRes = await api(page, 'GET', '/api/v1/knowledge-bases')
   const kb = (kbRes.data?.data || [])[0]
@@ -285,10 +285,7 @@ async function generateAndExport(page, seeded) {
   const candidates = await page.evaluate(() => document.querySelectorAll('[data-testid="review-v3-generate-list"] .gen-item').length)
   await page.click('[data-testid="review-v3-generate-import"]')
   await page.waitForFunction(
-    () => {
-      const dialog = document.querySelector('[data-testid="review-v3-generate-dialog"]')
-      return !dialog || !dialog.classList.contains('t-dialog--open')
-    },
+    () => !document.querySelector('.gen-page'),
     { timeout: 30000 },
   )
   await sleep(800)
@@ -375,6 +372,13 @@ async function dailyChecks(page, seeded) {
   }
   await page.click('[data-testid="review-v3-suspend"]')
   await page.waitForSelector('[data-testid="review-v3-task-bar"]', { timeout: 20000 })
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector('[data-testid="review-v3-start"]')
+      return Boolean(button) && !button.disabled
+    },
+    { timeout: 20000 },
+  )
   await page.click('[data-testid="review-v3-start"]')
   await page.waitForSelector('[data-testid="review-v3-mode"]', { timeout: 20000 })
   await rateCurrent(page, 'remembered')

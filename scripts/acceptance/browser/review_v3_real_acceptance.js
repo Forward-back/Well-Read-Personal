@@ -324,7 +324,7 @@ async function verifyBrowser(page, browser, seeded) {
   if (!clickable) throw new Error('seeded severe cell not clickable in UI')
   await page.waitForSelector('[data-testid="review-v3-cluster-page"]', { timeout: 15000 })
   try {
-    await page.waitForFunction(() => document.body.innerText.includes('×0.5'), { timeout: 15000 })
+    await page.waitForFunction(() => document.body.innerText.includes('漏洞强度'), { timeout: 15000 })
   } catch (err) {
     console.log('[debug.clusterbody]', await page.evaluate(() => ({
       url: location.href,
@@ -336,8 +336,10 @@ async function verifyBrowser(page, browser, seeded) {
   record('ui-cluster', `route=${new URL(clusterUrl).pathname}`)
 
   const actions = await page.evaluate(() => ({
-    relearn: !document.querySelector('[data-testid="review-v3-cluster-relearn"]')?.disabled,
-    source: !document.querySelector('[data-testid="review-v3-action-source"]')?.disabled,
+    relearn: !document.querySelector('[data-testid="review-v3-action-relearn"]')?.disabled,
+    source: [...document.querySelectorAll('.cluster-table button')].some(
+      (b) => (b.innerText || '').trim() === '回原文' && !b.disabled,
+    ),
     split: !document.querySelector('[data-testid="review-v3-action-split"]')?.disabled,
     angles: !document.querySelector('[data-testid="review-v3-action-angles"]')?.disabled,
     formula: document.querySelector('.cluster-hero')?.innerText?.slice(0, 120) || '',
@@ -370,7 +372,16 @@ async function verifyBrowser(page, browser, seeded) {
   record('ui-root-cause', `source=llm attempts=${uiAttempts + 1} ms=${Date.now() - aiStarted}`)
 
   const newTarget = new Promise((resolve) => browser.once('targetcreated', (target) => resolve(target)))
-  await page.click('[data-testid="review-v3-action-source"]')
+  let sourceClicked = false
+  for (const handle of await page.$$('.cluster-table button')) {
+    const usable = await handle.evaluate((el) => (el.innerText || '').trim() === '回原文' && !el.disabled)
+    if (usable) {
+      await handle.click()
+      sourceClicked = true
+      break
+    }
+  }
+  if (!sourceClicked) throw new Error('source button not found in cluster table')
   const target = await newTarget
   const sourcePage = await target.page()
   await sourcePage.waitForFunction(() => location.pathname.includes('/platform/knowledge-bases/'), { timeout: 20000 })
@@ -382,7 +393,7 @@ async function verifyBrowser(page, browser, seeded) {
   await sourcePage.close()
 
   const conflictText = '放弃并开始补强'
-  await page.click('[data-testid="review-v3-cluster-relearn"]')
+  await page.click('[data-testid="review-v3-action-relearn"]')
   await sleep(1500)
   if (await page.evaluate((text) => document.body.innerText.includes(text), conflictText)) {
     await clickText(page, 'button', conflictText)
