@@ -191,8 +191,10 @@ export const MODULE_ORDER: ModuleKey[] = ['review', 'reading', 'knowledge', 'cha
 
 /** 一次取回待复习卡供两张卡共用。 */
 export const DUE_CARD_LIMIT = 12
+// 三张卡共用同一套行节奏，行数必须一致，否则卡高不齐。
 export const RISK_ROW_LIMIT = 4
-export const QUEUE_ROW_LIMIT = 5
+export const QUEUE_ROW_LIMIT = 4
+export const RUN_ROW_LIMIT = 4
 
 export interface RiskRow {
   key: string
@@ -273,6 +275,41 @@ export function startOfWeekMs(nowMs: number): number {
   const now = new Date(nowMs)
   const offset = (now.getDay() + 6) % 7
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset, 0, 0, 0, 0).getTime()
+}
+
+export interface RunRow {
+  key: string
+  title: string
+  path: string
+  /** `updated_at` 的日期部分，交给 `shortDate` 渲染。 */
+  date: string
+  read: number
+  total: number
+  /** 该条不在本周内：卡片仍要显示它（否则空周只剩一行），但行尾要标「上次」。 */
+  stale: boolean
+}
+
+/**
+ * 精读卡的行：按更新时间倒序取前几条，本周的排前面；
+ * 本周为空时用历史最近几条把卡撑满，`stale` 让视图改口径。
+ */
+export function buildRunRows(
+  runs: ReadingHistoryItem[],
+  weekStartMs: number,
+  limit = RUN_ROW_LIMIT,
+): RunRow[] {
+  return [...runs]
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+    .slice(0, limit)
+    .map((run) => ({
+      key: run.id,
+      title: run.title,
+      path: `/platform/reading?run_id=${encodeURIComponent(run.id)}`,
+      date: run.updated_at,
+      read: run.read_sections || 0,
+      total: run.total_sections || 0,
+      stale: new Date(run.updated_at).getTime() < weekStartMs,
+    }))
 }
 
 /** 本周精读进度：只统计自然周内更新过的 run。 */

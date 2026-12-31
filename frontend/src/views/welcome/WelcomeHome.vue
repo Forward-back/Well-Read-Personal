@@ -113,18 +113,21 @@
             <div v-else-if="!riskRows.length" class="panel__body">
               <p class="state">{{ $t('welcomeHome.risk.empty') }}</p>
             </div>
-            <ul v-else class="risk">
-              <li v-for="row in riskRows" :key="row.key" class="risk__row">
-                <span class="risk__tag" :class="row.severe ? 'is-severe' : 'is-warn'">
-                  {{ row.severe ? $t('welcomeHome.risk.severe') : $t('welcomeHome.risk.warning') }}
-                </span>
-                <button class="risk__main" type="button" @click="go(row.path)">
-                  <span class="risk__q">{{ row.title }}</span>
-                  <span class="risk__reason">{{ row.reason }}</span>
+            <ul v-else class="rows">
+              <li v-for="row in riskRows" :key="row.key" class="row" :class="row.severe ? 'is-severe' : 'is-warn'">
+                <span class="row__lead">{{ row.severe ? $t('welcomeHome.risk.severe') : $t('welcomeHome.risk.warning') }}</span>
+                <button class="row__main" type="button" @click="go(row.path)">
+                  <span class="row__title" :title="row.title">{{ row.title }}</span>
+                  <span class="row__sub">{{ row.reason }}</span>
                 </button>
-                <span class="risk__time">{{ relativeTime(row.dueAt) }}</span>
+                <span class="row__meta">{{ row.dueAt ? shortDate(row.dueAt) : '—' }}</span>
               </li>
             </ul>
+            <footer v-if="riskRows.length" class="panel__foot">
+              {{ queueRest > 0
+                ? $t('welcomeHome.risk.footRest', { n: queueRest })
+                : $t('welcomeHome.risk.footAll') }}
+            </footer>
           </section>
 
           <section class="panel panel--queue" :aria-label="$t('welcomeHome.queue.aria')">
@@ -141,13 +144,14 @@
             <div v-else-if="!queueRows.length" class="panel__body">
               <p class="state">{{ $t('welcomeHome.queue.empty') }}</p>
             </div>
-            <ol v-else class="queue">
-              <li v-for="(row, index) in queueRows" :key="row.key" class="queue__row">
-                <span class="queue__no">{{ index + 1 }}</span>
-                <button class="queue__main" type="button" :title="row.title" @click="go(`/platform/review?card=${encodeURIComponent(row.key)}`)">
-                  <span class="queue__q">{{ row.title }}</span>
+            <ol v-else class="rows">
+              <li v-for="(row, index) in queueRows" :key="row.key" class="row">
+                <span class="row__lead">{{ index + 1 }}</span>
+                <button class="row__main" type="button" @click="go(`/platform/review?card=${encodeURIComponent(row.key)}`)">
+                  <span class="row__title" :title="row.title">{{ row.title }}</span>
+                  <span class="row__sub">{{ $t('welcomeHome.queue.level', { n: row.level }) }}</span>
                 </button>
-                <span class="queue__lvl">{{ $t('welcomeHome.queue.level', { n: row.level }) }}</span>
+                <span class="row__meta">{{ row.dueAt ? shortDate(row.dueAt) : '—' }}</span>
               </li>
             </ol>
             <footer v-if="review && queueRows.length" class="panel__foot">
@@ -158,47 +162,36 @@
           <section class="panel panel--week" :aria-label="$t('welcomeHome.weekReading.aria')">
             <header class="panel__head">
               <h2 class="panel__title">{{ $t('welcomeHome.weekReading.title') }}</h2>
+              <button class="panel__more" type="button" @click="go('/platform/reading')">
+                {{ $t('welcomeHome.weekReading.headCount', { n: weekReading.sections }) }}
+                <ChevronRightIcon size="13px" aria-hidden="true" />
+              </button>
             </header>
             <div v-if="resumeState === 'loading'" class="panel__body">
               <div class="sk sk--value" aria-hidden="true"></div>
               <div class="sk sk--line" aria-hidden="true"></div>
             </div>
-            <div v-else-if="!weekReading.runs && !weekReading.lastSeenAt" class="panel__body">
+            <div v-else-if="!runRows.length" class="panel__body">
               <p class="state">{{ $t('welcomeHome.weekReading.none') }}</p>
               <button class="btn" type="button" @click="go('/platform/reading')">{{ $t('welcomeHome.weekReading.start') }}</button>
             </div>
-            <div v-else-if="!weekReading.runs" class="panel__body">
-              <p class="week__stale">{{ $t('welcomeHome.weekReading.stale', { date: shortDate(weekReading.lastSeenAt!) }) }}</p>
-              <button class="week__latest" type="button" @click="go(weekReading.latestPath)">
-                <span class="week__latest-title">{{ weekReading.latestTitle }}</span>
-                <span class="week__latest-meta">
-                  {{ $t('welcomeHome.weekReading.lastSections', { n: weekReading.latestRead }) }} · {{ weekReading.progress }}
+            <ul v-else class="rows">
+              <li v-for="row in runRows" :key="row.key" class="row" :class="row.stale ? 'is-stale' : 'is-week'">
+                <span class="row__lead">
+                  {{ row.stale ? $t('welcomeHome.weekReading.last') : $t('welcomeHome.weekReading.thisWeek') }}
                 </span>
-              </button>
-            </div>
-            <template v-else>
-              <button class="week__main" type="button" @click="go(weekReading.latestPath)">
-                <span class="week__value">
-                  <MagicNumberTicker :value="weekReading.sections" :duration="0.9" color="var(--kb-ink)" />
-                  <span class="week__unit">{{ $t('welcomeHome.weekReading.sections') }}</span>
-                </span>
-                <span class="week__meta">
-                  {{ $t('welcomeHome.weekReading.meta', { runs: weekReading.runs, days: weekReading.activeDays }) }}
-                </span>
-              </button>
-              <div
-                v-if="weekProgress"
-                class="week__bar"
-                role="img"
-                :aria-label="$t('welcomeHome.weekReading.barAria', { done: weekProgress.done, total: weekProgress.total })"
-              >
-                <span class="week__bar-fill" :style="{ width: `${weekProgress.pct}%` }"></span>
-              </div>
-              <footer class="panel__foot week__foot">
-                <span class="week__latest" :title="weekReading.latestTitle">{{ weekReading.latestTitle }}</span>
-                <span class="week__progress">{{ weekReading.progress }}</span>
-              </footer>
-            </template>
+                <button class="row__main" type="button" @click="go(row.path)">
+                  <span class="row__title" :title="row.title">{{ row.title }}</span>
+                  <span class="row__sub">{{ $t('welcomeHome.weekReading.lastSections', { n: row.read }) }}</span>
+                </button>
+                <span class="row__meta">{{ row.read }}/{{ row.total }}</span>
+              </li>
+            </ul>
+            <footer v-if="runRows.length" class="panel__foot">
+              {{ weekReading.runs
+                ? $t('welcomeHome.weekReading.meta', { runs: weekReading.runs, days: weekReading.activeDays })
+                : $t('welcomeHome.weekReading.footStale', { date: shortDate(weekReading.lastSeenAt || '') }) }}
+            </footer>
           </section>
         </section>
 
@@ -460,6 +453,7 @@ const {
   riskTotal,
   queueRows,
   weekReading,
+  runRows,
   cardsState,
 } = useLandingSnapshot(translate)
 
@@ -584,13 +578,8 @@ const kpiColor = (tone: KpiCard['tone']) =>
       ? 'var(--td-warning-color, #895503)'
       : 'var(--kb-ink)'
 
-/** 本周精读的进度条只画最近一次 run 的章节比例，不伪造总进度。 */
-const weekProgress = computed(() => {
-  const w = weekReading.value
-  if (!w || w.latestTotal <= 0) return null
-  const done = Math.min(w.latestRead, w.latestTotal)
-  return { done, total: w.latestTotal, pct: Math.round((done / w.latestTotal) * 100) }
-})
+/** 风险卡底部：到期但没进这几行的张数（取队列口径，不谎报全库）。 */
+const queueRest = computed(() => Math.max(0, (review.value?.due ?? 0) - riskRows.value.length))
 
 // 相对时间以数据加载时刻为基准，刷新时一起前移。
 const nowTick = ref(Date.now())
@@ -1167,50 +1156,57 @@ watch(locale, () => void loadBoard())
 .panel__more:hover {
   color: var(--landing-accent-ink);
 }
-.risk,
-.queue {
+/* 决策条三张卡共用一套行解剖：定高 44px、两行文字、右栏等宽，
+   卡高与底部说明线由 flex + margin-top:auto 对齐，不靠内容碰巧等高。 */
+.band {
+  --band-row: 44px;
+  --band-lead: 40px;
+  --band-meta: 56px;
+}
+.band .panel__head {
+  min-height: 26px;
+}
+.band .rows {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
 }
-.risk__row,
-.queue__row {
+.band .row {
   display: grid;
+  grid-template-columns: var(--band-lead) minmax(0, 1fr) var(--band-meta);
   align-items: center;
-  gap: 8px;
-  padding: 7px 0;
+  gap: 10px;
+  height: var(--band-row);
   border-top: 1px solid var(--kb-hairline);
 }
-.risk__row {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-.queue__row {
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-}
-.risk__row:first-child,
-.queue__row:first-child {
+.band .row:first-child {
   border-top: 0;
-  padding-top: 0;
 }
-.risk__tag {
+.band .row__lead {
   font-size: 12px;
-  line-height: 18px;
-  padding: 0 5px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
+  color: var(--kb-ink-subtle);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.risk__tag.is-severe {
+.band .row.is-severe .row__lead {
   color: var(--td-error-color, #b5200d);
 }
-.risk__tag.is-warn {
+.band .row.is-warn .row__lead {
   color: var(--td-warning-color, #895503);
 }
-.risk__main,
-.queue__main {
+.band .row.is-week .row__lead {
+  color: var(--landing-accent-ink);
+}
+.band .row__main {
   display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
   min-width: 0;
+  height: 100%;
   border: 0;
   padding: 0;
   background: none;
@@ -1218,124 +1214,41 @@ watch(locale, () => void loadBoard())
   cursor: pointer;
   color: inherit;
 }
-.risk__main {
-  flex-direction: column;
-  gap: 1px;
-}
-.risk__q,
-.queue__q {
+.band .row__title {
   font-size: 14px;
   color: var(--kb-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.risk__main:hover .risk__q,
-.queue__main:hover .queue__q {
+.band .row__sub {
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.band .row__main:hover .row__title {
   color: var(--landing-accent-ink);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.risk__reason,
-.risk__time,
-.queue__no,
-.queue__lvl {
+.band .row__meta {
   font-size: 12px;
   color: var(--kb-ink-subtle);
+  text-align: right;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.risk__reason {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.risk__time {
-  white-space: nowrap;
-}
-.queue__no {
-  text-align: center;
-}
-.week__main {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  border: 0;
-  padding: 0;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
-}
-.week__value {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 30px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--kb-ink);
-}
-.week__main:hover .week__value {
-  color: var(--landing-accent-ink);
-}
-.week__unit {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--kb-ink-subtle);
-}
-.week__meta {
+.band .panel__foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--kb-hairline);
   font-size: 12px;
   color: var(--kb-ink-subtle);
 }
-.week__bar {
-  height: 6px;
-  margin-top: 12px;
-  border-radius: 3px;
-  background: var(--kb-surface-3);
-  overflow: hidden;
-}
-.week__bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--landing-accent-ink);
-  transition: width 0.25s ease;
-}
-.week__foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
-.week__latest {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.week__stale {
-  margin: 0 0 10px;
-  font-size: 12px;
-  color: var(--kb-ink-subtle);
-}
-.week__latest-title {
-  display: block;
-  font-size: 13px;
-  color: var(--kb-ink);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.week__latest-meta {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--kb-ink-subtle);
-}
-.week__progress {
-  flex: none;
-  font-variant-numeric: tabular-nums;
+.band .panel__body {
+  flex: 1 1 auto;
 }
 
 /* ---------- 主体网格 ---------- */

@@ -187,14 +187,15 @@ import {
   DUE_CARD_LIMIT,
   buildQueueRows,
   buildRiskRows,
+  buildRunRows,
   buildWeekReading,
   startOfWeekMs,
 } from './landingBoard'
-import type { QueueRow, RiskRow, WeekReading } from './landingBoard'
+import type { QueueRow, RiskRow, RunRow, WeekReading } from './landingBoard'
 
-export { DUE_CARD_LIMIT, RISK_ROW_LIMIT, QUEUE_ROW_LIMIT } from './landingBoard'
-export { buildQueueRows, buildRiskRows, buildWeekReading, startOfWeekMs } from './landingBoard'
-export type { QueueRow, RiskRow, WeekReading } from './landingBoard'
+export { DUE_CARD_LIMIT, RISK_ROW_LIMIT, QUEUE_ROW_LIMIT, RUN_ROW_LIMIT } from './landingBoard'
+export { buildQueueRows, buildRiskRows, buildRunRows, buildWeekReading, startOfWeekMs } from './landingBoard'
+export type { QueueRow, RiskRow, RunRow, WeekReading } from './landingBoard'
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : []
 }
@@ -232,6 +233,7 @@ export function useLandingSnapshot(translate: Translate) {
   const riskRows = computed(() => buildRiskRows(dueCardDetails.value, translate))
   const queueRows = computed(() => buildQueueRows(dueCardDetails.value))
   const weekReading = computed(() => buildWeekReading(readingRuns.value, startOfWeekMs(Date.now()), translate))
+  const runRows = computed(() => buildRunRows(readingRuns.value, startOfWeekMs(Date.now())))
   /** 风险卡总数（不是被截断后的 riskRows 长度），供 KPI 数字与「全部 n 张」用。 */
   const riskTotal = computed(() => dueCardDetails.value.filter(
     (card) => card.vulnerability === 'severe' || card.vulnerability === 'warning',
@@ -359,6 +361,7 @@ export function useLandingSnapshot(translate: Translate) {
     riskTotal,
     queueRows,
     weekReading,
+    runRows,
     cardsState,
     refresh: load,
   }

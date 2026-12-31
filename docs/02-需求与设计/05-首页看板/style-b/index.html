@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WellRead · 方案B 曜黑工作台（Linear 设计语言）</title>
+<!--
+  WellRead 仪表盘重构原型 · 方案 B「曜黑工作台」
+  设计语言来源：awesome-design-md/design-md/linear.app/DESIGN.md
+  近黑画布 #010102 + 四级表面阶梯（surface-1~4）承载层级，细发丝线描边，几乎不用阴影；
+  薰衣草蓝（可配置强调色）只出现在品牌/主 CTA/焦点/链接，克制而有精度；
+  Inter 系无衬线，600 展示级负字距 + 400 正文，密集工程感仪表盘。
+-->
+<style>
+:root{
+  /* —— 固定色：中性（不可配置） —— */
+  --canvas:#010102; --s1:#0f1011; --s2:#141516; --s3:#18191a;
+  --ink:#f7f8f8; --ink-muted:#d0d6e0; --ink-subtle:#8a8f98; --ink-tertiary:#62666d;
+  --hairline:#23252a; --hairline-strong:#34343a;
+  /* —— 固定色：关键语义色（不可配置） —— */
+  --success:#27a644; --danger:#e5484d; --warning:#d29922;
+  /* —— 固定色：热力图模块色（暗色提亮版，与图例一致，与设置色解耦） —— */
+  --m-review:#f59e0b; --m-intensive:#a78bfa; --m-ingest:#34d399; --m-qa:#60a5fa; --m-agent:#22d3ee;
+  /* —— 可配置色：交互强调色 —— */
+  --accent:#5e6ad2; --accent-hover:#828fff; --accent-tint:rgba(94,106,210,.16);
+
+  --r-md:8px; --r-lg:12px; --r-xl:16px;
+  --font:"Inter","PingFang SC","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--font);background:var(--canvas);color:var(--ink);font-size:14px;line-height:20px}
+button{font-family:var(--font)}
+
+/* ===== 布局壳：持久左栏导航 ===== */
+.sidebar{position:fixed;left:0;top:0;bottom:0;width:216px;background:var(--canvas);border-right:1px solid var(--hairline);display:flex;flex-direction:column;padding:14px 10px;z-index:30}
+.logo{font-size:16px;font-weight:600;letter-spacing:-.3px;padding:6px 8px 14px;display:flex;align-items:center;gap:9px}
+.logo .mark{width:22px;height:22px;border-radius:6px;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.nav-group{font-size:11px;color:var(--ink-subtle);padding:12px 8px 6px;letter-spacing:.4px;text-transform:uppercase}
+.nav-item{display:flex;align-items:center;gap:10px;height:32px;padding:0 8px;border-radius:var(--r-md);color:var(--ink-muted);cursor:pointer;font-size:14px;user-select:none}
+.nav-item:hover{background:var(--s1);color:var(--ink)}
+.nav-item.active{background:var(--s2);color:var(--ink)}
+.nav-item .ico{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;color:var(--ink-subtle)}
+.nav-item.active .ico{color:var(--accent)}
+.sidebar-foot{margin-top:auto;border-top:1px solid var(--hairline);padding-top:8px}
+
+/* ===== 主区 ===== */
+.main{margin-left:216px;min-height:100vh}
+.topbar{position:sticky;top:0;z-index:20;background:rgba(1,1,2,.8);backdrop-filter:blur(10px);border-bottom:1px solid var(--hairline);display:flex;align-items:center;gap:12px;padding:0 24px;height:56px}
+.tb-date .d1{font-size:14px;font-weight:500;letter-spacing:-.1px}
+.tb-date .d2{font-size:12px;color:var(--ink-subtle);margin-left:8px}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.searchbox{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;min-width:220px;background:var(--s1);border:1px solid var(--hairline);border-radius:var(--r-md);color:var(--ink-subtle);cursor:pointer;font-size:13px}
+.searchbox kbd{margin-left:auto;font-size:11px;color:var(--ink-subtle);border:1px solid var(--hairline);border-radius:4px;padding:1px 5px;background:var(--s2)}
+.seg{display:flex;background:var(--s1);border:1px solid var(--hairline);border-radius:9999px;padding:2px}
+.seg button{border:0;background:transparent;padding:0 12px;height:26px;border-radius:9999px;font-size:12px;color:var(--ink-subtle);cursor:pointer}
+.seg button.on{background:var(--s3);color:var(--ink);font-weight:500}
+.btn{height:34px;padding:0 12px;border-radius:var(--r-md);font-size:13px;font-weight:500;cursor:pointer;border:1px solid transparent;display:inline-flex;align-items:center;gap:6px}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-hover)}
+.btn.ghost{background:var(--s1);color:var(--ink);border-color:var(--hairline)}
+.btn.ghost:hover{background:var(--s2)}
+.btn kbd{font-size:11px;opacity:.8;border:1px solid currentColor;border-radius:4px;padding:0 4px}
+.accent-dots{display:flex;gap:6px;align-items:center;padding:0 4px}
+.accent-dots .dot{width:16px;height:16px;border-radius:9999px;cursor:pointer;border:2px solid var(--canvas);box-shadow:0 0 0 1px var(--hairline-strong)}
+.accent-dots .dot.on{box-shadow:0 0 0 2px var(--accent)}
+.avatar{width:28px;height:28px;border-radius:9999px;background:var(--s2);display:inline-flex;align-items:center;justify-content:center;font-size:15px;cursor:pointer;border:1px solid var(--hairline)}
+
+.content{max-width:1240px;margin:0 auto;padding:28px 24px 64px}
+.page-title{font-size:28px;font-weight:600;letter-spacing:-.5px;line-height:1.2}
+.page-title small{font-size:12px;color:var(--ink-subtle);font-weight:400;margin-left:12px;letter-spacing:0}
+.crumb{font-size:12px;color:var(--ink-subtle);margin-bottom:8px}
+
+/* ===== 卡片：表面阶梯 + 发丝线，不用阴影 ===== */
+.card{background:var(--s1);border:1px solid var(--hairline);border-radius:var(--r-lg);padding:20px}
+.card-head{display:flex;align-items:baseline;gap:10px;margin-bottom:14px}
+.card-head h3{font-size:14px;font-weight:500;letter-spacing:-.1px}
+.card-head .sub{font-size:12px;color:var(--ink-subtle)}
+.card-head .link{margin-left:auto;font-size:13px;color:var(--accent);cursor:pointer}
+.card-head .link:hover{color:var(--accent-hover)}
+.badge-new{display:inline-block;font-size:11px;font-weight:500;background:var(--accent-tint);color:var(--accent);border-radius:9999px;padding:2px 8px;vertical-align:2px}
+
+/* 统计卡 */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+.stat{background:var(--s1);border:1px solid var(--hairline);border-radius:var(--r-lg);padding:14px 18px;cursor:pointer;transition:background .15s,border-color .15s}
+.stat:hover{background:var(--s2);border-color:var(--hairline-strong)}
+.stat .lab{font-size:13px;color:var(--ink-subtle);display:flex;align-items:center;gap:8px}
+.stat .lab .ico{width:24px;height:24px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;background:var(--s3);color:var(--ink-muted)}
+.stat .num{font-size:30px;font-weight:600;letter-spacing:-.5px;line-height:36px;margin:6px 0 2px}
+.stat .meta{font-size:12px;color:var(--ink-tertiary)}
+.stat .go{float:right;font-size:12px;color:var(--ink-tertiary)}
+.stat:hover .go{color:var(--accent)}
+.stat .num.warn{color:var(--warning)}
+
+/* ===== 主栅格 ===== */
+.grid{display:grid;grid-template-columns:1fr 352px;gap:12px}
+.grid>div{display:flex;flex-direction:column;gap:12px} /* 列内统一 gap，卡序可动态重排 */
+.grid>div>.card:last-child{flex:1} /* 列内末卡拉伸补底，两列底部对齐 */
+
+/* 热力图 */
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin:2px 0 14px}
+.legend .lg{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-muted)}
+.legend .lg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.hm-week{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:5px}
+.hm-week .wd{font-size:12px;color:var(--ink-tertiary)}
+.hm-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.hm-cell{position:relative;height:var(--hm-h,56px);border-radius:var(--r-md);border:1px solid transparent;cursor:pointer;text-align:left;padding:6px 8px;overflow:hidden;background:transparent}
+.hm-cell .dn{font-size:11px;color:var(--ink-tertiary);display:block}
+.hm-cell .ct{font-size:15px;font-weight:500;color:var(--ink);display:block;margin-top:4px}
+.hm-cell.empty{background:var(--s2);border:1px dashed var(--hairline);cursor:default}
+.hm-cell.today{box-shadow:inset 0 0 0 2px var(--accent)}
+.hm-foot{font-size:12px;color:var(--ink-subtle);border-top:1px solid var(--hairline);margin-top:14px;padding-top:12px}
+
+/* 未来 7 天到期 */
+.due-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.due-row .dw{font-size:13px;width:34px;color:var(--ink-subtle)}
+.due-row .dw.today{color:var(--ink);font-weight:500}
+.due-row .track{flex:1;height:10px;background:var(--s3);border-radius:9999px;overflow:hidden}
+.due-row .fill{height:100%;background:var(--warning);border-radius:9999px}
+.due-row .dn{font-size:13px;width:24px;text-align:right;color:var(--ink-muted)}
+.due-note{font-size:12px;color:var(--ink-subtle);border-top:1px solid var(--hairline);padding-top:10px;margin-top:4px}
+
+/* 继续 */
+.cont-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--hairline);cursor:pointer}
+.cont-row:last-child{border-bottom:0}
+.cont-row:hover .ct{color:var(--accent)}
+.cont-row i{width:8px;height:8px;border-radius:3px;flex:none}
+.cont-row .ty{font-size:12px;color:var(--ink-subtle);width:40px;flex:none}
+.cont-row .ct{font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cont-row .meta{font-size:12px;color:var(--ink-tertiary)}
+.cont-row .dt{margin-left:auto;font-size:12px;color:var(--ink-tertiary);flex:none}
+
+/* 底部快捷栏 */
+.dock{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.dock .dk{display:flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:var(--r-md);background:var(--s1);border:1px solid var(--hairline);font-size:13px;font-weight:500;color:var(--ink-muted);cursor:pointer}
+.dock .dk:hover{background:var(--s2);color:var(--ink)}
+
+/* ===== 占位子页 ===== */
+.ph-block{height:64px;border:1px dashed var(--hairline-strong);border-radius:var(--r-lg);margin-top:14px;display:flex;align-items:center;justify-content:center;color:var(--ink-tertiary);font-size:13px}
+.note{font-size:13px;color:var(--ink-muted);background:var(--s1);border:1px solid var(--hairline);border-radius:var(--r-md);padding:12px 16px;margin-top:16px}
+
+/* 设置页 */
+.set-card{margin-top:16px}
+.sw-row{display:flex;gap:10px;align-items:center;padding:8px 0}
+.swatch{width:24px;height:24px;border-radius:9999px;cursor:pointer;border:2px solid var(--canvas);box-shadow:0 0 0 1px var(--hairline-strong)}
+.swatch.on{box-shadow:0 0 0 2px var(--accent)}
+.sw-name{font-size:13px;margin-left:6px}
+table.colors{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+table.colors th{font-size:12px;color:var(--ink-subtle);text-align:left;font-weight:500;border-bottom:1px solid var(--hairline);padding:8px 0}
+table.colors td{border-bottom:1px solid var(--hairline);padding:8px 0;vertical-align:middle}
+table.colors td i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+
+/* ===== 命令面板 ===== */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(3px);z-index:100;display:none;align-items:flex-start;justify-content:center}
+.scrim.open{display:flex}
+.palette{margin-top:12vh;width:640px;background:var(--s2);border:1px solid var(--hairline-strong);border-radius:var(--r-xl);overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,.5)}
+.palette .p-input{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--hairline)}
+.palette input{flex:1;border:0;outline:0;font-size:15px;color:var(--ink);background:transparent}
+.palette input::placeholder{color:var(--ink-tertiary)}
+.palette .p-close{cursor:pointer;color:var(--ink-subtle);font-size:16px;padding:4px}
+.p-group{font-size:11px;color:var(--ink-tertiary);padding:12px 20px 4px;letter-spacing:.4px;text-transform:uppercase}
+.p-item{display:flex;align-items:center;gap:12px;padding:11px 20px;cursor:pointer;font-size:14px;color:var(--ink-muted)}
+.p-item:hover,.p-item.sel{background:var(--s3);color:var(--ink)}
+.p-item .ico{width:18px;text-align:center;opacity:.7}
+.p-item kbd{margin-left:auto;font-size:11px;color:var(--ink-subtle);border:1px solid var(--hairline-strong);border-radius:4px;padding:1px 6px;background:var(--s1)}
+.p-foot{display:flex;gap:16px;padding:10px 20px;border-top:1px solid var(--hairline);font-size:12px;color:var(--ink-tertiary)}
+.p-foot b{font-weight:500;border:1px solid var(--hairline-strong);border-radius:4px;padding:0 5px;margin-right:3px;background:var(--s1)}
+
+/* ===== 日期详情抽屉 ===== */
+.drawer-scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(2px);z-index:90;display:none}
+.drawer-scrim.open{display:block}
+.drawer{position:fixed;top:0;right:-440px;bottom:0;width:440px;background:var(--s1);border-left:1px solid var(--hairline);z-index:95;transition:right .25s ease;display:flex;flex-direction:column}
+.drawer.open{right:0}
+.drawer-head{display:flex;align-items:flex-start;gap:12px;padding:20px 24px;border-bottom:1px solid var(--hairline)}
+.drawer-head .cal{width:36px;height:36px;border-radius:var(--r-md);background:var(--accent-tint);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:16px}
+.drawer-head h2{font-size:18px;font-weight:600;letter-spacing:-.3px}
+.drawer-head .sub{font-size:12px;color:var(--ink-subtle);margin-top:2px}
+.drawer-head .x{margin-left:auto;cursor:pointer;color:var(--ink-subtle);font-size:18px;padding:4px}
+.drawer-body{padding:20px 24px;overflow:auto;flex:1}
+.sec-t{display:flex;align-items:baseline;gap:8px;margin:18px 0 12px;font-size:13px;font-weight:600;letter-spacing:.2px}
+.sec-t::before{content:"";width:3px;height:14px;background:var(--accent);border-radius:2px}
+.sec-t .n{font-size:12px;color:var(--ink-subtle);font-weight:400}
+.dist-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--hairline);cursor:pointer}
+.dist-row i{width:8px;height:8px;border-radius:3px}
+.dist-row .nm{font-size:14px;color:var(--ink)}
+.dist-row .ct2{margin-left:auto;font-size:14px;font-weight:500}
+.dist-row .ar{color:var(--ink-tertiary);font-size:12px}
+.spark{display:flex;align-items:flex-end;gap:4px;height:96px;padding-top:8px}
+.spark .bar{flex:1;background:var(--s3);border:1px solid var(--hairline);border-radius:3px 3px 0 0;min-height:3px;position:relative}
+.spark .bar.hl{background:var(--accent);border-color:transparent}
+.spark .bar .tip{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:10px;color:var(--ink-tertiary)}
+.spark-wrap{margin-bottom:26px}
+.qa-item{padding:10px 0;border-bottom:1px solid var(--hairline)}
+.qa-item .t{font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px}
+.qa-item .t i{width:7px;height:7px;border-radius:3px;background:var(--m-qa)}
+.qa-item .r{font-size:12px;color:var(--ink-subtle);margin-top:6px;line-height:20px}
+.qa-item .more{font-size:12px;color:var(--accent);cursor:pointer;margin-top:6px}
+
+/* 遗忘风险预警（新增） */
+.risk-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--hairline);cursor:pointer}
+.risk-row:last-child{border-bottom:0}
+.risk-row i{width:8px;height:8px;border-radius:3px;flex:none}
+.risk-row .rt{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.risk-row .track{width:64px;height:6px;background:var(--s3);border-radius:9999px;overflow:hidden;flex:none}
+.risk-row .track div{height:100%;background:var(--danger);border-radius:9999px}
+.risk-row .rk{margin-left:auto;font-size:12px;font-weight:600;color:var(--danger);flex:none;width:38px;text-align:right}
+/* 近14天曲线：窗口外无数据的空柱兜底 */
+.spark .bar.nodata{background:var(--s2);border-style:dashed}
+
+/* 跳转标注 */
+body.show-jump [data-jump]{position:relative}
+body.show-jump [data-jump]::after{content:"→ " attr(data-jump);position:absolute;top:-10px;right:0;font-size:10px;background:var(--accent);color:#fff;border-radius:4px;padding:1px 6px;z-index:50;pointer-events:none;white-space:nowrap}
+.jump-hint{font-size:11px;color:var(--ink-tertiary)}
+
+:root{--wr-card:var(--s1);--wr-sub:var(--s2);--wr-line2:var(--hairline);--wr-muted:var(--ink-muted);--wr-stone:var(--ink-subtle);--wr-serif:var(--font);--wr-serifw:600}
+
+/* ===== 本轮新增：完整日报抽屉 + 看板新增三卡（三方案同源组件，经 token 别名适配） ===== */
+.drawer{width:520px;right:-520px}
+.hm-cell.empty{cursor:pointer}
+.hm-cell.future{cursor:default;opacity:.5}
+.hm-grid.compact .hm-cell{padding:4px 6px}
+.hm-grid.compact .hm-cell .ct{font-size:13px;margin-top:2px}
+.hm-grid.compact .hm-cell .dn{font-size:10px}
+/* —— 日报抽屉 —— */
+.dd-ai{background:var(--wr-sub);border-radius:var(--r-md);padding:12px 14px;font-size:13px;color:var(--wr-muted);line-height:20px;margin-top:14px}
+.dd-ai b{color:var(--ink);font-weight:600}
+.dd-demo{float:right;font-size:11px;color:var(--wr-stone);border:1px dashed var(--hairline);border-radius:4px;padding:0 6px;font-style:normal}
+.dd-hl{display:flex;gap:8px;flex-wrap:wrap}
+.dd-hl span{font-size:12px;background:var(--wr-sub);border-radius:9999px;padding:4px 12px;color:var(--wr-muted)}
+.dd-dist-row{display:flex;align-items:center;gap:10px;padding:5px 0;cursor:pointer}
+.dd-dist-row:hover .nm{color:var(--accent)}
+.dd-dist-row i{width:8px;height:8px;border-radius:3px;flex:none}
+.dd-dist-row .nm{font-size:13px;width:44px;color:var(--wr-muted);flex:none}
+.dd-dist-row .track{flex:1;display:block;height:10px;background:var(--wr-sub);border-radius:9999px;overflow:hidden}
+.dd-dist-row .fill{display:block;height:100%;border-radius:9999px}
+.dd-dist-row .mn{font-size:12px;color:var(--wr-stone);width:86px;text-align:right;flex:none}
+/* 活动流水：git 提交时间线（左侧竖线＋圆点节点，每条一行，时间倒序，节点可跳转） */
+.git-tl{position:relative;padding-left:26px;margin-bottom:6px}
+.git-tl::before{content:"";position:absolute;left:5px;top:12px;bottom:12px;width:2px;background:var(--hairline)}
+.git-row{position:relative;display:flex;align-items:baseline;gap:10px;padding:9px 0;cursor:pointer}
+.git-row::before{content:"";position:absolute;left:-26px;top:13px;width:12px;height:12px;border-radius:9999px;background:var(--dot,var(--ink));box-shadow:0 0 0 3px var(--wr-card)}
+.git-row:hover .git-t1{color:var(--accent)}
+.git-time{font-size:12px;color:var(--wr-stone);font-variant-numeric:tabular-nums;flex:none;width:38px}
+.git-main{flex:1;min-width:0}
+.git-t1{display:block;font-size:14px;font-weight:600;color:var(--ink);line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.git-t2{display:block;font-size:12px;color:var(--wr-stone);line-height:18px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dd-empty{text-align:center;padding:40px 12px 24px}
+.dd-empty .ico{font-size:42px;line-height:1}
+.dd-empty h4{font-family:var(--wr-serif);font-weight:var(--wr-serifw);font-size:17px;margin:14px 0 6px}
+.dd-empty p{font-size:13px;color:var(--wr-stone)}
+.dd-empty .acts{display:flex;gap:8px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+.drawer-foot{border-top:1px solid var(--hairline);padding:12px 24px;display:flex;gap:10px;align-items:center;flex:none;background:var(--wr-card)}
+.drawer-foot .tip{font-size:11px;color:var(--wr-stone);margin-left:auto;text-align:right}
+.dd-chip{font-size:11px;line-height:18px;border-radius:4px;padding:0 6px;border:1px solid currentColor;flex:none;white-space:nowrap;display:inline-block}
+.dd-chip.ok{color:var(--success)}
+.dd-chip.warn{color:var(--warning)}
+.dd-chip.bad{color:var(--danger)}
+.dd-chip.mut{color:var(--wr-stone)}
+.dd-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(14px);background:var(--ink);color:var(--canvas);border-radius:9999px;padding:8px 18px;font-size:13px;opacity:0;transition:all .25s;z-index:200;pointer-events:none}
+.dd-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+/* —— 看板新增三卡 —— */
+.newband{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:16px}
+.nb-card .card-head{margin-bottom:10px}
+.nb-book{padding:10px 0;border-bottom:1px solid var(--wr-line2);cursor:pointer}
+.nb-book:last-of-type{border-bottom:0}
+.nb-book:hover .nb-bt{color:var(--accent)}
+.nb-bt{font-size:14px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.nb-ch{font-size:12px;color:var(--wr-stone);font-weight:400}
+.nb-track{display:block;height:8px;background:var(--wr-sub);border-radius:9999px;overflow:hidden;margin:8px 0 4px}
+.nb-track .fill{display:block;height:100%;background:var(--m-intensive);border-radius:9999px}
+.nb-meta{font-size:12px;color:var(--wr-stone)}
+.nb-qr{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--wr-line2);cursor:pointer}
+.nb-qr:last-of-type{border-bottom:0}
+.nb-qr:hover .rt{color:var(--accent)}
+.nb-qr .rt{font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.nb-dt{font-size:12px;color:var(--wr-stone);flex:none}
+.nb-footrow{border-top:1px solid var(--wr-line2);padding-top:12px;margin-top:4px;display:flex;align-items:center}
+.nb-ar{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--wr-line2);cursor:pointer}
+.nb-ar:last-of-type{border-bottom:0}
+.nb-ar:hover .nb-at{color:var(--accent)}
+.nb-ico{font-size:16px;flex:none;width:22px;text-align:center}
+.nb-at{font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.nb-track-s{width:76px;height:6px;background:var(--wr-sub);border-radius:9999px;overflow:hidden;flex:none;display:block}
+.nb-track-s .fill{display:block;height:100%;background:var(--accent);border-radius:9999px}
+.nb-an{font-size:12px;color:var(--wr-stone);flex:none;width:56px;text-align:right;font-variant-numeric:tabular-nums}
+.nb-note{font-size:11px;color:var(--wr-stone)}
+@media (max-width:1100px){.newband{grid-template-columns:1fr}}
+
+@media (max-width:1100px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+
+<!-- ===== 持久左栏导航 ===== -->
+<aside class="sidebar">
+  <div class="logo"><span class="mark">W</span>WellRead</div>
+  <div class="nav-group">工作区</div>
+  <div class="nav-item active" data-go="home" data-jump="首页看板"><span class="ico">⌂</span>首页 · 看板</div>
+  <div class="nav-item" data-go="qa" data-jump="问答页"><span class="ico">◌</span>问答</div>
+  <div class="nav-item" data-go="kb" data-jump="知识库页"><span class="ico">▤</span>知识库</div>
+  <div class="nav-item" data-go="deepread" data-jump="精读页"><span class="ico">▣</span>精读</div>
+  <div class="nav-item" data-go="review" data-jump="复习页"><span class="ico">↺</span>复习</div>
+  <div class="nav-item" data-go="skill" data-jump="技能页"><span class="ico">✦</span>技能</div>
+  <div class="nav-item" data-go="agent" data-jump="智能体页"><span class="ico">◉</span>智能体</div>
+  <div class="sidebar-foot">
+    <div class="nav-group">个人</div>
+    <div class="nav-item" data-go="settings" data-jump="设置页"><span class="ico">⚙</span>设置</div>
+    <div class="nav-item" data-jump="主题设置（占位）"><span class="ico">☾</span>主题</div>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="topbar">
+    <div class="tb-date"><span class="d1">今天</span><span class="d2" id="dateline"></span></div>
+    <div class="topbar-right">
+      <div class="searchbox" data-jump="命令面板" onclick="Palette.open()"><span>⌕</span>搜索或跳转…<kbd>Ctrl K</kbd></div>
+      <div class="seg" id="rangeSeg" data-jump="切换热力图范围">
+        <button data-r="7">7 天</button><button data-r="30">30 天</button><button data-r="90" class="on">90 天</button>
+      </div>
+      <button class="btn ghost" onclick="Palette.open()" data-jump="命令面板"><kbd>Ctrl K</kbd></button>
+      <button class="btn primary" data-go="review" data-jump="复习 · 队列">开始复习</button>
+      <div class="accent-dots" id="accentDots" data-jump="切换交互强调色（可配置）"></div>
+      <div class="avatar" data-jump="账号菜单（占位）" title="owner">🐱</div>
+    </div>
+  </header>
+
+  <main class="content">
+  <!-- ================= 首页 · 看板 ================= -->
+  <section class="page" id="page-home">
+    <div style="display:flex;align-items:baseline">
+      <h1 class="page-title">今天 <small id="hmTitle2"></small></h1>
+      <span class="jump-hint" style="margin-left:auto">原型提示：按 <b>J</b> 键显示跳转去向</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat" data-go="review" data-jump="复习 · 队列" title="跳转：复习队列">
+        <div class="lab"><span class="ico">↺</span>待复习<span class="go">→ 复习队列</span></div>
+        <div class="num">5</div><div class="meta">今日已完成 0 · 队列上限 100</div>
+      </div>
+      <div class="stat" data-go="review" data-jump="复习 · 新卡">
+        <div class="lab"><span class="ico">✚</span>新卡<span class="go">→ 复习 · 新卡</span></div>
+        <div class="num">0</div><div class="meta">每日新卡上限 20</div>
+      </div>
+      <div class="stat" data-go="kb" data-jump="知识库 · 异常列表">
+        <div class="lab"><span class="ico">⚠</span>入库异常<span class="go">→ 知识库</span></div>
+        <div class="num">0</div><div class="meta">处理中 0 · 解析失败 0</div>
+      </div>
+      <div class="stat" data-go="review" data-jump="复习 · 统计">
+        <div class="lab"><span class="ico">✓</span>连续天数<span class="go">→ 复习 · 统计</span></div>
+        <div class="num">0</div><div class="meta">卡片总量 9 张</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div id="colL">
+
+        <div class="card" id="cardHm">
+          <div class="card-head"><h3 id="hmTitle">近 90 天投入</h3><span class="sub">按当日主导模块着色 · 深浅表示投入量</span><span class="link" data-go="review" data-jump="复习 · 统计">查看统计 →</span></div>
+          <div class="legend" id="legend"></div>
+          <div class="hm-week"><span class="wd">周一</span><span class="wd">周二</span><span class="wd">周三</span><span class="wd">周四</span><span class="wd">周五</span><span class="wd">周六</span><span class="wd">周日</span></div>
+          <div class="hm-grid" id="hmGrid"></div>
+          <div class="hm-foot" id="hmFoot"></div>
+        </div>
+        <!-- 遗忘风险预警（新增） -->
+        <div class="card" id="cardRisk" data-jump="复习 · 队列">
+          <div class="card-head"><h3>遗忘风险预警 <span class="badge-new">新增</span></h3><span class="link" data-go="review" data-jump="复习 · 队列">优先复习 →</span></div>
+          <div id="riskList"></div>
+          <div class="due-note">风险分 = 历史评分薄弱程度 × 临近到期 · 红色为固定语义色，不随主题变化</div>
+        </div>
+      </div>
+
+      <div id="colR">
+
+        <div class="card" id="cardDue" data-jump="复习 · 队列">
+          <div class="card-head"><h3>未来 7 天到期</h3><span class="link" data-go="review" data-jump="复习 · 队列">全部队列 →</span></div>
+          <div id="dueList"></div>
+          <div class="due-note" id="dueNote"></div>
+        </div>
+
+        <div class="card" id="cardCont">
+          <div class="card-head"><h3>继续</h3><span class="sub">最近会话与到期卡</span></div>
+          <div id="contList"></div>
+        </div>
+      </div>
+    </div>
+
+        <!-- 本周进展带（新增两卡：本周精读进度 / 待复习队列预览） -->
+    <div class="newband">
+      <div class="card nb-card">
+        <div class="card-head"><h3>本周精读进度 <span class="badge-new">新增</span></h3><span class="sub">示例数据</span><span class="link" data-go="deepread" data-jump="精读页">精读计划 →</span></div>
+        <div class="nb-book" data-go="deepread" data-jump="精读 · 书籍详情" title="跳转：精读 · 书籍详情">
+          <div class="nb-bt">深入理解计算机系统（CSAPP）<span class="nb-ch">第 6 章 · 存储器层次结构</span></div>
+          <div class="nb-track"><span class="fill" style="width:62%"></span></div>
+          <div class="nb-meta">本周 +42 分钟 · 已读 62% · 批注 8 条</div>
+        </div>
+        <div class="nb-book" data-go="deepread" data-jump="精读 · 书籍详情" title="跳转：精读 · 书籍详情">
+          <div class="nb-bt">操作系统导论（OSTEP）<span class="nb-ch">第 14 章 · 分段</span></div>
+          <div class="nb-track"><span class="fill" style="width:48%"></span></div>
+          <div class="nb-meta">本周 +25 分钟 · 已读 48% · 新卡 5 张</div>
+        </div>
+        <div class="nb-book" data-go="deepread" data-jump="精读 · 书籍详情" title="跳转：精读 · 书籍详情">
+          <div class="nb-bt">设计数据密集型应用（DDIA）<span class="nb-ch">第 3 章 · 存储与检索</span></div>
+          <div class="nb-track"><span class="fill" style="width:31%"></span></div>
+          <div class="nb-meta">本周 +18 分钟 · 已读 31% · 批注 3 条</div>
+        </div>
+      </div>
+      <div class="card nb-card">
+        <div class="card-head"><h3>待复习队列预览 <span class="badge-new">新增</span></h3><span class="sub">前 5 条 · 示例数据</span><span class="link" data-go="review" data-jump="复习 · 队列">全部队列 →</span></div>
+        <div id="dueQueue"></div>
+        <div class="nb-footrow"><button class="btn primary" data-go="review" data-jump="复习 · 队列">▶ 开始复习（今天到期 5 张）</button></div>
+      </div>
+    </div>
+<!-- 底部快捷栏（保留，去向与导航一致） -->
+<div class="dock" id="dock"></div>
+  </section>
+
+  <!-- ================= 占位子页 ================= -->
+  <section class="page" id="page-qa" style="display:none">
+    <div class="crumb">首页 / 问答</div><h1 class="page-title">问答</h1>
+    <div class="note">占位页：混合检索、带引用问答、学习/复习回答模板与历史会话列表将在此实现（沿用现有问答页结构）。</div>
+    <div class="ph-block">会话列表骨架</div><div class="ph-block">引用与回答区骨架</div>
+  </section>
+  <section class="page" id="page-kb" style="display:none">
+    <div class="crumb">首页 / 知识库</div><h1 class="page-title">知识库</h1>
+    <div class="note">占位页：知识库列表、文档入库 / 解析状态 / 版本与回收站入口将在此实现。</div>
+    <div class="ph-block">知识库卡片网格骨架</div>
+  </section>
+  <section class="page" id="page-deepread" style="display:none">
+    <div class="crumb">首页 / 精读</div><h1 class="page-title">精读</h1>
+    <div class="note">占位页：阅读计划与交互式精读工作台将在此实现。</div>
+    <div class="ph-block">精读工作台骨架</div>
+  </section>
+  <section class="page" id="page-review" style="display:none">
+    <div class="crumb">首页 / 复习</div><h1 class="page-title">复习 <span class="badge-new">V3</span></h1>
+    <div class="note">占位页：今日队列（待复习 5）、四档评分复习会话、漏洞热力图与统计将在此实现。</div>
+    <div class="ph-block">今日队列骨架</div><div class="ph-block">复习会话骨架</div>
+  </section>
+  <section class="page" id="page-skill" style="display:none">
+    <div class="crumb">首页 / 技能</div><h1 class="page-title">技能</h1>
+    <div class="note">占位页：个人技能目录与问答注入设置将在此实现。</div>
+    <div class="ph-block">技能列表骨架</div>
+  </section>
+  <section class="page" id="page-agent" style="display:none">
+    <div class="crumb">首页 / 智能体</div><h1 class="page-title">智能体</h1>
+    <div class="note">占位页：文档编辑工作台与版本链将在此实现。</div>
+    <div class="ph-block">智能体列表骨架</div>
+  </section>
+  <section class="page" id="page-settings" style="display:none">
+    <div class="crumb">首页 / 设置</div><h1 class="page-title">设置</h1>
+
+    <div class="card set-card">
+      <div class="card-head"><h3>外观 · 交互强调色</h3><span class="sub">可配置：仅影响强调色（链接、进度、焦点、主 CTA）</span></div>
+      <div id="swRow"></div>
+    </div>
+
+    <div class="card set-card">
+      <div class="card-head"><h3>色彩清单</h3><span class="sub">固定色与可配置色的边界（与 README 清单一致）</span></div>
+      <table class="colors">
+        <tr><th>类别</th><th>色</th><th>说明</th></tr>
+        <tr><td>可配置</td><td><i style="background:var(--accent)"></i>交互强调色</td><td>薰衣草蓝为默认：主 CTA、链接、进度、焦点、徽章</td></tr>
+        <tr><td>固定</td><td><i style="background:var(--ink)"></i>浅灰文字 / 中性阶梯</td><td>canvas #010102 + surface-1~4 表面阶梯 + 发丝线</td></tr>
+        <tr><td>固定</td><td><i style="background:var(--success)"></i><i style="background:var(--danger)"></i><i style="background:var(--warning)"></i>关键语义色</td><td>成功 / 异常 / 到期提醒，不随主题变化</td></tr>
+        <tr><td>固定</td><td><i style="background:var(--m-review)"></i><i style="background:var(--m-intensive)"></i><i style="background:var(--m-ingest)"></i><i style="background:var(--m-qa)"></i><i style="background:var(--m-agent)"></i>热力图模块色</td><td>与模块身份绑定、与图例一致，与设置色解耦</td></tr>
+      </table>
+    </div>
+    <div class="ph-block">模型 / 解析 / 存储 / 提示词 设置分区骨架</div>
+  </section>
+  </main>
+</div>
+
+<!-- ===== 命令面板 ===== -->
+<div class="scrim" id="paletteScrim" onclick="Palette.scrimClose(event)">
+  <div class="palette" role="dialog" aria-label="命令面板">
+    <div class="p-input"><span>⌕</span><input id="pInput" placeholder="搜索知识库、文件、对话…" oninput="Palette.filter()"><span class="p-close" onclick="Palette.close()">✕</span></div>
+    <div class="p-group">快捷操作</div>
+    <div id="pList"></div>
+    <div class="p-foot"><span><b>↑</b><b>↓</b> 选择</span><span><b>↵</b> 打开</span><span><b>Ctrl</b><b>1-9</b> 直接打开</span><span><b>Esc</b> 关闭</span></div>
+  </div>
+</div>
+
+<!-- ===== 日期详情抽屉 ===== -->
+<div class="drawer-scrim" id="drawerScrim" onclick="Drawer.close()"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-label="当日投入详情">
+  <div class="drawer-head">
+    <div class="cal">▦</div>
+    <div><h2 id="drTitle">—</h2><div class="sub" id="drSub">—</div></div>
+    <span class="x" onclick="Drawer.close()">✕</span>
+  </div>
+  <div class="drawer-body" id="drBody"></div>
+  <div class="drawer-foot" id="drFoot"></div>
+</aside>
+
+<script>
+/* ============ 固定模块色（暗色提亮版，与图例、设置页清单一致） ============ */
+const MODULES=[
+  {key:'review',   name:'复习',   hex:'#f59e0b'},
+  {key:'intensive',name:'精读',   hex:'#a78bfa'},
+  {key:'ingest',   name:'入库',   hex:'#34d399'},
+  {key:'qa',       name:'问答',   hex:'#60a5fa'},
+  {key:'agent',    name:'智能体', hex:'#22d3ee'}
+];
+const hex2rgb=h=>({r:parseInt(h.slice(1,3),16),g:parseInt(h.slice(3,5),16),b:parseInt(h.slice(5,7),16)});
+const rgba=(h,a)=>{const c=hex2rgb(h);return `rgba(${c.r},${c.g},${c.b},${a})`};
+
+/* ============ 90 天演示数据 ============ */
+function seeded(s){return()=>{s=(s*9301+49297)%233280;return s/233280}}
+const rand=seeded(42);
+const today=new Date();today.setHours(0,0,0,0);
+const days=[];
+for(let i=89;i>=0;i--){
+  const d=new Date(today);d.setDate(d.getDate()-i);
+  const r=rand(),parts={};
+  if(r>0.35){
+    const pools=['review','qa','ingest','intensive','agent'];
+    const main=pools[Math.floor(rand()*pools.length)];
+    parts[main]=1+Math.floor(rand()*30);
+    if(rand()>0.6){const o=pools[Math.floor(rand()*pools.length)];if(o!==main)parts[o]=1+Math.floor(rand()*8);}
+    if(rand()>0.85){const o=pools[Math.floor(rand()*pools.length)];if(!(o in parts))parts[o]=1+Math.floor(rand()*5);}
+  }
+  const total=Object.values(parts).reduce((a,b)=>a+b,0);
+  days.push({date:d,total,parts});
+}
+const fmtCN=d=>`${d.getMonth()+1}月${d.getDate()}日`;
+const weekCN=['周日','周一','周二','周三','周四','周五','周六'];
+
+/* ============ 图例 ============ */
+const legendEl=document.getElementById('legend');
+MODULES.forEach(m=>{
+  const s=document.createElement('span');s.className='lg';
+  s.innerHTML=`<i style="background:${m.hex}"></i>${m.name}`;
+  legendEl.appendChild(s);
+});
+
+/* ============ 热力图：按范围渲染，行=周，列=周一…周日 ============ */
+const grid=document.getElementById('hmGrid');
+const todayIdx=days.length-1;
+let curRange=90;
+function renderHeatmap(){
+  grid.innerHTML='';
+  const slice=days.slice(days.length-curRange);
+  const firstDow=(slice[0].date.getDay()+6)%7;
+  for(let i=0;i<firstDow;i++){const e=document.createElement('div');e.className='hm-cell empty';grid.appendChild(e);}
+  /* 档位自适应行高：90 天用紧凑行距，避免左栏过长把右栏拉出大片空白 */
+  const HM_H={7:56,30:48,90:48};
+  grid.style.setProperty('--hm-h',(HM_H[curRange]||56)+'px');
+  grid.classList.toggle('compact',curRange!==7);
+  let active=0,sum=0,best=0,run=0;
+  slice.forEach((d,ix)=>{
+    const gi=days.length-curRange+ix; // 全局索引，供抽屉取数
+    const c=document.createElement('button');c.className='hm-cell';
+    if(gi===todayIdx)c.classList.add('today');
+    const tip=`${fmtCN(d.date)} ${weekCN[d.date.getDay()]} · 共 ${d.total} 项\n`+MODULES.filter(m=>d.parts[m.key]).map(m=>`${m.name} ${d.parts[m.key]}`).join(' · ');
+    c.setAttribute('aria-label',tip);
+    if(d.total>0){
+      c.dataset.jump='当日详情抽屉';
+      const dom=MODULES.reduce((a,b)=>(d.parts[b.key]||0)>(d.parts[a.key]||0)?b:a);
+      const a=d.total>=30?.85:d.total>=10?.62:d.total>=3?.42:.22;
+      c.style.background=rgba(dom.hex,a);
+      c.innerHTML=`<span class="dn">${d.date.getDate()}</span><span class="ct">${d.total}</span>`;
+      c.onclick=()=>Drawer.open(gi);
+      active++;sum+=d.total;run++;best=Math.max(best,run);
+    }else{
+      run=0;c.classList.add('empty');c.dataset.jump='当日详情 · 空态';c.setAttribute('aria-label','无活动日 · 点击查看空态视图');c.onclick=()=>Drawer.open(gi);
+      c.innerHTML=`<span class="dn">${d.date.getDate()}</span>`;
+    }
+    grid.appendChild(c);
+  });
+  /* 末周补齐：右侧补「未来日期」占位格，栅格成整周矩形，无空档与左右错位 */
+  const used=firstDow+slice.length;
+  const trail=(7-used%7)%7;
+  for(let i=0;i<trail;i++){
+    const fd=new Date(today);fd.setDate(fd.getDate()+i+1);
+    const e=document.createElement('div');e.className='hm-cell empty future';
+    e.innerHTML='<span class="dn">'+fd.getDate()+'</span>';
+    e.title=fmtCN(fd)+'（未来）· 无数据';
+    grid.appendChild(e);
+  }
+  document.getElementById('hmTitle').textContent=`近 ${curRange} 天投入`;
+  document.getElementById('hmTitle2').textContent=`近 ${curRange} 天投入 · 活跃 ${active} 天 · 共 ${sum} 项`;
+  document.getElementById('hmFoot').textContent=`活跃 ${active} 天 · 共 ${sum} 项 · 最长连续 ${best} 天 · 点击格子查看当日详情`;
+}
+renderHeatmap();
+
+/* ============ 主栅格动态再平衡：切换范围时按两列内容实际高度重新分配卡片归属（不用弹性空卡硬拉对齐） ============ */
+function rebalance(){
+  const colL=document.getElementById('colL'),colR=document.getElementById('colR');
+  const hm=document.getElementById('cardHm');
+  const keys=['Due','Cont','Risk'];
+  const cards=keys.map(k=>document.getElementById('card'+k));
+  if(!colL||!colR||!hm||cards.some(c=>!c))return;
+  const GAP=parseFloat(getComputedStyle(colL).rowGap)||16;
+  const all=[hm,...cards];
+  const prevFlex=all.map(el=>el.style.flex);
+  all.forEach(el=>el.style.flex='0 0 auto'); /* 暂停末卡拉伸，量内容真实高度 */
+  const H={hm:hm.offsetHeight};
+  cards.forEach(c=>H[c.id.replace('card','')]=c.offsetHeight);
+  let best=null;
+  for(let mask=0;mask<8;mask++){
+    const L=keys.filter((k,i)=>mask>>i&1),R=keys.filter((k,i)=>!(mask>>i&1));
+    const lh=H.hm+L.reduce((a,k)=>a+GAP+H[k],0);
+    const rh=R.reduce((a,k)=>a+GAP+H[k],0);
+    const score=Math.abs(lh-rh)+(R.length?0:9999); /* 右栏不宜为空 */
+    if(!best||score<best.score)best={L,R,score};
+  }
+  all.forEach((el,i)=>el.style.flex=prevFlex[i]);
+  keys.forEach(k=>{(best.L.includes(k)?colL:colR).appendChild(document.getElementById('card'+k));});
+  window.__rebalance=best; /* 留档：当前档位的分配结果与底差 */
+}
+
+/* ============ 未来 7 天到期 ============ */
+const dueData=[5,0,0,1,0,0,0];
+const dueEl=document.getElementById('dueList');
+const maxDue=Math.max(...dueData,1);
+dueData.forEach((n,i)=>{
+  const d=new Date(today);d.setDate(d.getDate()+i);
+  const row=document.createElement('div');row.className='due-row';
+  row.innerHTML=`<span class="dw ${i===0?'today':''}">${i===0?'今天':weekCN[d.getDay()]}</span>
+  <div class="track"><div class="fill" style="width:${n/maxDue*100}%"></div></div><span class="dn">${n}</span>`;
+  row.title=`${fmtCN(d)} 到期 ${n} 张 · 跳转：复习队列`;
+  row.onclick=()=>go('review');
+  dueEl.appendChild(row);
+});
+document.getElementById('dueNote').textContent='今天到期 5 张 · 到期提醒为固定语义色，不随主题变化';
+
+/* ============ 继续 ============ */
+const contData=[
+  {ty:'问答',m:'qa',t:'简短问候',meta:'历史会话',dt:'昨天',go:'qa'},
+  {ty:'问答',m:'qa',t:'问候与打招呼',meta:'历史会话',dt:'昨天',go:'qa'},
+  {ty:'知识库',m:'ingest',t:'测试库',meta:'17 篇文档',dt:'12-15',go:'kb'},
+  {ty:'复习',m:'review',t:'中断驱动方式与程序查询方式的主要区别是…',meta:'到期卡',dt:'11-30',go:'review'},
+  {ty:'复习',m:'review',t:'多重中断流程中第一次开中断和第二次关中断…',meta:'到期卡',dt:'11-30',go:'review'}
+];
+const contEl=document.getElementById('contList');
+contData.forEach(r=>{
+  const m=MODULES.find(x=>x.key===r.m);
+  const row=document.createElement('div');row.className='cont-row';
+  row.innerHTML=`<i style="background:${m.hex}"></i><span class="ty">${r.ty}</span><span class="ct">${r.t}</span><span class="meta">${r.meta}</span><span class="dt">${r.dt}</span>`;
+  row.title=`跳转：${r.ty==='问答'?'问答 · 会话':r.ty==='知识库'?'知识库 · 详情':'复习 · 队列'}`;
+  row.onclick=()=>go(r.go);
+  contEl.appendChild(row);
+});
+
+/* ============ 看板新增模块：待复习队列预览（示例数据，跳转用 data-go 全局绑定） ============ */
+const QUEUE=[
+  {t:'中断驱动方式与程序查询方式的主要区别',g:'模糊',dt:'今天到期'},
+  {t:'多重中断流程中第一次开中断和第二次关中断',g:'模糊',dt:'今天到期'},
+  {t:'邻接表与邻接矩阵的适用场景与转换',g:'记得',dt:'今天到期'},
+  {t:'进程与程序的本质区别',g:'模糊',dt:'明天'},
+  {t:'DMA 方式的传输流程',g:'忘了',dt:'周四'}
+];
+const GCLS={记得:'ok',模糊:'warn',忘了:'bad'};
+const dueQueueEl=document.getElementById('dueQueue');
+QUEUE.forEach(x=>{
+  const r=document.createElement('div');r.className='nb-qr';r.dataset.go='review';r.dataset.jump='复习 · 队列';
+  r.title='跳转：复习 · 队列';
+  r.innerHTML=`<span class="dd-chip ${GCLS[x.g]}">${x.g}</span><span class="rt">${x.t}</span><span class="nb-dt">${x.dt}</span>`;
+  dueQueueEl.appendChild(r);
+});
+
+/* ============ 底部快捷栏 ============ */
+const dockData=[
+  {t:'◌ 新建问答',go:'qa',j:'问答 · 新建对话'},
+  {t:'▤ 知识库列表',go:'kb',j:'知识库页'},
+  {t:'▣ 创建精读',go:'deepread',j:'精读页'},
+  {t:'↺ 复习队列',go:'review',j:'复习页'},
+  {t:'✦ 技能管理',go:'skill',j:'技能页'},
+  {t:'🔗 外部接入',go:'settings',j:'设置 · 外部接入'}
+];
+const dockEl=document.getElementById('dock');
+dockData.forEach(d=>{
+  const b=document.createElement('div');b.className='dk';b.textContent=d.t;b.dataset.jump=d.j;
+  b.onclick=()=>go(d.go);dockEl.appendChild(b);
+});
+
+/* ============ 命令面板 ============ */
+const pItems=[
+  {t:'新建对话',ico:'◌',kbd:'⌘ 1',go:'qa'},
+  {t:'打开知识库',ico:'▤',kbd:'⌘ 2',go:'kb'},
+  {t:'打开智能体',ico:'◉',kbd:'⌘ 3',go:'agent'},
+  {t:'打开设置',ico:'⚙',kbd:'⌘ 4',go:'settings'},
+  {t:'开始今日复习（待复习 5）',ico:'↺',kbd:'',go:'review'},
+  {t:'创建精读计划',ico:'▣',kbd:'',go:'deepread'},
+  {t:'查看今日总结（新增）',ico:'✦',kbd:'',go:'qa'}
+];
+const Palette={
+  sel:0,items:[],
+  open(){document.getElementById('paletteScrim').classList.add('open');const inp=document.getElementById('pInput');inp.value='';this.render('');setTimeout(()=>inp.focus(),30);},
+  close(){document.getElementById('paletteScrim').classList.remove('open');},
+  scrimClose(e){if(e.target.id==='paletteScrim')this.close();},
+  filter(){this.render(document.getElementById('pInput').value)},
+  render(q){
+    const list=document.getElementById('pList');list.innerHTML='';
+    this.items=pItems.filter(i=>!q||i.t.includes(q));
+    this.sel=0;
+    this.items.forEach((i,ix)=>{
+      const d=document.createElement('div');d.className='p-item'+(ix===0?' sel':'');
+      d.innerHTML=`<span class="ico">${i.ico}</span>${i.t}${i.kbd?`<kbd>${i.kbd}</kbd>`:''}`;
+      d.title=`跳转：${i.go} 占位页`;
+      d.onmouseenter=()=>this.setSel(ix);
+      d.onclick=()=>this.pick(ix);
+      list.appendChild(d);
+    });
+  },
+  setSel(ix){
+    this.sel=ix;
+    document.querySelectorAll('#pList .p-item').forEach((d,i)=>d.classList.toggle('sel',i===ix));
+  },
+  move(step){
+    const n=this.items.length;if(!n)return;
+    this.setSel((this.sel+step+n)%n);
+    const el=document.querySelectorAll('#pList .p-item')[this.sel];
+    if(el)el.scrollIntoView({block:'nearest'});
+  },
+  pick(ix){
+    const it=this.items[ix];if(!it)return;
+    this.close();go(it.go);
+  }
+};
+
+/* ============ 日期详情抽屉 · 完整日报视图（拟真示例数据，逐处标注） ============ */
+const MOD_PAGE={review:'review',intensive:'deepread',ingest:'kb',qa:'qa',agent:'agent'};
+const JUMP_TARGET={review:'复习 · 该日复习会话',intensive:'精读页',ingest:'知识库页',qa:'问答 · 该日问答会话',agent:'智能体页'};
+const fmtT=m=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+const REVITEMS=[
+  {t:'中断驱动方式与程序查询方式的主要区别',g:'模糊'},
+  {t:'多重中断流程中第一次开中断和第二次关中断',g:'记得'},
+  {t:'邻接表与邻接矩阵的适用场景与转换',g:'记得'},
+  {t:'进程与程序的本质区别',g:'模糊'},
+  {t:'DMA 方式的传输流程',g:'忘了'},
+  {t:'段页式存储的地址变换过程',g:'记得'},
+  {t:'死锁的四个必要条件',g:'记得'},
+  {t:'银行家算法的安全性检查',g:'模糊'}
+];
+const BOOKS=[
+  {t:'深入理解计算机系统（CSAPP）',ch:'第 6 章 · 存储器层次结构',p:62},
+  {t:'操作系统导论（OSTEP）',ch:'第 14 章 · 分段',p:48},
+  {t:'设计数据密集型应用（DDIA）',ch:'第 3 章 · 存储与检索',p:31}
+];
+const KBDOCS=['IO 接口优化笔记.md','中断处理流程梳理.pdf','调度算法对比.docx','OS 课程 week12 讲义.pdf','供应链论文_文献综述 V3.md'];
+const QAQS=['列出对「IO 接口」这篇笔记的优化 plan','中断驱动方式与程序查询方式的主要区别？','总结本周复习薄弱点并给出下周计划','多重中断流程中开中断 / 关中断的时序作用？','邻接表与邻接矩阵各自适合什么场景？'];
+function daySeed(s){return()=>{s=(s*9301+49297)%233280;return s/233280}}
+function genDay(idx){
+  const d=days[idx];
+  const out={sessions:[],highlights:[],ai:'',mins:0,dist:[]};
+  if(!d||d.total===0)return out;
+  const rnd=daySeed(idx*7919+13);
+  let clock=8*60+Math.floor(rnd()*50);
+  const next=()=>{const t=clock;clock+=50+Math.floor(rnd()*80);if(clock>22*60)clock=20*60+30;return t};
+  const pick=(arr,n)=>{const st=Math.floor(rnd()*arr.length);const res=[];for(let i=0;i<n;i++)res.push(arr[(st+i)%arr.length]);return res};
+  MODULES.forEach(m=>{
+    const n=d.parts[m.key]||0;
+    if(!n)return;
+    if(m.key==='review'){
+      const its=pick(REVITEMS,Math.min(n,5));
+      const mastery=58+Math.floor(rnd()*38);
+      out.sessions.push({m:m.key,time:next(),dur:10+n*2,main:`复习：${its[0].t} ${n} 条 · 掌握度 ${mastery}%`,sub:`耗时 ${10+n*2} 分钟 · ${its.map(x=>x.t).join('；')}`});
+    }else if(m.key==='intensive'){
+      const b=BOOKS[Math.floor(rnd()*BOOKS.length)];
+      const notes=3+Math.floor(rnd()*5),cards=1+Math.floor(rnd()*4),dur=30+Math.floor(rnd()*35);
+      out.sessions.push({m:m.key,time:next(),dur:dur,main:`精读：《${b.t}》${b.ch}`,sub:`耗时 ${dur} 分钟 · 进度 ${b.p}% · 批注 ${notes} 条 · 生成复习卡 ${cards} 张（示例）`});
+    }else if(m.key==='ingest'){
+      const docs=pick(KBDOCS,Math.min(n,3));
+      const dur=5+n*3;
+      out.sessions.push({m:m.key,time:next(),dur:dur,main:`入库：${n} 篇文档`,sub:`耗时 ${dur} 分钟 · ${docs.join('、')}${n>3?` 等 ${n} 篇`:''}${n>1?' · 末篇解析中（示例）':''}`});
+    }else if(m.key==='qa'){
+      const qs=pick(QAQS,Math.min(n,3));
+      const dur=8+n*3;
+      out.sessions.push({m:m.key,time:next(),dur:dur,main:`问答：${n} 轮会话`,sub:`耗时 ${dur} 分钟 · ${qs[0]}${n>1?` 等 ${n} 轮`:''}`});
+    }else{
+      const doc=KBDOCS[Math.floor(rnd()*KBDOCS.length)];
+      const ver=1+Math.floor(rnd()*9),edits=2+Math.floor(rnd()*6),dur=10+Math.floor(rnd()*20);
+      out.sessions.push({m:m.key,time:next(),dur:dur,main:`智能体：修订「${doc}」`,sub:`生成 v0.${ver} 版本 · 修改 ${edits} 处 · 耗时 ${dur} 分钟（示例）`});
+    }
+  });
+
+  out.sessions.sort((a,b)=>b.time-a.time); /* 时间倒序：最新在前 */
+  const agg={};
+  out.sessions.forEach(s=>agg[s.m]=(agg[s.m]||0)+s.dur);
+  out.mins=Object.values(agg).reduce((a,b)=>a+b,0);
+  out.dist=MODULES.filter(m=>agg[m.key]).map(m=>({m:m.key,name:m.name,hex:m.hex,min:agg[m.key]})).sort((a,b)=>b.min-a.min);
+  let run=0;for(let k=idx;k>=0&&days[k].total>0;k--)run++;
+  if(run>=3)out.highlights.push(`🔥 连续学习 ${run} 天`);
+  if(d.total>=30)out.highlights.push(`🏆 单日投入 ${d.total} 项 · 里程碑达成`);
+  if((d.parts.review||0)>=10)out.highlights.push(`💪 单日复习 ${d.parts.review} 张`);
+  if((d.parts.ingest||0)>=3)out.highlights.push(`📥 新入库 ${d.parts.ingest} 篇`);
+  if((d.parts.qa||0)>=3)out.highlights.push(`💬 深度问答 ${d.parts.qa} 轮`);
+  if(!out.highlights.length)out.highlights.push(`🌱 完成投入 ${d.total} 项`);
+  const dom=out.dist[0];
+  const ADVICE={review:'明天建议穿插一次精读，巩固今天的新卡。',intensive:'记得把今天的批注转成复习卡，避免只读不记。',ingest:'入库量较大，建议给新文档补齐标签，方便日后检索。',qa:'问答结论建议沉淀为知识条目，形成学习闭环。',agent:'智能体修订已完成，建议花两分钟复核版本差异。'};
+  out.ai=`今日 <b>${dom.name}</b> 占大头（约 ${dom.min} 分钟，${Math.round(dom.min/out.mins*100)}%）。${ADVICE[dom.m]}`;
+  return out;
+}
+function gitRowHtml(s){
+  const m=MODULES.find(x=>x.key===s.m);
+  return `<div class="git-row" data-go="${MOD_PAGE[s.m]}" data-jump="${JUMP_TARGET[s.m]}" title="跳转：${JUMP_TARGET[s.m]}" style="--dot:${m.hex}">`+
+    `<span class="git-time">${fmtT(s.time)}</span>`+
+    `<span class="git-main"><span class="git-t1">${s.main}</span><span class="git-t2">${s.sub}</span></span>`+
+    `<span class="dd-chip" style="color:${m.hex}">${m.name}</span>`+
+  `</div>`;
+}
+
+let toastTimer=null;
+function toast(msg){
+  let t=document.querySelector('.dd-toast');
+  if(!t){t=document.createElement('div');t.className='dd-toast';document.body.appendChild(t);}
+  t.textContent=msg;t.classList.add('on');
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),2200);
+}
+const Drawer={
+  idx:null,
+  open(idx){
+    this.idx=idx;
+    const d=days[idx];
+    const rep=genDay(idx);
+    document.getElementById('drTitle').textContent=`${fmtCN(d.date)} ${weekCN[d.date.getDay()]}`;
+    document.getElementById('drSub').textContent=d.total===0?'无学习活动 · 空态视图':`共 ${d.total} 项投入 · 约 ${rep.mins} 分钟 · 拟真示例数据`;
+    const body=document.getElementById('drBody');
+    const foot=document.getElementById('drFoot');
+    let h='';
+    if(d.total===0){
+      /* 空态（无活动日）：正向引导而非空白 */
+      h=`<div class="dd-empty">
+        <div class="ico">🌱</div>
+        <h4>这一天没有学习活动</h4>
+        <p>${fmtCN(d.date)} ${weekCN[d.date.getDay()]} · 无复习 / 精读 / 入库 / 问答记录（示例数据）</p>
+        <p style="margin-top:6px">可以从下面任选一件事开始，让连续天数 +1：</p>
+        <div class="acts">
+          <button class="btn primary" data-go="review" data-jump="复习 · 队列">↺ 开始复习</button>
+          <button class="btn ghost" data-go="kb" data-jump="知识库页">▤ 入库文档</button>
+          <button class="btn ghost" data-go="qa" data-jump="问答页">◌ 新建问答</button>
+        </div>
+      </div>`;
+      foot.innerHTML=`<button class="btn ghost" data-go="review" data-jump="复习 · 队列">↺ 开始今日复习</button><button class="btn ghost" data-go="qa" data-jump="问答页">◌ 新建问答</button><span class="tip">空态演示 · 拟真示例数据</span>`;
+    }else{
+      /* AI 一句话摘要 */
+      h+=`<div class="dd-ai"><span class="dd-demo">AI 摘要 · 示例</span>🤖 ${rep.ai}</div>`;
+      /* 当天亮点 */
+      h+=`<div class="sec-t">当天亮点 <span class="n">连续天数 / 里程碑</span></div><div class="dd-hl">${rep.highlights.map(x=>`<span>${x}</span>`).join('')}</div>`;
+      /* 模块耗时分布（条形） */
+      h+=`<div class="sec-t">模块耗时分布 <span class="n">共 ${rep.mins} 分钟</span></div>`;
+      h+=rep.dist.map(x=>{
+        const pct=Math.round(x.min/rep.mins*100);
+        return `<div class="dd-dist-row" data-go="${MOD_PAGE[x.m]}" data-jump="${x.name}对应页" title="跳转：${x.name}对应页"><i style="background:${x.hex}"></i><span class="nm">${x.name}</span><span class="track"><span class="fill" style="width:${pct}%;background:${x.hex}"></span></span><span class="mn">${x.min} 分钟 · ${pct}%</span></div>`;
+      }).join('');
+      /* 当天活动流水（git 提交时间线，时间倒序） */
+      h+=`<div class="sec-t">当天活动流水 <span class="n">${rep.sessions.length} 条 · git 提交时间线 · 时间倒序 · 点击节点跳转</span></div><div class="git-tl">${rep.sessions.map(gitRowHtml).join('')}</div>`;
+      const resume=rep.sessions.find(s=>s.m==='qa'||s.m==='agent')||rep.sessions[0];
+      foot.innerHTML=`<button class="btn primary" data-go="${MOD_PAGE[resume.m]}" data-jump="继续该日未完会话">▶ 继续该日未完会话</button><button class="btn ghost" data-jump="导出当天记录（示例反馈）" onclick="toast('已导出 ${fmtCN(d.date)} 学习记录 · 示例反馈')">⤓ 导出当天记录</button><span class="tip">日报为拟真示例数据</span>`;
+    }
+    body.innerHTML=h;
+    body.querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>go(el.dataset.go));
+    foot.querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>go(el.dataset.go));
+    document.getElementById('drawerScrim').classList.add('open');
+    document.getElementById('drawer').classList.add('open');
+  },
+  close(){document.getElementById('drawerScrim').classList.remove('open');document.getElementById('drawer').classList.remove('open');}
+};
+
+/* ============ 导航壳 ============ */
+function go(name){
+  document.querySelectorAll('.page').forEach(p=>p.style.display='none');
+  const pg=document.getElementById('page-'+name);if(pg)pg.style.display='block';
+  document.querySelectorAll('.sidebar .nav-item[data-go]').forEach(n=>n.classList.toggle('active',n.dataset.go===name));
+  window.scrollTo({top:0});
+}
+document.querySelectorAll('[data-go]').forEach(el=>el.addEventListener('click',()=>go(el.dataset.go)));
+
+/* ============ 范围切换（7/30/90）：按范围过滤数据并重绘热力图 ============ */
+document.getElementById('rangeSeg').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  document.querySelectorAll('#rangeSeg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  curRange=+b.dataset.r;
+  renderHeatmap();
+  rebalance();
+});
+
+/* ============ 可配置强调色 ============ */
+const ACCENTS=[
+  {name:'薰衣草蓝（默认）',a:'#5e6ad2',h:'#828fff'},
+  {name:'冰蓝',a:'#2f81f7',h:'#539bf5'},
+  {name:'青碧',a:'#26a69a',h:'#4db6ac'},
+  {name:'金穗',a:'#b08327',h:'#d4a72c'}
+];
+const dots=document.getElementById('accentDots');
+ACCENTS.forEach((c,i)=>{
+  const d=document.createElement('span');d.className='dot'+(i===0?' on':'');d.style.background=c.a;d.title=`强调色：${c.name}（可配置）`;
+  d.onclick=()=>{
+    document.documentElement.style.setProperty('--accent',c.a);
+    document.documentElement.style.setProperty('--accent-hover',c.h);
+    document.documentElement.style.setProperty('--accent-tint',c.a+'29');
+    dots.querySelectorAll('.dot').forEach(x=>x.classList.remove('on'));d.classList.add('on');
+    swRow.querySelectorAll('.swatch').forEach((x,di)=>x.classList.toggle('on',di===i));
+  };
+  dots.appendChild(d);
+});
+const swRow=document.getElementById('swRow');
+ACCENTS.forEach((c,i)=>{
+  const r=document.createElement('div');r.className='sw-row';
+  r.innerHTML=`<span class="swatch ${i===0?'on':''}" style="background:${c.a}"></span><span class="sw-name">${c.name}</span><span style="margin-left:auto;color:var(--ink-tertiary);font-size:12px">${c.a}</span>`;
+  r.querySelector('.swatch').onclick=()=>{
+    document.documentElement.style.setProperty('--accent',c.a);
+    document.documentElement.style.setProperty('--accent-hover',c.h);
+    document.documentElement.style.setProperty('--accent-tint',c.a+'29');
+    swRow.querySelectorAll('.swatch').forEach(x=>x.classList.remove('on'));r.querySelector('.swatch').classList.add('on');
+    dots.querySelectorAll('.dot').forEach((x,di)=>x.classList.toggle('on',di===i));
+  };
+  swRow.appendChild(r);
+});
+
+/* ============ 日期 + 快捷键 ============ */
+document.getElementById('dateline').textContent=`${fmtCN(today)} ${weekCN[today.getDay()]} · 数据截至 ${new Date().toTimeString().slice(0,5)}`;
+
+/* ============ 遗忘风险预警（新增；风险分 = 历史评分薄弱程度 × 临近到期；红色为固定语义色） ============ */
+const riskData=[
+  {t:'中断驱动方式与程序查询方式的主要区别是…',r:92,meta:'历史评分「模糊」×3'},
+  {t:'多重中断流程中第一次开中断和第二次关中断…',r:87,meta:'历史评分「模糊」×2'},
+  {t:'邻接表与邻接矩阵的适用场景与转换…',r:74,meta:'临近到期'}
+];
+const riskEl=document.getElementById('riskList');
+riskData.forEach(x=>{
+  const row=document.createElement('div');row.className='risk-row';
+  row.innerHTML=`<i style="background:${MODULES.find(m=>m.key==='review').hex}"></i><span class="rt">${x.t}</span><span class="track"><div style="width:${x.r}%"></div></span><span class="rk">${x.r}%</span>`;
+  row.title=`${x.meta} · 跳转：复习 · 队列`;
+  row.onclick=()=>go('review');
+  riskEl.appendChild(row);
+});
+
+/* 首次加载：所有卡片渲染完成后做一次再平衡 */
+rebalance();
+
+/* ============ 快捷键：Ctrl+K 面板 / ↑↓选择 · Enter打开 · Ctrl+1-9直达 / Esc / J 标注 ============ */
+document.addEventListener('keydown',e=>{
+  const palOpen=document.getElementById('paletteScrim').classList.contains('open');
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();Palette.open();return;}
+  if((e.ctrlKey||e.metaKey)&&/^[1-9]$/.test(e.key)&&palOpen){e.preventDefault();Palette.pick(+e.key-1);return;}
+  if(palOpen&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();Palette.move(e.key==='ArrowDown'?1:-1);return;}
+  if(palOpen&&e.key==='Enter'){e.preventDefault();Palette.pick(Palette.sel);return;}
+  if(e.key==='Escape'){Palette.close();Drawer.close();return;}
+  if(e.key.toLowerCase()==='j'&&!palOpen&&!/INPUT/.test(document.activeElement.tagName))document.body.classList.toggle('show-jump');
+});
+</script>
+</body>
+</html>
+<!-- 注：部分内容可能由AI生成 -->

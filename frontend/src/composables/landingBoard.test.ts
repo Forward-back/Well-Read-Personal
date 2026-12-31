@@ -4,6 +4,7 @@ import {
   buildCells,
   buildQueueRows,
   buildRiskRows,
+  buildRunRows,
   buildWeekReading,
   QUEUE_ROW_LIMIT,
   RISK_ROW_LIMIT,
@@ -181,4 +182,19 @@ test('week reading ignores runs from earlier weeks', () => {
   assert.equal(none.latestTitle, 'welcomeHome.weekReading.none')
   assert.equal(none.latestPath, '/platform/reading')
   assert.equal(none.lastSeenAt, null)
+})
+
+test('run rows fill the card with the newest runs and flag the ones outside this week', () => {
+  const weekStart = new Date('2026-12-28T00:00:00').getTime()
+  const runs = [
+    { id: 'a', title: 'A', updated_at: '2026-12-29T10:00:00', read_sections: 2, total_sections: 8 },
+    { id: 'b', title: 'B', updated_at: '2026-12-30T10:00:00', read_sections: 3, total_sections: 4 },
+    { id: 'c', title: 'C', updated_at: '2026-12-20T10:00:00', read_sections: 1, total_sections: 6 },
+  ] as unknown as ReadingHistoryItem[]
+  const rows = buildRunRows(runs, weekStart, 4)
+  // 新的在前；本周的排完再用历史条补位，补进来的必须标 stale，视图才敢改文案。
+  assert.deepEqual(rows.map((r) => [r.key, r.stale]), [['b', false], ['a', false], ['c', true]])
+  assert.deepEqual([rows[0].read, rows[0].total, rows[0].path], [3, 4, '/platform/reading?run_id=b'])
+  assert.deepEqual(buildRunRows([], weekStart), [])
+  assert.equal(buildRunRows(runs, weekStart, 1)[0].key, 'b')
 })

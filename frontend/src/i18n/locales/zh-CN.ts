@@ -7377,7 +7377,9 @@ export default {
       fallback: '到期未复习',
       error: '风险卡读取失败',
       retry: '重试',
-      aria: '遗忘风险卡，点开看今天最该复习的几张'
+      aria: '遗忘风险卡，点开看今天最该复习的几张',
+      footRest: '另有 {n} 张到期卡未在此列出',
+      footAll: '已列全部风险卡'
     },
     queue: {
       title: '待复习队列',
@@ -7399,7 +7401,11 @@ export default {
       barAria: '最近任务已读 {done} 章，共 {total} 章',
       stale: '本周无记录 · 上次 {date}',
       lastSections: '已读 {n} 章',
-      aria: '本周精读进度，点开最近一个精读任务'
+      aria: '本周精读进度，点开最近一个精读任务',
+      thisWeek: '本周',
+      last: '上次',
+      headCount: '{n} 章',
+      footStale: '本周无记录 · 上次 {date}'
     },
     band: {
       aria: '决策条：遗忘风险、待复习队列与本周精读'
