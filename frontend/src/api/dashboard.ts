@@ -239,6 +239,13 @@ export interface TimelineNode {
   truncated?: boolean
   knowledge_base_id?: string
   session_id?: string
+  /**
+   * 这条动作属于哪件材料（文档 id）。空值是有意义的：它没有单一材料，排在时间总线上。
+   * 前端据此开支线，见 `composables/activityTimeline.ts` 的 `timelineBranches`。
+   */
+  thread_id?: string
+  /** 支线的标签，通常是材料标题。 */
+  thread_title?: string
 }
 
 export interface TimelineSnapshot {

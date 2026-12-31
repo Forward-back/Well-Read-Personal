@@ -154,12 +154,15 @@ html[theme-mode="dark"] {
 }
 
 /* 活动图谱（ADR 0022）：节点描边取所在画布色，明细状态方块用原型的三个低饱和色。
+   时间总线用中性灰，压在任何材料支线之下——分支才是读者要找的"横向在做的事"。
    同样定义在 html 上，teleport 到 body 的当日抽屉才取得到。 */
 html[theme-mode="light"] {
   --wr-activity-node-stroke: #ffffff;
+  --wr-activity-trunk: #9b9a97;
 }
 html[theme-mode="dark"] {
   --wr-activity-node-stroke: #141414;
+  --wr-activity-trunk: #6e7681;
 }
 :root {
   --wr-st-good: #5aa86c;

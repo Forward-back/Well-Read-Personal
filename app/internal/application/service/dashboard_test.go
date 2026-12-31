@@ -29,6 +29,7 @@ func setupDashboardTest(t *testing.T) (interfaces.DashboardService, *gorm.DB, co
 		&types.ReviewLog{},
 		&types.ReviewSession{},
 		&types.ReviewCard{},
+		&types.ReviewCardSource{},
 		&types.ReadingRun{},
 		&types.ReadingRunStep{},
 		&types.ReadingQuestionNode{},
@@ -423,6 +424,8 @@ func TestTimelineListsObjectsAndExpandsChildren(t *testing.T) {
 	assert.Equal(t, types.TimelineModuleIngest, doc.Module)
 	assert.Equal(t, int64(2), doc.Count, "the count is the document's chunks")
 	assert.Equal(t, "kb-1", doc.KnowledgeBaseID)
+	assert.Equal(t, "k-1", doc.ThreadID, "a document is its own branch")
+	assert.Equal(t, "退款制度", doc.ThreadTitle)
 
 	failed := byID["document:k-2"]
 	require.NotNil(t, failed)
@@ -433,23 +436,28 @@ func TestTimelineListsObjectsAndExpandsChildren(t *testing.T) {
 	assert.Equal(t, types.TimelineModuleReading, run.Module)
 	assert.Equal(t, int64(7), run.Count, "a run carries its step count")
 	assert.Equal(t, sessionID, run.SessionID)
+	assert.Equal(t, "k-1", run.ThreadID, "the run hangs off the document it reads")
+	assert.Equal(t, "退款制度", run.ThreadTitle, "the branch is labelled with the document")
 
 	chat := byID["chat_session:"+sessionID]
 	require.NotNil(t, chat)
 	assert.Equal(t, types.TimelineModuleChat, chat.Module)
 	assert.Equal(t, "退款问答", chat.Title)
 	assert.Equal(t, int64(2), chat.Count, "both questions asked in the window are counted")
+	assert.Equal(t, "k-1", chat.ThreadID, "every citation in the session points at one document")
 
 	var agentNodes, skillNodes int
 	for _, node := range snapshot.Nodes {
 		switch node.Kind {
 		case types.TimelineKindAgentSession:
 			agentNodes++
+			assert.Empty(t, node.ThreadID, "the agent session cited nothing, so it rides the trunk")
 		case types.TimelineKindSkillUsage:
 			skillNodes++
 			assert.Empty(t, node.ParentID,
 				"the skill was used in a chat session, so it starts its own chain")
 			assert.Equal(t, sessionID, node.SessionID)
+			assert.Equal(t, "k-1", node.ThreadID, "a skill usage inherits its session's thread")
 		}
 		assert.NotContains(t, node.Title, "别人", "another tenant's rows stay out")
 	}
@@ -498,6 +506,69 @@ func TestTimelineListsObjectsAndExpandsChildren(t *testing.T) {
 	assert.Error(t, err, "a leaf kind has no children to expand")
 	_, err = svc.GetTimeline(ctx, &types.TimelineRequest{Zone: "Mars/Olympus"})
 	assert.Error(t, err)
+}
+
+// TestTimelineThreadNeedsADominantSource proves a review session only becomes a
+// document's branch when that document carries most of the graded cards. A session that
+// worked the whole due queue stays on the trunk rather than pretending it was about one
+// file, which is what keeps the graph's main line readable.
+func TestTimelineThreadNeedsADominantSource(t *testing.T) {
+	svc, db, ctx := setupDashboardTest(t)
+	seedChatDay(t, db)
+
+	for _, id := range []string{"rs-2", "rs-3"} {
+		require.NoError(t, db.Create(&types.ReviewSession{
+			ID: id, TenantID: 1, Mode: string(types.ReviewSessionModeManual), Status: "finished",
+			PlannedCardIDs: types.JSON("[]"), PlannedCount: 5, CompletedCount: 5,
+			ReviewDay: day(t, "2026-12-28T10:00:00Z"),
+			StartedAt: day(t, "2026-12-28T10:00:00Z"), CreatedAt: day(t, "2026-12-28T10:00:00Z"),
+		}).Error)
+	}
+	for _, id := range []string{"k-9", "k-8"} {
+		require.NoError(t, db.Create(&types.Knowledge{
+			ID: id, TenantID: 1, KnowledgeBaseID: "kb-1", Title: "文档 " + id,
+			ParseStatus: types.ParseStatusCompleted, CreatedAt: day(t, "2026-12-26T09:00:00Z"),
+		}).Error)
+	}
+	// rs-2 concentrates (3 of 5 cards from k-1); rs-3 spreads over three documents with no
+	// document reaching the share.
+	graded := []struct{ session, card, doc string }{
+		{"rs-2", "c-a", "k-1"}, {"rs-2", "c-b", "k-1"}, {"rs-2", "c-c", "k-1"},
+		{"rs-2", "c-d", "k-9"}, {"rs-2", "c-e", "k-9"},
+		{"rs-3", "c-f", "k-1"}, {"rs-3", "c-g", "k-1"}, {"rs-3", "c-h", "k-9"},
+		{"rs-3", "c-i", "k-9"}, {"rs-3", "c-j", "k-8"},
+	}
+	for _, g := range graded {
+		require.NoError(t, db.Create(&types.ReviewCard{
+			ID: g.card, TenantID: 1, GroupID: "g-2", CardType: "qa",
+			Question: "问题 " + g.card, Answer: "答", Tags: types.JSON("[]"),
+			QuestionHash: "h-" + g.card, DueAt: day(t, "2027-01-05T00:00:00Z"),
+			CreatedAt: day(t, "2026-12-20T08:00:00Z"),
+		}).Error)
+		require.NoError(t, db.Create(&types.ReviewCardSource{
+			ID: "src-" + g.card, TenantID: 1, CardID: g.card, SourceType: "knowledge",
+			KnowledgeID: g.doc, IsPrimary: true, Status: "active",
+		}).Error)
+		require.NoError(t, db.Create(&types.ReviewLog{
+			ID: "log-" + g.card, TenantID: 1, CardID: g.card, SessionID: g.session,
+			Rating: types.ReviewRatingEasy, ReviewedAt: day(t, "2026-12-28T10:30:00Z"),
+			ClientRequestID: "req-" + g.card,
+		}).Error)
+	}
+
+	snapshot, err := svc.GetTimeline(ctx, &types.TimelineRequest{Days: 30, Zone: "Asia/Shanghai"})
+	require.NoError(t, err)
+	byID := timelineIndex(snapshot.Nodes)
+
+	concentrated := byID["review_session:rs-2"]
+	require.NotNil(t, concentrated)
+	assert.Equal(t, "k-1", concentrated.ThreadID, "three of five graded cards come from one document")
+	assert.Equal(t, "退款制度", concentrated.ThreadTitle, "the branch label is the document's own title")
+
+	mixed := byID["review_session:rs-3"]
+	require.NotNil(t, mixed)
+	assert.Empty(t, mixed.ThreadID, "no document reaches the share, so the session rides the trunk")
+	assert.Empty(t, mixed.ThreadTitle)
 }
 
 // TestTimelineChildrenCapAtLimit proves the expand query is bounded.

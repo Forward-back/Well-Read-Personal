@@ -156,7 +156,8 @@ for (const theme of THEMES) {
   for (const route of ROUTES) {
     await page.goto(BASE + route.path, { waitUntil: 'networkidle2', timeout: 60000 }).catch(e => console.log('NAV_FAIL', route.path, e.message));
     for (const click of route.clicks) {
-      const el = await page.$(click);
+      // SPA 路由在 networkidle2 之后还可能正在挂载，`page.$` 会抢在元素出现前查一次就报 MISS。
+      const el = await page.waitForSelector(click, { timeout: 4000 }).catch(() => null);
       if (el) { await el.click(); await new Promise(r => setTimeout(r, 1200)); } else console.log('CLICK_MISS', click);
     }
     await page.evaluate(t => document.documentElement.setAttribute('theme-mode', t), theme);

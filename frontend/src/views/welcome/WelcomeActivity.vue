@@ -4,7 +4,8 @@
  *
  * 视觉与几何严格照 `docs/02-需求与设计/05-首页看板/index.html`（git-graph 提交时间线原型）：
  * 泳道 + 每行独立 SVG + 实心节点圆 + 日期分隔折叠 + 行内明细面板 + 节点 tooltip +
- * 图例 chip 过滤 + 搜索降透明度。模块当分支、对象当提交、同模块更近的一条当父节点。
+ * 图例 chip 过滤 + 搜索降透明度。对象当提交；时间走总线，同一件材料的动作开支线，
+ * 悬停一行只亮它所在的那条线（看来源链）。
  * 几何算法在 `composables/gitGraph.ts`，数据映射在 `composables/activityTimeline.ts`。
  *
  * 与原型有意为之的两处偏差（受界面规范 §3.1/§6 约束）：文字最小 12px、圆角上限 4px。
@@ -20,6 +21,7 @@ import { graphRelTime, graphLaneX } from '@/composables/gitGraph'
 import { moduleColor } from '@/composables/landingBoard'
 import {
   TIMELINE_LANE_KEY,
+  TIMELINE_TRUNK,
   buildTimelineGraph,
   timelineCountKey,
   timelineExpandable,
@@ -27,6 +29,7 @@ import {
   timelineRoute,
   timelineRowSvg,
   timelineTone,
+  type TimelineBranch,
   type TimelineGraph,
   type TimelineRow,
 } from '@/composables/activityTimeline'
@@ -50,6 +53,8 @@ const showAll = ref(false)
 const query = ref('')
 const offModules = ref<Set<string>>(new Set())
 const collapsed = ref<Set<string>>(new Set())
+/** 悬停或聚焦某行时只亮它所在的那条线，其余降透明：这一行的来源链一眼可见。 */
+const hoverKey = ref('')
 
 const useGraph = computed<TimelineGraph>(() =>
   buildTimelineGraph(
@@ -87,6 +92,32 @@ const laneCounts = computed(() => {
 const allObjects = computed(() =>
   useGraph.value.days.flatMap((day) => day.rows),
 )
+
+/** ref 键 → 支线信息；总线上的行不在这张表里。 */
+const branchByKey = computed<Map<string, TimelineBranch>>(() =>
+  new Map(useGraph.value.branches.map((branch) => [branch.key, branch])),
+)
+
+/** 一行落在哪条线上：材料 id，或者 `trunk`。 */
+const rowKey = (row: TimelineRow): string => row.graph.commit.refs[0] ?? TIMELINE_TRUNK
+
+/** 支线徽章的文字：材料标题，后端没给标题时退回该行对象自己的标题。 */
+const branchLabel = (row: TimelineRow): string => {
+  const branch = branchByKey.value.get(rowKey(row))
+  return branch ? branch.title || row.node.title : ''
+}
+
+/** 每条支线上最早的那个动作：hover 时整条线一起亮，靠它反查同线的行。 */
+const rowsByKey = computed<Map<string, Set<string>>>(() => {
+  const map = new Map<string, Set<string>>()
+  for (const row of allObjects.value) {
+    const key = rowKey(row)
+    const ids = map.get(key)
+    if (ids) ids.add(row.node.id)
+    else map.set(key, new Set([row.node.id]))
+  }
+  return map
+})
 
 const matches = (row: TimelineRow): boolean => {
   if (offModules.value.has(row.node.module)) return false
@@ -336,6 +367,11 @@ watch(rangeDays, load)
         </div>
       </header>
 
+      <p v-if="useGraph.branches.length" class="tl__hint">
+        {{ $t('welcomeActivity.branchHint', { n: useGraph.branches.length }) }}<template
+          v-if="useGraph.branchOverflow">{{ $t('welcomeActivity.branchOverflow', { n: useGraph.branchOverflow }) }}</template>
+      </p>
+
       <p v-if="state === 'loading'" class="activity__state">{{ $t('welcomeActivity.loading') }}</p>
       <p v-else-if="!useGraph.days.length" class="activity__state">{{ $t('welcomeActivity.empty') }}</p>
 
@@ -350,9 +386,11 @@ watch(rangeDays, load)
 
           <template v-if="!collapsed.has(day.date)">
             <div v-for="(row, i) in day.rows" :key="row.node.id" class="tl__rowwrap">
-              <div class="tl__row" :class="{ 'is-dim': filtering && !matches(row) }"
+              <div class="tl__row" :class="{ 'is-dim': filtering && !matches(row), 'is-fade': hoverKey !== '' && rowKey(row) !== hoverKey }"
                 :style="{ animationDelay: rowDelay(i) }" role="button" tabindex="0"
-                @click="onRowClick(row.node)" @keydown.enter.prevent="onRowClick(row.node)">
+                @click="onRowClick(row.node)" @keydown.enter.prevent="onRowClick(row.node)"
+                @mouseenter="hoverKey = rowKey(row)" @mouseleave="hoverKey = ''"
+                @focusin="hoverKey = rowKey(row)" @focusout="hoverKey = ''">
                 <div class="tl__g">
                   <svg :width="useGraph.width" :height="30" :viewBox="`0 0 ${useGraph.width} 30`" aria-hidden="true">
                     <path v-for="(seg, s) in (rowSvg.get(row.node.id)?.segments ?? [])" :key="s" :d="seg.d"
@@ -381,7 +419,12 @@ watch(rangeDays, load)
                 <div class="tl__main">
                   <span class="tl__title" :title="row.node.title">{{ row.node.title }}</span>
                   <span class="tl__badges">
-                    <span class="tl__badge tl__badge--branch"
+                    <span v-if="branchLabel(row)" class="tl__badge tl__badge--branch"
+                      :style="{ borderColor: row.graph.color }" :title="branchLabel(row)">
+                      <span class="tl__bdot" :style="{ background: row.graph.color }"></span>
+                      {{ branchLabel(row) }}
+                    </span>
+                    <span v-else class="tl__badge tl__badge--branch"
                       :style="{ borderColor: moduleColor(TIMELINE_LANE_KEY[row.node.module]) }">
                       <span class="tl__bdot" :style="{ background: moduleColor(TIMELINE_LANE_KEY[row.node.module]) }"></span>
                       {{ $t(`welcomeActivity.lane.${row.node.module}`) }}
@@ -588,7 +631,7 @@ watch(rangeDays, load)
   height: 30px;
   cursor: pointer;
   animation: tl-slide 0.28s ease both;
-  transition: background 0.1s;
+  transition: background 0.1s, opacity 0.12s;
 }
 @keyframes tl-slide {
   from { opacity: 0; transform: translateX(-8px); }
@@ -600,6 +643,15 @@ watch(rangeDays, load)
 .tl__row.is-dim {
   opacity: 0.14;
   pointer-events: none;
+}
+/* 悬停某行时只有它所在那条线上的行保持全亮：支线从哪儿分出来、并回哪儿，一眼能追。 */
+.tl__row.is-fade {
+  opacity: 0.24;
+}
+.tl__hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
 }
 .tl__g {
   position: relative;
@@ -656,6 +708,11 @@ watch(rangeDays, load)
 }
 .tl__badge--branch {
   color: var(--td-text-color-primary);
+  /* 支线徽章装的是材料标题，长名字必须截断而不是把行挤没。 */
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-flex;
 }
 .tl__bdot {
   width: 7px;

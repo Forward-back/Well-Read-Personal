@@ -3,9 +3,10 @@
  * （`gitGraph.ts`，复刻 `docs/02-需求与设计/05-首页看板/index.html`），
  * 并把展开出来的子事件排成行内明细。
  *
- * 映射口径：模块 = 分支（决定泳道色与徽章），对象 = 提交，
- * 同模块里更近的那条对象 = 父节点，所以每个模块是一条直线泳道；
- * 真正的汇入/出弯只在数据出现分叉时才会画出来，算法本身照原型保留。
+ * 映射口径：对象 = 提交；**时间总线**按时间串起所有动作，
+ * 一条动作若属于某件材料（`thread_id`，即文档），它挂到那件材料的支线上——
+ * 分支就是"那个时间点横向还在做的事"，支线起点自动接在分叉处，末端并回总线。
+ * 没有单一材料的动作（跨材料的复习队列、没引用任何文档的会话）留在总线。
  */
 import { assignLanes, buildRowSvg, graphWidth, type GraphCommit, type GraphRow, type RowSvg } from './gitGraph'
 import { moduleColor, type ModuleKey } from './landingBoard'
@@ -21,15 +22,29 @@ export const TIMELINE_LANE_KEY: Record<TimelineModule, ModuleKey> = {
   skill: 'skills',
 }
 
-/** 分支色表：模块键 → 颜色 token 解析结果，等价于原型的 `BRANCH_COLORS`。 */
-export function timelineBranchColors(modules: TimelineModule[]): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const module of modules) out[module] = moduleColor(TIMELINE_LANE_KEY[module])
-  return out
-}
-
 /** 一屏先给这么多行，剩下的按「展开更多」放开截断（原型没有截断，这是我们的一屏约束）。 */
 export const TIMELINE_ROW_LIMIT = 60
+
+/** 时间总线的 ref 键。分支键是材料 id，两者共用原型的泳道分配算法。 */
+export const TIMELINE_TRUNK = 'trunk'
+
+/** 一屏最多开几条支线：超出的材料并回总线，图不会横向无限变宽。 */
+export const TIMELINE_BRANCH_LIMIT = 6
+
+/** 总线线色：中性灰，压在所有材料分支之下（变量定义见 `linear-feature.css`）。 */
+export const TIMELINE_TRUNK_COLOR = 'var(--wr-activity-trunk, #9b9a97)'
+
+/** 一条支线：一件材料在图上占的泳道。 */
+export interface TimelineBranch {
+  /** 材料 id，同时是 `GraphCommit.refs[0]` 的键。 */
+  key: string
+  /** 支线标签，取后端给的材料标题；缺失时页面退回显示对象自己的标题。 */
+  title: string
+  /** 这件材料最早的动作属于哪个模块，决定支线色（入库=绿、精读=紫……）。 */
+  module: TimelineModule
+  /** 挂在这条支线上的对象数。 */
+  count: number
+}
 
 export interface TimelineRow {
   node: TimelineNode
@@ -49,21 +64,78 @@ export interface TimelineGraph {
   lanes: TimelineModule[]
   laneCount: number
   width: number
+  /** 本页真正开出来的支线，按动作数从多到少。 */
+  branches: TimelineBranch[]
+  /** 因为超出 `TIMELINE_BRANCH_LIMIT` 而并回总线的材料条数。 */
+  branchOverflow: number
+}
+
+/**
+ * 支线选择：按材料聚合对象节点，开给动作最多的前 `limit` 件。
+ * 聚合口径与后端一致——文档、读它的精读会话、引用它的问答与智能体会话、
+ * 那次会话加载的技能共享 `thread_id`；复习会话只在评分卡来源集中到一件材料时才归属，
+ * 跨材料的今日队列不带 `thread_id`，自然留在总线。只碰过一次的动作为材料不单开一线——
+ * 一条只有一个点的支线不是"横向在做的事"，只是噪声。
+ * 排序用「动作数 → 最近时间 → id」，保证同样的数据每次画出同样的图。
+ */
+export function timelineBranches(nodes: TimelineNode[], limit = TIMELINE_BRANCH_LIMIT): TimelineBranch[] {
+  const agg = new Map<string, { title: string; module: TimelineModule; oldest: number; count: number }>()
+  for (const node of nodes) {
+    if (node.parent_id || !node.thread_id) continue
+    const at = Date.parse(node.at)
+    const time = Number.isNaN(at) ? 0 : at
+    const current = agg.get(node.thread_id)
+    if (!current) {
+      agg.set(node.thread_id, {
+        title: node.thread_title || '',
+        module: node.module,
+        oldest: time,
+        count: 1,
+      })
+      continue
+    }
+    current.count += 1
+    // 支线色跟着材料的"来源动作"：一篇文档的支线是入库那支绿，不是后来问答的蓝。
+    if (time < current.oldest) {
+      current.oldest = time
+      current.module = node.module
+    }
+    if (!current.title && node.thread_title) current.title = node.thread_title
+  }
+  return [...agg.entries()]
+    .filter(([, value]) => value.count >= 2)
+    .sort((a, b) => b[1].count - a[1].count || b[1].oldest - a[1].oldest || (a[0] < b[0] ? -1 : 1))
+    .slice(0, limit)
+    .map(([key, value]) => ({ key, title: value.title, module: value.module, count: value.count }))
 }
 
 /**
  * 对象节点 → 原型的提交序列（新→旧）。子事件不进图，它们渲染在父行的展开明细里。
- * 每个模块的父引用指向同模块里更靠后（更早发生）的那条，构成直线泳道。
+ * 父边规则：总线节点的父是上一个总线节点；支线节点的父是同材料上一个节点，
+ * 材料第一次出现时父落在当时的总线节点上，于是分叉与并回都由 `assignLanes` 画出来。
  */
-export function timelineCommits(nodes: TimelineNode[]): GraphCommit[] {
+export function timelineCommits(
+  nodes: TimelineNode[],
+  branches: TimelineBranch[] = timelineBranches(nodes),
+): GraphCommit[] {
   const objects = nodes.filter((node) => !node.parent_id)
-  const nextOlder = new Map<TimelineModule, string>()
+  const open = new Set(branches.map((branch) => branch.key))
+  const lastInThread = new Map<string, string>()
+  let trunkHead = ''
   const commits: GraphCommit[] = []
   for (let i = objects.length - 1; i >= 0; i -= 1) {
     const node = objects[i]
-    const older = nextOlder.get(node.module)
-    commits.unshift({ id: node.id, refs: [node.module], parents: older ? [older] : [] })
-    nextOlder.set(node.module, node.id)
+    const thread = node.thread_id && open.has(node.thread_id) ? node.thread_id : ''
+    const parent = thread
+      ? lastInThread.get(thread) || trunkHead
+      : trunkHead
+    commits.unshift({
+      id: node.id,
+      refs: [thread || TIMELINE_TRUNK],
+      parents: parent ? [parent] : [],
+    })
+    if (thread) lastInThread.set(thread, node.id)
+    else trunkHead = node.id
   }
   return commits
 }
@@ -81,10 +153,26 @@ export function buildTimelineGraph(
   const lanes = (Object.keys(TIMELINE_LANE_KEY) as TimelineModule[]).filter((module) =>
     objects.some((node) => node.module === module),
   )
+  const branches = timelineBranches(objects)
+  // 泳道色：总线走中性灰，材料支线走该材料来源模块的颜色。
+  const colors: Record<string, string> = { [TIMELINE_TRUNK]: TIMELINE_TRUNK_COLOR }
+  for (const branch of branches) colors[branch.key] = moduleColor(TIMELINE_LANE_KEY[branch.module])
   const { rows, laneCount } = assignLanes(
-    timelineCommits(objects),
-    timelineBranchColors(lanes.length ? lanes : (Object.keys(TIMELINE_LANE_KEY) as TimelineModule[])),
+    timelineCommits(objects, branches),
+    colors,
   )
+  // 原型里 main 钉在最左道。我们的数据常以一条支线收尾（最新动作是某材料上的问答），
+  // 那样支线会被分到 0 道、把总线挤到右边，所以算完把总线换回 0 道：整列换号不改拓扑。
+  const trunkLane = rows.find((row) => row.commit.refs[0] === TIMELINE_TRUNK)?.lane ?? 0
+  if (trunkLane > 0) {
+    for (const row of rows) {
+      if (row.lane === trunkLane) row.lane = 0
+      else if (row.lane === 0) row.lane = trunkLane
+      row.converging = row.converging.map((lane) =>
+        lane === trunkLane ? 0 : lane === 0 ? trunkLane : lane,
+      )
+    }
+  }
 
   const days: TimelineDay[] = []
   for (const graph of rows) {
@@ -99,7 +187,17 @@ export function buildTimelineGraph(
     }
   }
 
-  return { days, lanes, laneCount, width: graphWidth(laneCount) }
+  const threadCount = new Set(
+    objects.filter((node) => !node.parent_id && node.thread_id).map((node) => node.thread_id as string),
+  ).size
+  return {
+    days,
+    lanes,
+    laneCount,
+    width: graphWidth(laneCount),
+    branches,
+    branchOverflow: Math.max(0, threadCount - branches.length),
+  }
 }
 
 /** 一行的 SVG 图元。`nodeStroke` 亮色传画布色、暗色传原型 `#141414`。 */

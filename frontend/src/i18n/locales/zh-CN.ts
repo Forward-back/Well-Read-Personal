@@ -7427,7 +7427,9 @@ export default {
     kidsEmpty: '没有更多细节',
     kidsTruncated: '只列出最近 60 条',
     more: '展开全部 {n} 行',
-    truncated: '记录较多，只保留最近 400 行。'
+    truncated: '记录较多，只保留最近 400 行。',
+    branchHint: '总线按时间串起所有动作，同一件材料的动作分出一条支线（本页 {n} 条）。',
+    branchOverflow: '另有 {n} 件材料并回总线。'
   },
   welcomeHome: {
     head: {

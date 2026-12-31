@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  TIMELINE_BRANCH_LIMIT,
   TIMELINE_LANE_KEY,
   buildTimelineGraph,
   groupChildren,
-  timelineBranchColors,
   timelineCommits,
   timelineCountKey,
   timelineExpandable,
@@ -13,7 +13,7 @@ import {
   timelineRowSvg,
   timelineTone,
 } from './activityTimeline.ts'
-import { graphLaneX, graphWidth } from './gitGraph.ts'
+import { graphLaneX } from './gitGraph.ts'
 import type { TimelineNode } from '@/api/dashboard'
 
 function node(id: string, over: Partial<TimelineNode> = {}): TimelineNode {
@@ -28,23 +28,96 @@ function node(id: string, over: Partial<TimelineNode> = {}): TimelineNode {
   }
 }
 
-test('泳道按后端模块顺序排，同模块连成一条线，空出来的泳道会被复用', () => {
+test('没有材料归属的动作全排在总线上，一条线串到底', () => {
   const graph = buildTimelineGraph([
     node('document:d-1', { at: '2026-12-27T12:00:00Z' }),
     node('chat_session:c-1', { module: 'chat', kind: 'chat_session', at: '2026-12-27T11:00:00Z' }),
     node('document:d-2', { at: '2026-12-27T10:00:00Z' }),
     node('chat_session:c-2', { module: 'chat', kind: 'chat_session', at: '2026-12-27T09:00:00Z' }),
   ])
-  assert.deepEqual(graph.lanes, ['ingest', 'chat'])
-  assert.deepEqual(graph.days[0].rows.map((row) => row.graph.lane), [0, 1, 0, 1])
-  assert.equal(graph.laneCount, 2)
-  assert.equal(graph.width, graphWidth(2))
+  assert.deepEqual(graph.lanes, ['ingest', 'chat'], '图例仍按后端模块顺序列')
+  assert.deepEqual(graph.days[0].rows.map((row) => row.graph.lane), [0, 0, 0, 0])
+  assert.equal(graph.laneCount, 1)
+  assert.deepEqual(graph.branches, [])
+  assert.equal(graph.branchOverflow, 0)
   assert.deepEqual(
     Object.values(TIMELINE_LANE_KEY),
     ['review', 'reading', 'knowledge', 'chat', 'agent', 'skills'],
     '后端模块名与前端 token 键的映射不能漂',
   )
-  assert.equal(timelineBranchColors(['ingest'])['ingest'], 'var(--wr-mod-knowledge, #07c05f)')
+})
+
+test('同一件材料的动作分出支线：起点接分叉处，末端并回总线', () => {
+  const nodes = [
+    node('document:d-9', { at: '2026-12-27T12:00:00Z' }),
+    node('chat_session:c-1', {
+      module: 'chat', kind: 'chat_session', thread_id: 'd-1', thread_title: '退款制度',
+      at: '2026-12-27T11:00:00Z',
+    }),
+    node('reading_run:r-1', {
+      module: 'reading', kind: 'reading_run', thread_id: 'd-1', thread_title: '退款制度',
+      at: '2026-12-27T10:00:00Z',
+    }),
+    node('document:d-1', { thread_id: 'd-1', thread_title: '退款制度', at: '2026-12-27T09:00:00Z' }),
+    node('document:d-0', { at: '2026-12-27T08:00:00Z' }),
+  ]
+  const graph = buildTimelineGraph(nodes)
+  const rows = graph.days[0].rows
+
+  assert.deepEqual(rows.map((row) => row.graph.lane), [0, 1, 1, 1, 0], '支线占 1 道，总线让到 0 道')
+  assert.equal(graph.laneCount, 2)
+  assert.deepEqual(
+    timelineCommits(nodes).map((commit) => [commit.refs[0], commit.parents]),
+    [
+      ['trunk', ['document:d-0']],
+      ['d-1', ['reading_run:r-1']],
+      ['d-1', ['document:d-1']],
+      ['d-1', ['document:d-0']],
+      ['trunk', []],
+    ],
+    '支线第一个动作的父落在当时的总线节点上，这就是分叉；后来那条总线动作从分叉点继续',
+  )
+  assert.deepEqual(graph.branches.map((branch) => [branch.key, branch.title, branch.module, branch.count]),
+    [['d-1', '退款制度', 'ingest', 3]], '支线色跟这条线上最早的动作（入库），不是跟后来的问答')
+  assert.deepEqual(rows[4].graph.converging, [1], '最老那行把支线并回总线')
+  assert.equal(rows[0].graph.color, 'var(--wr-activity-trunk, #9b9a97)', '总线是中性灰')
+  assert.equal(rows[1].graph.color, 'var(--wr-mod-knowledge, #07c05f)', '支线用材料来源模块的颜色')
+})
+
+test('最新动作落在支线上时，总线仍然占最左道', () => {
+  const nodes = [
+    node('reading_run:r-1', {
+      module: 'reading', kind: 'reading_run', thread_id: 'd-1', thread_title: '退款制度',
+      at: '2026-12-27T13:00:00Z',
+    }),
+    node('review_session:rs-1', {
+      module: 'review', kind: 'review_session', at: '2026-12-27T12:00:00Z',
+    }),
+    node('document:d-1', { thread_id: 'd-1', thread_title: '退款制度', at: '2026-12-27T11:00:00Z' }),
+    node('document:d-0', { at: '2026-12-27T10:00:00Z' }),
+  ]
+  const rows = buildTimelineGraph(nodes).days[0].rows
+
+  assert.deepEqual(rows.map((row) => row.graph.lane), [1, 0, 1, 1], '总线换回 0 道，支线让到右边')
+  assert.equal(rows[0].graph.color, 'var(--wr-mod-knowledge, #07c05f)', '支线色跟着材料的来源动作（入库那支绿），不是后来的问答紫')
+  assert.equal(rows[1].graph.color, 'var(--wr-activity-trunk, #9b9a97)')
+  assert.deepEqual(rows[3].graph.converging, [0], '并回的是换道后的总线')
+})
+
+test('支线只开给动过两次以上的材料，且数量有上限', () => {
+  const nodes: TimelineNode[] = []
+  // 8 件材料各两条动作，外加一件只有一条动作的。
+  for (let t = 0; t < 8; t += 1) {
+    nodes.push(node(`document:t-${t}-1`, { thread_id: `t-${t}`, thread_title: `材料 ${t}`, at: `2026-12-27T1${t % 10}:00:00Z` }))
+    nodes.push(node(`document:t-${t}-0`, { thread_id: `t-${t}`, at: `2026-12-26T1${t % 10}:00:00Z` }))
+  }
+  nodes.push(node('document:solo', { thread_id: 'solo', thread_title: '只碰了一次', at: '2026-12-27T23:00:00Z' }))
+  const graph = buildTimelineGraph(nodes)
+
+  assert.equal(graph.branches.length, TIMELINE_BRANCH_LIMIT, `一屏最多 ${TIMELINE_BRANCH_LIMIT} 条支线`)
+  assert.ok(!graph.branches.some((branch) => branch.key === 'solo'), '单次动作为材料单开一线是噪声')
+  assert.equal(graph.branchOverflow, 3, '没开成线的 3 件材料（含只碰一次那件）都算并回总线')
+  assert.ok(graph.days.every((day) => day.rows.length > 0))
 })
 
 test('子事件不进图，只按父节点归档', () => {

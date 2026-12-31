@@ -1674,6 +1674,8 @@ export default {
   "welcomeActivity.kidsTruncated": "Showing the latest 60",
   "welcomeActivity.more": "Show all {n} rows",
   "welcomeActivity.truncated": "Busy window — only the latest 400 rows are kept.",
+  "welcomeActivity.branchHint": "The trunk strings every action in time order; actions on one document fork into a branch ({n} here).",
+  "welcomeActivity.branchOverflow": " {n} more documents ride the trunk.",
   "welcomeHome.band.aria": "Decision strip: forgetting risk, review queue and weekly reading",
   "welcomeHome.kpi.ingestLabel": "Ingesting / failed",
   "welcomeHome.kpi.ingestHint": "{processing} processing · {failed} parse failures",

@@ -28,6 +28,10 @@ type DashboardRepository interface {
 	ListReadingNoteCounts(ctx context.Context, tenantID uint64, from, to time.Time) ([]*types.ReadingNoteRow, error)
 	ListReadingAnnotations(ctx context.Context, tenantID uint64, from, to time.Time) ([]*types.ReadingAnnotationRow, error)
 	ListSkillUsages(ctx context.Context, tenantID uint64, from, to time.Time) ([]*types.SkillUsageRow, error)
+	// ListReviewSessionSources links graded review cards back to their source documents.
+	// Only the activity graph needs it: it decides whether a review session was about one
+	// document (a branch) or about the whole due queue (the trunk).
+	ListReviewSessionSources(ctx context.Context, tenantID uint64, from, to time.Time) ([]*types.ReviewSessionSourceRow, error)
 	// Timeline child reads. They serve one expanded object at a time, so they take an
 	// id and a row cap instead of a time window.
 	ListReviewLogsBySession(ctx context.Context, tenantID uint64, sessionID string, limit int) ([]*types.ReviewLogDetailRow, error)

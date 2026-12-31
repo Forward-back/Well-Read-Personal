@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -27,7 +28,120 @@ const (
 	// timelineNodeSep separates the kind from the object id inside a node ID. Kinds
 	// contain no colon and uuids contain none, so the split is unambiguous.
 	timelineNodeSep = ":"
+
+	// A branch is peeled for a document only when that document carries at least
+	// timelineThreadShareNum/timelineThreadShareDen of the object's counted rows. Below
+	// that the object is about the queue or the corpus in general, and a branch would
+	// invent a link the data does not carry.
+	timelineThreadShareNum = 3
+	timelineThreadShareDen = 5
 )
+
+// timelineThread is the piece of work an object belongs to — in practice the document
+// that work is about. Objects with no single subject keep an empty thread and ride the
+// trunk, so the graph's main line still reads as "what I did, in time order" and the
+// forks read as "what I was doing side by side at that moment".
+type timelineThread struct {
+	id    string
+	title string
+}
+
+// dominantThread picks the concentrating document out of one object's tally, or none.
+// Ties break on the id so identical data always draws the same branch.
+func dominantThread(counts map[string]int64, total int64, titles map[string]string) timelineThread {
+	if total <= 0 {
+		return timelineThread{}
+	}
+	var bestID string
+	var best int64
+	for id, n := range counts {
+		if n > best || (n == best && bestID != "" && id < bestID) {
+			bestID, best = id, n
+		}
+	}
+	if bestID == "" || best*timelineThreadShareDen < total*timelineThreadShareNum {
+		return timelineThread{}
+	}
+	return timelineThread{id: bestID, title: titles[bestID]}
+}
+
+// threadByReviewSession folds graded-card sources into one thread per review session.
+// Most sessions pull cards from the whole due queue and stay on the trunk; a session that
+// was clearly working one document (a fresh import being drilled) becomes that branch.
+func threadByReviewSession(rows []*types.ReviewSessionSourceRow, titles map[string]string) map[string]timelineThread {
+	counts := make(map[string]map[string]int64, len(rows))
+	totals := make(map[string]int64, len(rows))
+	for _, row := range rows {
+		if row.SessionID == "" || row.KnowledgeID == "" {
+			continue
+		}
+		if counts[row.SessionID] == nil {
+			counts[row.SessionID] = make(map[string]int64)
+		}
+		counts[row.SessionID][row.KnowledgeID] += row.Graded
+		totals[row.SessionID] += row.Graded
+	}
+	out := make(map[string]timelineThread, len(counts))
+	for id, c := range counts {
+		out[id] = dominantThread(c, totals[id], titles)
+	}
+	return out
+}
+
+// threadByChatSession does the same with citations: an answer carries the chunks it used,
+// so a session that kept hitting one document is that document's work. The citation brings
+// its own title, which keeps the branch labelled even when the document was imported
+// before the window and no doc row is in range.
+func threadByChatSession(messages []*types.MessageRow) map[string]timelineThread {
+	counts := make(map[string]map[string]int64)
+	totals := make(map[string]int64)
+	titles := make(map[string]string)
+	for _, row := range messages {
+		if row.SessionID == "" || !dashboardHasReferences(row.References) {
+			continue
+		}
+		var refs types.References
+		if err := json.Unmarshal(row.References, &refs); err != nil {
+			continue
+		}
+		for _, ref := range refs {
+			if ref == nil || ref.KnowledgeID == "" {
+				continue
+			}
+			if counts[row.SessionID] == nil {
+				counts[row.SessionID] = make(map[string]int64)
+			}
+			counts[row.SessionID][ref.KnowledgeID]++
+			totals[row.SessionID]++
+			if _, ok := titles[ref.KnowledgeID]; !ok && ref.KnowledgeTitle != "" {
+				titles[ref.KnowledgeID] = ref.KnowledgeTitle
+			}
+		}
+	}
+	out := make(map[string]timelineThread, len(counts))
+	for id, c := range counts {
+		out[id] = dominantThread(c, totals[id], titles)
+	}
+	return out
+}
+
+// firstDocumentID reads the document a run is about. reading_runs stores the list the run
+// was created with; the first entry is the one the work started from.
+func firstDocumentID(raw []byte) string {
+	if !dashboardHasReferences(raw) {
+		return ""
+	}
+	var ids []string
+	if err := json.Unmarshal(raw, &ids); err != nil {
+		return ""
+	}
+	for _, id := range ids {
+		if strings.TrimSpace(id) != "" {
+			return id
+		}
+	}
+	return ""
+}
 
 // GetTimeline serves GET /dashboard/timeline. Days counts calendar days back from
 // today in the caller's zone, defaulting and capped exactly like the calendar.
@@ -62,8 +176,14 @@ func (s *dashboardService) GetTimeline(
 	if err != nil {
 		return nil, err
 	}
+	// Only the graph needs the card→document link; the calendar and the day drawer never
+	// ask for it, so the query stays out of loadWindow.
+	sessionSources, err := s.repo.ListReviewSessionSources(ctx, tenantID, start, end)
+	if err != nil {
+		return nil, err
+	}
 
-	nodes := timelineNodes(win, skillUsages, loc)
+	nodes := timelineNodes(win, skillUsages, sessionSources, loc)
 	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].At.After(nodes[j].At) })
 
 	truncated := false
@@ -83,28 +203,75 @@ func (s *dashboardService) GetTimeline(
 // timelineNodes turns one window's raw rows into object-level nodes. Parent links are
 // only set when the parent object itself falls inside the window; a node whose parent
 // fell out of range is a chain root instead, so the page never renders a dangling edge.
-func timelineNodes(win *dashboardWindow, skillUsages []*types.SkillUsageRow, loc *time.Location) []*types.TimelineNode {
+// Thread fields say which piece of work the object belongs to; the frontend turns that
+// into graph branches (see `timelineCommits` in frontend/src/composables/activityTimeline.ts).
+func timelineNodes(win *dashboardWindow, skillUsages []*types.SkillUsageRow,
+	sessionSources []*types.ReviewSessionSourceRow, loc *time.Location,
+) []*types.TimelineNode {
 	nodes := make([]*types.TimelineNode, 0,
 		len(win.reviewSessions)+len(win.runs)+len(win.docs)+len(win.sessions)+len(skillUsages))
 
+	docTitles := make(map[string]string, len(win.docs))
+	for _, row := range win.docs {
+		docTitles[row.ID] = dashboardTitle(row.Title)
+	}
+	reviewThreads := threadByReviewSession(sessionSources, docTitles)
+	chatThreads := threadByChatSession(win.messages)
+	// A skill usage has no subject of its own; it inherits the session that loaded it.
+	threadBySession := make(map[string]timelineThread, len(win.sessions))
+
+	// resolveThread fills in the label from the window's own document titles.
+	resolveThread := func(thread timelineThread) timelineThread {
+		if thread.id == "" {
+			return timelineThread{}
+		}
+		if thread.title == "" {
+			thread.title = docTitles[thread.id]
+		}
+		return thread
+	}
+	setThread := func(node *types.TimelineNode, thread timelineThread) {
+		thread = resolveThread(thread)
+		if thread.id == "" {
+			return
+		}
+		node.ThreadID = thread.id
+		node.ThreadTitle = thread.title
+	}
+
 	for _, row := range win.reviewSessions {
-		nodes = append(nodes, timelineNode(types.TimelineKindReviewSession, types.TimelineModuleReview,
+		node := timelineNode(types.TimelineKindReviewSession, types.TimelineModuleReview,
 			row.ID, dashboardReviewSessionTitle(row.Mode), "", dashboardItemStatus(row.Status), row.CreatedAt, loc,
-			row.Completed, "", ""))
+			row.Completed, "", "")
+		setThread(node, reviewThreads[row.ID])
+		nodes = append(nodes, node)
 	}
 	for _, row := range win.runs {
-		nodes = append(nodes, timelineNode(types.TimelineKindReadingRun, types.TimelineModuleReading,
+		node := timelineNode(types.TimelineKindReadingRun, types.TimelineModuleReading,
 			row.ID, dashboardTitle(row.Title), "", row.Status, row.CreatedAt, loc,
-			row.StepCount, "", row.SessionID))
+			row.StepCount, "", row.SessionID)
+		if docID := firstDocumentID(row.DocumentIDs); docID != "" {
+			title := docTitles[docID]
+			if title == "" {
+				// The document predates the window; the run was named after it, so the
+				// branch still gets a readable label.
+				title = dashboardTitle(row.Title)
+			}
+			setThread(node, timelineThread{id: docID, title: title})
+		}
+		nodes = append(nodes, node)
 	}
 	chunksByDoc := make(map[string]int64, len(win.chunks))
 	for _, row := range win.chunks {
 		chunksByDoc[row.KnowledgeID]++
 	}
 	for _, row := range win.docs {
-		nodes = append(nodes, timelineNode(types.TimelineKindDocument, types.TimelineModuleIngest,
+		node := timelineNode(types.TimelineKindDocument, types.TimelineModuleIngest,
 			row.ID, dashboardTitle(row.Title), "", row.ParseStatus, row.CreatedAt, loc,
-			chunksByDoc[row.ID], row.KnowledgeBaseID, ""))
+			chunksByDoc[row.ID], row.KnowledgeBaseID, "")
+		// A document is its own branch: everything downstream of it hangs off this id.
+		setThread(node, timelineThread{id: row.ID, title: dashboardTitle(row.Title)})
+		nodes = append(nodes, node)
 	}
 	questionsBySession := make(map[string]int64, len(win.messages))
 	for _, row := range win.messages {
@@ -120,8 +287,12 @@ func timelineNodes(win *dashboardWindow, skillUsages []*types.SkillUsageRow, loc
 			kind, module = types.TimelineKindAgentSession, types.TimelineModuleAgent
 			agentSession[row.ID] = true
 		}
-		nodes = append(nodes, timelineNode(kind, module, row.ID, dashboardTitle(row.Title),
-			"", "", row.CreatedAt, loc, questionsBySession[row.ID], "", row.ID))
+		node := timelineNode(kind, module, row.ID, dashboardTitle(row.Title),
+			"", "", row.CreatedAt, loc, questionsBySession[row.ID], "", row.ID)
+		thread := resolveThread(chatThreads[row.ID])
+		setThread(node, thread)
+		threadBySession[row.ID] = thread
+		nodes = append(nodes, node)
 	}
 	// A skill usage is a sub-event of the Agent session that loaded it; without that
 	// session in range it stands on its own.
@@ -134,6 +305,7 @@ func timelineNodes(win *dashboardWindow, skillUsages []*types.SkillUsageRow, loc
 			row.SessionID+"#"+row.SkillName, row.SkillName, "", "", row.CreatedAt, loc,
 			1, "", row.SessionID)
 		node.ParentID = parent
+		setThread(node, threadBySession[row.SessionID])
 		nodes = append(nodes, node)
 	}
 	return nodes

@@ -74,7 +74,7 @@ func (r *dashboardRepository) ListReadingRuns(
 	// The run itself has no title column; the originating session carries the
 	// human-readable name shown in the board's day detail.
 	err := r.db.WithContext(ctx).Table("reading_runs AS r").
-		Select("r.created_at AS created_at, r.id AS id, r.session_id AS session_id, COALESCE(s.title, '') AS title, r.status AS status, r.step_count AS step_count").
+		Select("r.created_at AS created_at, r.id AS id, r.session_id AS session_id, COALESCE(s.title, '') AS title, r.status AS status, r.step_count AS step_count, r.document_ids AS document_ids").
 		Joins("LEFT JOIN sessions s ON s.id = r.session_id").
 		Where("r.tenant_id = ? AND r.created_at >= ? AND r.created_at < ?", tenantID, from, to).
 		Find(&rows).Error
@@ -326,6 +326,23 @@ func (r *dashboardRepository) ListSkillUsages(
 		Joins("LEFT JOIN tenant_skill_catalog c ON c.id = u.skill_id").
 		Where("u.tenant_id = ? AND u.created_at >= ? AND u.created_at < ?", tenantID, from, to).
 		Order("u.created_at ASC").
+		Find(&rows).Error
+	return rows, err
+}
+
+// ListReviewSessionSources groups graded cards by the document they came from, per
+// review session. review_logs carries tenant and time; review_card_sources is the only
+// card→document link, and `status = 'active'` drops sources detached on re-parse.
+func (r *dashboardRepository) ListReviewSessionSources(
+	ctx context.Context, tenantID uint64, from, to time.Time,
+) ([]*types.ReviewSessionSourceRow, error) {
+	from, to = utcWindow(from, to)
+	var rows []*types.ReviewSessionSourceRow
+	err := r.db.WithContext(ctx).Table("review_logs AS l").
+		Select("l.session_id AS session_id, s.knowledge_id AS knowledge_id, COUNT(*) AS graded").
+		Joins("JOIN review_card_sources s ON s.card_id = l.card_id AND s.status = 'active' AND s.knowledge_id <> ''").
+		Where("l.tenant_id = ? AND l.reviewed_at >= ? AND l.reviewed_at < ?", tenantID, from, to).
+		Group("l.session_id, s.knowledge_id").
 		Find(&rows).Error
 	return rows, err
 }

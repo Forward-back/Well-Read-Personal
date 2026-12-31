@@ -148,6 +148,12 @@ type TimelineNode struct {
 	Truncated       bool      `json:"truncated,omitempty"`
 	KnowledgeBaseID string    `json:"knowledge_base_id,omitempty"`
 	SessionID       string    `json:"session_id,omitempty"`
+	// ThreadID groups the objects that belong to one piece of work — normally the
+	// document that work starts from. The activity graph peels a branch per thread and
+	// keeps everything else on the trunk, so an empty ThreadID is a statement, not a
+	// missing value: this object is not about one particular document.
+	ThreadID    string `json:"thread_id,omitempty"`
+	ThreadTitle string `json:"thread_title,omitempty"`
 }
 
 // TimelineSnapshot is the response of GET /dashboard/timeline.
@@ -308,12 +314,12 @@ type ReviewLogDetailRow struct {
 
 // ChunkDetailRow is one chunk of a document, for the timeline's on-demand expand.
 type ChunkDetailRow struct {
-	CreatedAt  time.Time
-	ID         string
-	Index      int64
-	Excerpt    string
-	ChunkType  string
-	Enabled    bool
+	CreatedAt time.Time
+	ID        string
+	Index     int64
+	Excerpt   string
+	ChunkType string
+	Enabled   bool
 }
 
 // MessageDetailRow is one user message with its excerpt, for the day drawer.
@@ -398,6 +404,18 @@ type ReadingRunRow struct {
 	Status    string
 	StepCount int64
 	SessionID string
+	// DocumentIDs is the run's raw `document_ids` JSONB array; the first entry is the
+	// document the run is about and therefore the thread the graph branches on.
+	DocumentIDs []byte `gorm:"column:document_ids"`
+}
+
+// ReviewSessionSourceRow counts how many cards of one document a review session
+// graded. The board uses it to decide whether that session was about one document
+// (a branch) or about the queue as a whole (the trunk).
+type ReviewSessionSourceRow struct {
+	SessionID   string
+	KnowledgeID string
+	Graded      int64
 }
 
 // KnowledgeRow is one ingested document inside the window.
