@@ -93,7 +93,8 @@
           </button>
         </section>
 
-        <!-- 决策条：遗忘风险 / 待复习队列预览 / 本周精读。三张同族卡，只答「现在做什么」。 -->
+        <!-- 决策条：遗忘风险 / 待复习队列预览。两张同族卡，只答「现在做什么」。列宽与
+             KPI 条同为 14px 间距的两等分，所以两卡中缝与 KPI 的中缝严格对齐。 -->
         <section class="band" data-radius-exception :aria-label="$t('welcomeHome.band.aria')">
           <section class="panel panel--risk" :aria-label="$t('welcomeHome.risk.aria')">
             <header class="panel__head">
@@ -156,41 +157,6 @@
             </ol>
             <footer v-if="review && queueRows.length" class="panel__foot">
               {{ $t('welcomeHome.queue.foot', { done: review.completedToday, total: review.due }) }}
-            </footer>
-          </section>
-
-          <section class="panel panel--week" :aria-label="$t('welcomeHome.weekReading.aria')">
-            <header class="panel__head">
-              <h2 class="panel__title">{{ $t('welcomeHome.weekReading.title') }}</h2>
-              <button class="panel__more" type="button" @click="go('/platform/reading')">
-                {{ $t('welcomeHome.weekReading.headCount', { n: weekReading.sections }) }}
-                <ChevronRightIcon size="13px" aria-hidden="true" />
-              </button>
-            </header>
-            <div v-if="resumeState === 'loading'" class="panel__body">
-              <div class="sk sk--value" aria-hidden="true"></div>
-              <div class="sk sk--line" aria-hidden="true"></div>
-            </div>
-            <div v-else-if="!runRows.length" class="panel__body">
-              <p class="state">{{ $t('welcomeHome.weekReading.none') }}</p>
-              <button class="btn" type="button" @click="go('/platform/reading')">{{ $t('welcomeHome.weekReading.start') }}</button>
-            </div>
-            <ul v-else class="rows">
-              <li v-for="row in runRows" :key="row.key" class="row" :class="row.stale ? 'is-stale' : 'is-week'">
-                <span class="row__lead">
-                  {{ row.stale ? $t('welcomeHome.weekReading.last') : $t('welcomeHome.weekReading.thisWeek') }}
-                </span>
-                <button class="row__main" type="button" @click="go(row.path)">
-                  <span class="row__title" :title="row.title">{{ row.title }}</span>
-                  <span class="row__sub">{{ $t('welcomeHome.weekReading.lastSections', { n: row.read }) }}</span>
-                </button>
-                <span class="row__meta">{{ row.read }}/{{ row.total }}</span>
-              </li>
-            </ul>
-            <footer v-if="runRows.length" class="panel__foot">
-              {{ weekReading.runs
-                ? $t('welcomeHome.weekReading.meta', { runs: weekReading.runs, days: weekReading.activeDays })
-                : $t('welcomeHome.weekReading.footStale', { date: shortDate(weekReading.lastSeenAt || '') }) }}
             </footer>
           </section>
         </section>
@@ -452,8 +418,6 @@ const {
   riskRows,
   riskTotal,
   queueRows,
-  weekReading,
-  runRows,
   cardsState,
 } = useLandingSnapshot(translate)
 
@@ -1132,7 +1096,7 @@ watch(locale, () => void loadBoard())
 /* ---------- 决策条：风险 / 队列 / 本周精读 ---------- */
 .band {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 14px;
 }
@@ -1196,9 +1160,6 @@ watch(locale, () => void loadBoard())
 }
 .band .row.is-warn .row__lead {
   color: var(--td-warning-color, #895503);
-}
-.band .row.is-week .row__lead {
-  color: var(--landing-accent-ink);
 }
 .band .row__main {
   display: flex;
@@ -1695,9 +1656,6 @@ watch(locale, () => void loadBoard())
   }
   .band {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .panel--week {
-    grid-column: 1 / -1;
   }
 }
 @media (max-width: 820px) {
