@@ -5,7 +5,9 @@
  * 的做法）。颜色与阈值口径来自
  * docs/03-进度与交接/阶段记录/2026-12-30-落地页内容审查与改版建议.md §0。
  */
-import type { DailyUsage, DashboardItem, DashboardItemKind } from '@/api/dashboard'
+import type {
+  DailyUsage, DashboardItem, DashboardItemKind, DayDetail, DayQuestion, DayReadingSection,
+} from '@/api/dashboard'
 import type { ReviewCard } from '@/api/review'
 import type { ReadingHistoryItem } from '@/api/reading'
 
@@ -336,5 +338,240 @@ export function buildWeekReading(
     latestTotal: lastEver?.total_sections || 0,
     inWeek: Boolean(latest),
     lastSeenAt: lastEver?.updated_at || null,
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 抽屉的 git 图谱活动流水（owner 定稿 2026-12-31 A 案：图谱是抽屉里唯一时间线，
+ * 明细收进行内展开）。时间线只收有可用时间戳的对象；车道 = 模块，节点形状 = 事件类型。
+ * 复习会话与技能调用后端不给时间，走 buildActivityExtras 汇总，不假装在轴上。
+ * ------------------------------------------------------------------------- */
+
+/** 图谱几何：SVG 单元高度与车道间距，CSS 里的同名数值必须跟着改。 */
+export const ACTIVITY_ROW = 30
+export const ACTIVITY_LANE = 22
+export const ACTIVITY_PAD = 11
+/** 一次最多画这么多条，其余走「展开全部」。 */
+export const ACTIVITY_LIMIT = 40
+/** 相邻两条间隔超过这个分钟数，连线断口。 */
+export const ACTIVITY_GAP_MINUTES = 90
+
+export type ActivityKind = 'review_card' | 'reading_run' | 'document' | 'chat_session' | 'agent_session'
+
+/** 一条时间线事件。`badge`/`count` 是原始码，本地化在组件里做，保持本文件无依赖。 */
+export interface ActivityEvent {
+  id: string
+  kind: ActivityKind
+  module: ModuleKey
+  at: string
+  title: string
+  path: string
+  badge?: string
+  count?: number
+  error?: string
+  sections?: DayReadingSection[]
+  notes?: DayDetail['reading'][number]['notes']
+  annotations?: DayDetail['reading'][number]['annotations']
+  messages?: DayQuestion[]
+  truncated?: boolean
+}
+
+/** 没有时间的对象：不进时间线，但仍然是当天真实发生的事，给一行可点的汇总。 */
+export interface ActivityExtra {
+  /** 直接就是 i18n 键名（`welcomeHome.drawer.<key>`），视图侧不要再做一次映射。 */
+  key: 'extraSessions' | 'extraSkills'
+  module: ModuleKey
+  count: number
+  path: string
+}
+
+const timeOf = (iso?: string): number => {
+  const ms = iso ? new Date(iso).getTime() : Number.NaN
+  return Number.isNaN(ms) ? 0 : ms
+}
+
+/** 精读 run 在当天的时间取最后一个章节动作——后端没有 run 级时间戳。 */
+function lastSectionAt(sections: DayReadingSection[]): string {
+  let best = ''
+  for (const row of sections) if (row.last_at && timeOf(row.last_at) > timeOf(best)) best = row.last_at
+  return best
+}
+
+function lastMessageAt(items: DayQuestion[]): string {
+  let best = ''
+  for (const row of items) if (row.created_at && timeOf(row.created_at) > timeOf(best)) best = row.created_at
+  return best
+}
+
+/** 把 `/dashboard/day` 的五个分组摊平成一条按时间倒序的事件流。 */
+export function buildActivityEvents(detail: DayDetail | null): ActivityEvent[] {
+  if (!detail) return []
+  const rows: ActivityEvent[] = []
+  for (const card of detail.review.cards) {
+    if (!card.reviewed_at) continue
+    rows.push({
+      id: `rc:${card.card_id}`,
+      kind: 'review_card',
+      module: 'review',
+      at: card.reviewed_at,
+      title: card.question,
+      path: `/platform/review?tab=cards&card=${encodeURIComponent(card.card_id)}`,
+      badge: card.rating,
+    })
+  }
+  for (const run of detail.reading) {
+    const at = lastSectionAt(run.sections)
+    if (!at) continue
+    rows.push({
+      id: `rd:${run.run_id}`,
+      kind: 'reading_run',
+      module: 'reading',
+      at,
+      title: run.title,
+      path: `/platform/reading?run_id=${encodeURIComponent(run.run_id)}`,
+      badge: run.status,
+      count: run.steps,
+      sections: run.sections,
+      notes: run.notes,
+      annotations: run.annotations,
+      truncated: run.annotations_truncated,
+    })
+  }
+  for (const doc of detail.knowledge) {
+    if (!doc.created_at) continue
+    rows.push({
+      id: `kn:${doc.id}`,
+      kind: 'document',
+      module: 'knowledge',
+      at: doc.created_at,
+      title: doc.title,
+      path: doc.knowledge_base_id
+        ? `/platform/knowledge-bases/${encodeURIComponent(doc.knowledge_base_id)}?knowledge_id=${encodeURIComponent(doc.id)}`
+        : '/platform/knowledge-bases',
+      badge: doc.parse_status,
+      count: doc.chunks,
+      error: doc.error_message,
+    })
+  }
+  for (const chat of detail.chats) {
+    const at = lastMessageAt(chat.items)
+    if (!at) continue
+    const agent = chat.surface === 'agent'
+    rows.push({
+      id: `ch:${chat.session_id}`,
+      kind: agent ? 'agent_session' : 'chat_session',
+      module: agent ? 'agent' : 'chat',
+      at,
+      title: chat.title,
+      path: `/platform/chat/${encodeURIComponent(chat.session_id)}`,
+      badge: agent ? chat.surface : undefined,
+      count: chat.questions,
+      messages: chat.items,
+      truncated: chat.truncated,
+    })
+  }
+  return rows.sort((a, b) => timeOf(b.at) - timeOf(a.at))
+}
+
+export function buildActivityExtras(detail: DayDetail | null): ActivityExtra[] {
+  if (!detail) return []
+  const out: ActivityExtra[] = []
+  const sessions = detail.review.sessions.length
+    if (sessions) out.push({ key: 'extraSessions', module: 'review', count: sessions, path: '/platform/review' })
+  const calls = detail.skills.reduce((sum, row) => sum + row.count, 0)
+    if (calls) out.push({ key: 'extraSkills', module: 'skills', count: calls, path: '/platform/skills' })
+  return out
+}
+
+export interface GraphRow {
+  event: ActivityEvent
+  /** 本行所在车道（0 起）。 */
+  lane: number
+  /** 上一条（更新的一条）的车道，null 表示第一行，没有入线。入线永远画在本行的行高内，
+   *  所以行内展开明细把行撑高也不会把线扯断——撑高的那一段交给 `rail` 竖着接住。 */
+  inFrom: number | null
+  /** 入线是否画成断口（与上一条之间超过 ACTIVITY_GAP_MINUTES）。 */
+  gapBefore: boolean
+  /** 本行是否要把车道竖线继续往下画（最后一行不画）。 */
+  railTo: boolean
+  /** 竖线是否在底部留一个断口（下一条就是断档时）。 */
+  railGap: boolean
+}
+
+export interface ActivityGraph {
+  rows: GraphRow[]
+  /** 出现过的模块，按 MODULE_ORDER 固定排，决定车道左右顺序。 */
+  lanes: ModuleKey[]
+  /** 被 ACTIVITY_LIMIT 截掉的条数。 */
+  hidden: number
+  /** SVG 单元宽度。 */
+  width: number
+}
+
+/** 事件流 → 车道图。车道顺序按 MODULE_ORDER 固定，不按出现顺序，换一天也不会左右跳。 */
+export function buildActivityGraph(events: ActivityEvent[], limit = ACTIVITY_LIMIT): ActivityGraph {
+  const shown = events.slice(0, limit)
+  const lanes = MODULE_ORDER.filter((module) => shown.some((event) => event.module === module))
+  const laneOf = (module: ModuleKey) => Math.max(0, lanes.indexOf(module))
+  const gap = (from: ActivityEvent, to: ActivityEvent) =>
+    (timeOf(from.at) - timeOf(to.at)) / 60000 > ACTIVITY_GAP_MINUTES
+  const rows: GraphRow[] = shown.map((event, index) => {
+    const prev = shown[index - 1] ?? null
+    const next = shown[index + 1] ?? null
+    const gapBefore = prev ? gap(prev, event) : false
+    return {
+      event,
+      lane: laneOf(event.module),
+      inFrom: prev ? laneOf(prev.module) : null,
+      gapBefore,
+      railTo: Boolean(next),
+      railGap: next ? gap(event, next) : false,
+    }
+  })
+  return { rows, lanes, hidden: Math.max(0, events.length - shown.length), width: lanes.length * ACTIVITY_LANE + ACTIVITY_PAD }
+}
+
+/** 车道中心 x 坐标。 */
+export function laneX(lane: number): number {
+  return ACTIVITY_PAD + lane * ACTIVITY_LANE
+}
+
+/** 三次贝塞尔：同车道自然退化成竖线，所以只有一条画法。 */
+function cubic(x1: number, y1: number, x2: number, y2: number): string {
+  const d = (y2 - y1) * 0.8
+  return `M ${x1} ${y1} C ${x1} ${y1 + d} ${x2} ${y2 - d} ${x2} ${y2}`
+}
+
+/** 入线：从上一行的车道顶端走到本行节点（0 → 行中线）。 */
+export function activityLinkPath(row: GraphRow): string {
+  if (row.inFrom === null) return ''
+  return cubic(laneX(row.inFrom), 0, laneX(row.lane), ACTIVITY_ROW / 2)
+}
+
+export type NodeShape = 'circle' | 'diamond' | 'square' | 'tri-up' | 'tri-down'
+
+/** 形状编码：颜色之外再给一层可辨身份，暗色与色弱下仍然分得开。 */
+export const ACTIVITY_SHAPE: Record<ActivityKind, NodeShape> = {
+  review_card: 'circle',
+  reading_run: 'diamond',
+  document: 'square',
+  chat_session: 'tri-up',
+  agent_session: 'tri-down',
+}
+
+export function activityShapePath(kind: ActivityKind, x: number, y: number, r: number): string {
+  switch (ACTIVITY_SHAPE[kind]) {
+    case 'diamond':
+      return `M ${x} ${y - r} L ${x + r} ${y} L ${x} ${y + r} L ${x - r} ${y} Z`
+    case 'square': {
+      const h = r * 0.82
+      return `M ${x - h} ${y - h} L ${x + h} ${y - h} L ${x + h} ${y + h} L ${x - h} ${y + h} Z`
+    }
+    case 'tri-up':
+      return `M ${x} ${y - r} L ${x + r} ${y + r * 0.75} L ${x - r} ${y + r * 0.75} Z`
+    case 'tri-down':
+      return `M ${x} ${y + r} L ${x + r} ${y - r * 0.75} L ${x - r} ${y - r * 0.75} Z`
+    default:
+      return `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${r * 2} 0 a ${r} ${r} 0 1 0 ${-r * 2} 0`
   }
 }

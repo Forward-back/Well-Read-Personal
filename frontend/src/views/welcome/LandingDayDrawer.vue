@@ -18,9 +18,22 @@ import { ChevronRightIcon } from 'tdesign-icons-vue-next'
 import { useI18n } from 'vue-i18n'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import type { DayDetail } from '@/api/dashboard'
-import type { BoardCell } from '@/composables/landingBoard'
-import { itemRoute, moduleColor, type ModuleKey } from '@/composables/landingBoard'
-import type { DashboardItem } from '@/api/dashboard'
+import {
+  ACTIVITY_LIMIT,
+  ACTIVITY_ROW,
+  activityLinkPath,
+  activityShapePath,
+  buildActivityEvents,
+  buildActivityExtras,
+  buildActivityGraph,
+  laneX,
+  moduleColor,
+  type ActivityEvent,
+  type ActivityKind,
+  type BoardCell,
+  type GraphRow,
+  type ModuleKey,
+} from '@/composables/landingBoard'
 
 echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
 
@@ -110,8 +123,6 @@ const overview = computed(() => {
 
 const totalLabel = computed(() => translate('welcomeHome.drawer.total', { n: props.cell?.total ?? 0 }))
 
-/** 每组默认只列前若干条，繁忙的一天（几十条提问）不至于把抽屉撑成长页。 */
-const PREVIEW = 6
 const expanded = ref<Set<string>>(new Set())
 function toggle(key: string): void {
   const next = new Set(expanded.value)
@@ -119,25 +130,77 @@ function toggle(key: string): void {
   else next.add(key)
   expanded.value = next
 }
-const shown = <T,>(key: string, rows: T[]): T[] =>
-  expanded.value.has(key) ? rows : rows.slice(0, PREVIEW)
-
-const reviewCards = computed(() => props.detail?.review.cards ?? [])
-const reviewSessions = computed(() => props.detail?.review.sessions ?? [])
-const readingRuns = computed(() => props.detail?.reading ?? [])
-const documents = computed(() => props.detail?.knowledge ?? [])
-const chats = computed(() => props.detail?.chats ?? [])
-const skills = computed(() => props.detail?.skills ?? [])
 
 /** 复习卡片直达卡片视图并定位到那一张（消费端见 ReviewV3.vue 的 ?card=）。 */
-const cardRoute = (cardId: string) => `/platform/review?tab=cards&card=${encodeURIComponent(cardId)}`
+/** 车道图例用模块的代表形状，与时间线节点的编码一致。 */
+const LANE_SHAPE: Record<ModuleKey, ActivityKind> = {
+  review: 'review_card',
+  reading: 'reading_run',
+  knowledge: 'document',
+  chat: 'chat_session',
+  agent: 'agent_session',
+  skills: 'review_card',
+}
+const laneMark = (module: ModuleKey) => activityShapePath(LANE_SHAPE[module], 5.5, 5.5, 4.6)
+
+/** 时间线：图谱是抽屉里唯一的时间轴，明细收进行内展开。 */
+const events = computed(() => buildActivityEvents(props.detail))
+const extras = computed(() => buildActivityExtras(props.detail))
+const showAll = ref(false)
+const graph = computed(() =>
+  buildActivityGraph(events.value, showAll.value ? events.value.length : ACTIVITY_LIMIT),
+)
+
+const nodePath = (row: GraphRow) =>
+  activityShapePath(row.event.kind, laneX(row.lane), ACTIVITY_ROW / 2, 5)
+
+const badgeText = (event: ActivityEvent): string => {
+  if (event.kind === 'review_card') return event.badge ? ratingLabel(event.badge) : ''
+  if (event.kind === 'document' || event.kind === 'reading_run') return statusLabel(event.badge)
+  return ''
+}
+
+const metaText = (event: ActivityEvent): string => {
+  if (event.kind === 'review_card') return ''
+  if (event.kind === 'reading_run') return translate('welcomeHome.drawer.steps', { value: event.count ?? 0 })
+  if (event.kind === 'document') return translate('welcomeHome.drawer.chunks', { value: event.count ?? 0 })
+  return translate('welcomeHome.drawer.questions', { n: event.count ?? 0 })
+}
+
+/** 状态不只靠颜色：文字已经写了是什么，tone 只是再上一层底色。 */
+const GOOD = new Set(['easy', 'remembered', 'finished', 'completed'])
+const WARN = new Set(['fuzzy', 'stopped', 'abandoned', 'interrupted', 'expired'])
+const BAD = new Set(['forgot', 'failed'])
+const tagTone = (event: ActivityEvent): string => {
+  const code = event.badge ?? ''
+  if (GOOD.has(code)) return 'is-good'
+  if (WARN.has(code)) return 'is-warn'
+  if (BAD.has(code)) return 'is-bad'
+  return 'is-plain'
+}
+
+const noteSummary = (event: ActivityEvent): string => {
+  const notes = event.notes
+  if (!notes) return ''
+  const parts: string[] = []
+  if (notes.questions) parts.push(translate('welcomeHome.drawer.noteQuestion', { n: notes.questions }))
+  if (notes.conclusions) parts.push(translate('welcomeHome.drawer.noteConclusion', { n: notes.conclusions }))
+  if (notes.terms) parts.push(translate('welcomeHome.drawer.noteTerm', { n: notes.terms }))
+  if (notes.contradictions) parts.push(translate('welcomeHome.drawer.noteContradiction', { n: notes.contradictions }))
+  return parts.join(' · ')
+}
+
+const hasDetail = (event: ActivityEvent): boolean => Boolean(
+  event.error
+    || event.sections?.length
+    || event.annotations?.length
+    || event.messages?.length
+    || noteSummary(event),
+)
 
 /** 整段窗口都没有投入时，曲线只是噪音。 */
 const trendHasData = computed(() => props.trend.some((row) => row.total > 0))
-const hasAnyDetail = computed(
-  () => reviewCards.value.length + readingRuns.value.length + documents.value.length
-    + chats.value.length + skills.value.length + reviewSessions.value.length > 0,
-)
+const hasAnyDetail = computed(() => events.value.length + extras.value.length > 0)
 
 const chartEl = ref<HTMLDivElement | null>(null)
 let chart: echarts.ECharts | null = null
@@ -230,6 +293,7 @@ watch(() => [props.visible, props.date, props.state], async () => {
     return
   }
   expanded.value = new Set()
+  showAll.value = false
   await nextTick()
   renderChart()
 })
@@ -281,147 +345,104 @@ onBeforeUnmount(disposeChart)
 
         <p v-if="!hasAnyDetail" class="day__idle">{{ t('welcomeHome.drawer.idle') }}</p>
 
-        <section v-if="reviewCards.length || reviewSessions.length" class="setting-drawer__section">
+        <section v-if="graph.rows.length" class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">
-            {{ t('welcomeHome.drawer.review') }}
-            <span class="day__count">{{ reviewCards.length }}</span>
+            {{ t('welcomeHome.drawer.flow') }}
+            <span class="day__count">{{ events.length }}</span>
           </h4>
-          <ul v-if="reviewSessions.length" class="day__list">
-            <li v-for="row in reviewSessions" :key="row.id">
-              <button type="button" @click="emit('open', itemRoute(row))">
-                <span class="day__dot" :style="{ background: moduleColor('review') }" aria-hidden="true"></span>
-                <span class="day__item-title">{{ row.title }}</span>
-                <span class="day__item-meta">{{ statusLabel(row.status) }} · {{ row.count }}</span>
-              </button>
-            </li>
-          </ul>
-          <ul class="day__list day__list--cards">
-            <li v-for="row in shown('review', reviewCards)" :key="row.card_id">
-              <button type="button" @click="emit('open', cardRoute(row.card_id))">
-                <span class="day__time">{{ clockTime(row.reviewed_at) }}</span>
-                <span class="day__item-title">{{ row.question }}</span>
-                <span class="day__tag" :class="`is-${row.rating}`">{{ ratingLabel(row.rating) }}</span>
-              </button>
-            </li>
-            <li v-if="reviewCards.length > PREVIEW" class="day__more">
-              <button type="button" @click="toggle('review')">
-                {{ expanded.has('review') ? t('welcomeHome.drawer.less') : t('welcomeHome.drawer.more', { n: reviewCards.length - PREVIEW }) }}
-              </button>
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="readingRuns.length" class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">
-            {{ t('welcomeHome.drawer.reading') }}
-            <span class="day__count">{{ readingRuns.length }}</span>
-          </h4>
-          <ul class="day__list">
-            <li v-for="row in shown('reading', readingRuns)" :key="row.run_id" class="day__group">
-              <button type="button" @click="emit('open', `/platform/reading?run_id=${encodeURIComponent(row.run_id)}`)">
-                <span class="day__dot" :style="{ background: moduleColor('reading') }" aria-hidden="true"></span>
-                <span class="day__item-title">{{ row.title }}</span>
-                <span class="day__item-meta">{{ statusLabel(row.status) }} · {{ t('welcomeHome.drawer.steps', { value: row.steps }) }}</span>
-              </button>
-              <p v-if="row.sections.length" class="day__chips">
-                <span v-for="sec in row.sections.slice(0, 6)" :key="sec.section_id" class="day__chip">
-                  {{ sec.section_id }} · {{ sec.actions }}
-                </span>
-              </p>
-              <p v-if="row.notes.questions || row.notes.conclusions || row.notes.terms || row.notes.contradictions" class="day__notes">
-                <span v-if="row.notes.questions">{{ t('welcomeHome.drawer.noteQuestion', { n: row.notes.questions }) }}</span>
-                <span v-if="row.notes.conclusions">{{ t('welcomeHome.drawer.noteConclusion', { n: row.notes.conclusions }) }}</span>
-                <span v-if="row.notes.terms">{{ t('welcomeHome.drawer.noteTerm', { n: row.notes.terms }) }}</span>
-                <span v-if="row.notes.contradictions">{{ t('welcomeHome.drawer.noteContradiction', { n: row.notes.contradictions }) }}</span>
-              </p>
-              <ul v-if="row.annotations.length" class="day__quotes">
-                <li v-for="note in row.annotations.slice(0, 2)" :key="note.id">
-                  <button type="button" @click="emit('open', note.knowledge_id
-                    ? `/platform/knowledge-bases/${encodeURIComponent(note.knowledge_id)}?knowledge_id=${encodeURIComponent(note.knowledge_id)}${note.chunk_id ? `&chunk_id=${encodeURIComponent(note.chunk_id)}` : ''}`
-                    : '/platform/reading')">
-                    「{{ note.quote }}」<span v-if="note.comment"> — {{ note.comment }}</span>
+          <div class="flow__lanes">
+            <span v-for="module in graph.lanes" :key="module" class="flow__lane">
+              <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
+                <path :d="laneMark(module)" :fill="moduleColor(module)" />
+              </svg>
+              <span>{{ moduleLabel(module) }}</span>
+            </span>
+          </div>
+          <ol class="flow" :style="{ '--flow-w': `${graph.width}px` }">
+            <li v-for="(row, index) in graph.rows" :key="row.event.id" class="flow__row">
+              <span class="flow__col">
+                <span
+                  v-if="row.railTo"
+                  class="flow__rail"
+                  :class="{ 'is-gap': row.railGap }"
+                  :style="{ left: `${laneX(row.lane)}px`, background: moduleColor(row.event.module) }"
+                ></span>
+                <svg class="flow__g" :width="graph.width" :height="ACTIVITY_ROW" aria-hidden="true">
+                  <path
+                    v-if="row.inFrom !== null"
+                    class="flow__link"
+                    :class="{ 'is-gap': row.gapBefore }"
+                    :d="activityLinkPath(row)"
+                    :stroke="moduleColor(row.event.module)"
+                    pathLength="1"
+                    :style="{ animationDelay: `${Math.min(index, 12) * 26}ms` }"
+                  />
+                  <path class="flow__node" :d="nodePath(row)" :fill="moduleColor(row.event.module)" />
+                </svg>
+              </span>
+              <div class="flow__main">
+                <div class="flow__line">
+                  <span class="flow__time">{{ clockTime(row.event.at) }}</span>
+                  <button type="button" class="flow__open" @click="emit('open', row.event.path)">
+                    {{ row.event.title }}
                   </button>
-                </li>
-              </ul>
-            </li>
-            <li v-if="readingRuns.length > PREVIEW" class="day__more">
-              <button type="button" @click="toggle('reading')">
-                {{ expanded.has('reading') ? t('welcomeHome.drawer.less') : t('welcomeHome.drawer.more', { n: readingRuns.length - PREVIEW }) }}
-              </button>
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="documents.length" class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">
-            {{ t('welcomeHome.drawer.knowledge') }}
-            <span class="day__count">{{ documents.length }}</span>
-          </h4>
-          <ul class="day__list">
-            <li v-for="row in shown('knowledge', documents)" :key="row.id">
-              <button type="button" @click="emit('open', row.knowledge_base_id
-                ? `/platform/knowledge-bases/${encodeURIComponent(row.knowledge_base_id)}?knowledge_id=${encodeURIComponent(row.id)}`
-                : '/platform/knowledge-bases')">
-                <span class="day__dot" :style="{ background: moduleColor('knowledge') }" aria-hidden="true"></span>
-                <span class="day__item-title">{{ row.title }}</span>
-                <span class="day__item-meta">{{ statusLabel(row.parse_status) }} · {{ t('welcomeHome.drawer.chunks', { value: row.chunks }) }}</span>
-              </button>
-              <p v-if="row.error_message" class="day__error-line">{{ row.error_message }}</p>
-            </li>
-            <li v-if="documents.length > PREVIEW" class="day__more">
-              <button type="button" @click="toggle('knowledge')">
-                {{ expanded.has('knowledge') ? t('welcomeHome.drawer.less') : t('welcomeHome.drawer.more', { n: documents.length - PREVIEW }) }}
-              </button>
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="chats.length" class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">
-            {{ t('welcomeHome.drawer.chat') }}
-            <span class="day__count">{{ chats.reduce((sum, row) => sum + row.questions, 0) }}</span>
-          </h4>
-          <ul class="day__list">
-            <li v-for="row in shown('chat', chats)" :key="row.session_id" class="day__group">
-              <button type="button" @click="emit('open', `/platform/chat/${encodeURIComponent(row.session_id)}`)">
-                <span class="day__dot" :style="{ background: moduleColor(row.surface === 'agent' ? 'agent' : 'chat') }" aria-hidden="true"></span>
-                <span class="day__item-title">{{ row.title }}</span>
-                <span class="day__item-meta">{{ t('welcomeHome.drawer.questions', { n: row.questions }) }}</span>
-              </button>
-              <ul v-if="row.items.length" class="day__quotes">
-                <li v-for="msg in (expanded.has(`chat:${row.session_id}`) ? row.items : row.items.slice(0, 3))" :key="msg.message_id">
-                  <button type="button" @click="emit('open', `/platform/chat/${encodeURIComponent(row.session_id)}?message_id=${encodeURIComponent(msg.message_id)}`)">
-                    <span class="day__time">{{ clockTime(msg.created_at) }}</span>{{ msg.excerpt }}
+                  <span v-if="badgeText(row.event)" class="flow__tag" :class="tagTone(row.event)">
+                    {{ badgeText(row.event) }}
+                  </span>
+                  <span v-if="metaText(row.event)" class="flow__meta">{{ metaText(row.event) }}</span>
+                  <button
+                    v-if="hasDetail(row.event)"
+                    type="button"
+                    class="flow__toggle"
+                    :aria-expanded="expanded.has(row.event.id)"
+                    :aria-label="t('welcomeHome.drawer.detailToggle')"
+                    @click="toggle(row.event.id)"
+                  >
+                    <ChevronRightIcon size="13px" aria-hidden="true" />
                   </button>
-                </li>
-                <li v-if="row.items.length > 3" class="day__more">
-                  <button type="button" @click="toggle(`chat:${row.session_id}`)">
-                    {{ expanded.has(`chat:${row.session_id}`)
-                      ? t('welcomeHome.drawer.less')
-                      : t('welcomeHome.drawer.more', { n: row.items.length - 3 }) }}
-                  </button>
-                </li>
-              </ul>
+                </div>
+                <div v-if="expanded.has(row.event.id)" class="flow__detail">
+                  <p v-if="row.event.error" class="flow__error">{{ row.event.error }}</p>
+                  <p v-if="row.event.sections?.length" class="day__chips">
+                    <span v-for="sec in row.event.sections.slice(0, 8)" :key="sec.section_id" class="day__chip">
+                      {{ sec.section_id }} · {{ sec.actions }}
+                    </span>
+                  </p>
+                  <p v-if="noteSummary(row.event)" class="day__notes">{{ noteSummary(row.event) }}</p>
+                  <ul v-if="row.event.annotations?.length" class="day__quotes">
+                    <li v-for="note in row.event.annotations" :key="note.id">
+                      <button type="button" @click="emit('open', note.knowledge_id
+                        ? `/platform/knowledge-bases/${encodeURIComponent(note.knowledge_id)}?knowledge_id=${encodeURIComponent(note.knowledge_id)}${note.chunk_id ? `&chunk_id=${encodeURIComponent(note.chunk_id)}` : ''}`
+                        : row.event.path)">
+                        「{{ note.quote }}」<span v-if="note.comment"> — {{ note.comment }}</span>
+                      </button>
+                    </li>
+                  </ul>
+                  <ul v-if="row.event.messages?.length" class="day__quotes">
+                    <li v-for="msg in row.event.messages" :key="msg.message_id">
+                      <button type="button" @click="emit('open', `${row.event.path}?message_id=${encodeURIComponent(msg.message_id)}`)">
+                        <span class="day__time">{{ clockTime(msg.created_at) }}</span>{{ msg.excerpt }}
+                      </button>
+                    </li>
+                  </ul>
+                  <p v-if="row.event.truncated" class="flow__more">{{ t('welcomeHome.drawer.truncated') }}</p>
+                </div>
+              </div>
             </li>
-            <li v-if="chats.length > PREVIEW" class="day__more">
-              <button type="button" @click="toggle('chat')">
-                {{ expanded.has('chat') ? t('welcomeHome.drawer.less') : t('welcomeHome.drawer.more', { n: chats.length - PREVIEW }) }}
-              </button>
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="skills.length" class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">
-            {{ t('welcomeHome.drawer.skills') }}
-            <span class="day__count">{{ skills.reduce((sum, row) => sum + row.count, 0) }}</span>
-          </h4>
-          <ul class="day__list">
-            <li v-for="row in skills" :key="row.skill_name">
-              <button type="button" @click="emit('open', '/platform/skills')">
-                <span class="day__dot" :style="{ background: moduleColor('skills') }" aria-hidden="true"></span>
-                <span class="day__item-title">{{ row.skill_name }}</span>
-                <span class="day__item-meta">{{ t('welcomeHome.drawer.calls', { n: row.count }) }}</span>
+          </ol>
+          <div v-if="graph.hidden" class="day__more">
+            <button type="button" @click="showAll = true">
+              {{ t('welcomeHome.drawer.more', { n: graph.hidden }) }}
+            </button>
+          </div>
+          <div v-else-if="events.length > ACTIVITY_LIMIT" class="day__more">
+            <button type="button" @click="showAll = false">{{ t('welcomeHome.drawer.less') }}</button>
+          </div>
+          <ul v-if="extras.length" class="flow__extras">
+            <li v-for="row in extras" :key="row.key">
+              <button type="button" @click="emit('open', row.path)">
+                <span class="day__dot" :style="{ background: moduleColor(row.module) }" aria-hidden="true"></span>
+                {{ t(`welcomeHome.drawer.${row.key}`, { n: row.count }) }}
               </button>
             </li>
           </ul>
@@ -654,9 +675,214 @@ onBeforeUnmount(disposeChart)
   font-size: 13px;
   color: var(--td-text-color-placeholder);
 }
+/* git 图谱活动流水：车道宽度与行高来自 landingBoard 的 ACTIVITY_* 常量 */
+.flow__lanes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 0 0 6px;
+}
+.flow__lane {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--td-text-color-secondary);
+}
+.flow {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.flow__row {
+  display: grid;
+  grid-template-columns: var(--flow-w, 78px) minmax(0, 1fr);
+}
+.flow__col {
+  position: relative;
+}
+.flow__rail {
+  position: absolute;
+  top: 15px;
+  bottom: 0;
+  width: 1.5px;
+  margin-left: -0.75px;
+  border-radius: 1px;
+  opacity: 0.5;
+}
+.flow__rail.is-gap {
+  bottom: 9px;
+}
+.flow__g {
+  display: block;
+  overflow: visible;
+}
+.flow__link {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.72;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: flow-draw 0.45s ease-out forwards;
+}
+.flow__link.is-gap {
+  stroke-dasharray: 2 3;
+  stroke-dashoffset: 0;
+  animation: none;
+  opacity: 0.45;
+}
+@keyframes flow-draw {
+  to { stroke-dashoffset: 0; }
+}
+.flow__node {
+  stroke: var(--td-bg-color-container, #ffffff);
+  stroke-width: 1;
+}
+.flow__main {
+  min-width: 0;
+  border-bottom: 1px solid var(--td-component-stroke);
+  padding-left: 2px;
+}
+.flow__row:last-child .flow__main {
+  border-bottom: 0;
+}
+.flow__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  min-width: 0;
+}
+.flow__time {
+  flex: none;
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
+  font-variant-numeric: tabular-nums;
+}
+.flow__open {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: var(--td-text-color-primary);
+  cursor: pointer;
+}
+.flow__open:hover {
+  color: var(--td-brand-color, #07c05f);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.flow__tag {
+  flex: none;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+}
+.flow__tag.is-good {
+  color: var(--td-success-color, #096d48);
+  background: color-mix(in srgb, var(--td-success-color, #096d48) 10%, transparent);
+}
+.flow__tag.is-warn {
+  color: var(--td-warning-color, #895503);
+  background: color-mix(in srgb, var(--td-warning-color, #895503) 12%, transparent);
+}
+.flow__tag.is-bad {
+  color: var(--td-error-color, #b5200d);
+  background: color-mix(in srgb, var(--td-error-color, #b5200d) 10%, transparent);
+}
+.flow__tag.is-plain {
+  color: var(--td-text-color-secondary);
+  border-color: var(--td-component-stroke);
+}
+.flow__meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
+  font-variant-numeric: tabular-nums;
+}
+.flow__toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: none;
+  padding: 2px;
+  border-radius: 3px;
+  color: var(--td-text-color-placeholder);
+  cursor: pointer;
+}
+.flow__toggle:hover {
+  color: var(--td-text-color-primary);
+  background: var(--td-bg-color-container-hover);
+}
+.flow__toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.flow__detail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 0 8px;
+}
+.flow__detail .day__chips,
+.flow__detail .day__notes,
+.flow__detail .day__quotes,
+.flow__detail .flow__error,
+.flow__detail .flow__more {
+  padding-left: 4px;
+}
+.flow__error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--td-error-color, #b5200d);
+  overflow-wrap: anywhere;
+}
+.flow__more {
+  margin: 0;
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
+}
+.flow__extras {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.flow__extras button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--td-component-stroke);
+  background: transparent;
+  border-radius: 4px;
+  padding: 4px 9px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--td-text-color-secondary);
+  cursor: pointer;
+}
+.flow__extras button:hover {
+  color: var(--td-text-color-primary);
+  border-color: var(--td-component-border);
+}
 @media (prefers-reduced-motion: reduce) {
   .day__sk {
     animation: none;
+  }
+  .flow__link {
+    animation: none;
+    stroke-dashoffset: 0;
   }
 }
 </style>

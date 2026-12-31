@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildCells,
+  activityLinkPath,
+  activityShapePath,
+  buildActivityEvents,
+  buildActivityExtras,
+  buildActivityGraph,
   buildQueueRows,
   buildRiskRows,
   buildRunRows,
@@ -16,7 +21,7 @@ import {
   moduleColor,
   startOfWeekMs,
 } from './landingBoard.ts'
-import type { DailyUsage, DashboardItem } from '@/api/dashboard'
+import type { DailyUsage, DashboardItem, DayDetail } from '@/api/dashboard'
 import type { ReadingHistoryItem } from '@/api/reading'
 import type { ReviewCard } from '@/api/review'
 
@@ -31,6 +36,22 @@ function usage(date: string, over: Partial<DailyUsage> = {}): DailyUsage {
     ...over,
   }
 }
+
+function dayDetail(over: Partial<DayDetail> = {}): DayDetail {
+  return {
+    date: '2026-12-31',
+    zone: 'Asia/Shanghai',
+    stats: usage('2026-12-31'),
+    review: { cards: [], sessions: [], truncated: false },
+    reading: [],
+    knowledge: [],
+    chats: [],
+    skills: [],
+    ...over,
+  }
+}
+
+const NOTES = { questions: 0, conclusions: 0, terms: 0, contradictions: 0, self_tests: 0, feynman: 0, annotations: 0 }
 
 test('dayTotal counts one unit per acted object and ignores skills', () => {
   assert.equal(dayTotal(usage('2026-12-30', {
@@ -197,4 +218,149 @@ test('run rows fill the card with the newest runs and flag the ones outside this
   assert.deepEqual([rows[0].read, rows[0].total, rows[0].path], [3, 4, '/platform/reading?run_id=b'])
   assert.deepEqual(buildRunRows([], weekStart), [])
   assert.equal(buildRunRows(runs, weekStart, 1)[0].key, 'b')
+})
+
+test('activity events follow time and skip objects the backend gives no clock for', () => {
+  const detail = dayDetail({
+    review: {
+      cards: [
+        { card_id: 'c1', question: 'Q1', rating: 'fuzzy', reviewed_at: '2026-12-31T09:00:00' },
+        { card_id: 'c2', question: '无时间', rating: 'easy' } as never,
+      ],
+      sessions: [{ date: '2026-12-31', kind: 'review_session', id: 's1', title: '会话', count: 4 }],
+      truncated: false,
+    },
+    reading: [{
+      run_id: 'r1', title: 'Run', status: 'finished', steps: 3,
+      sections: [
+        { section_id: 's1', actions: 2, last_at: '2026-12-31T10:30:00' },
+        { section_id: 's2', actions: 1, last_at: '2026-12-31T11:00:00' },
+      ],
+      notes: NOTES, annotations: [], annotations_truncated: false,
+    }],
+    knowledge: [{
+      id: 'd1', title: 'Doc', knowledge_base_id: 'k1', parse_status: 'completed', chunks: 12,
+      created_at: '2026-12-31T08:00:00',
+    }],
+    chats: [
+      {
+        session_id: 'h1', title: 'Chat', surface: 'chat', questions: 2, truncated: false,
+        items: [{ message_id: 'm1', excerpt: 'e', created_at: '2026-12-31T13:00:00' }],
+      },
+      { session_id: 'h2', title: '无消息', surface: 'chat', questions: 0, items: [], truncated: false },
+    ],
+    skills: [{ skill_name: 'grill', count: 3, sessions: ['h1'] }],
+  })
+  const events = buildActivityEvents(detail)
+  assert.deepEqual(
+    events.map((e) => [e.module, e.kind, e.at]),
+    [
+      ['chat', 'chat_session', '2026-12-31T13:00:00'],
+      ['reading', 'reading_run', '2026-12-31T11:00:00'],
+      ['review', 'review_card', '2026-12-31T09:00:00'],
+      ['knowledge', 'document', '2026-12-31T08:00:00'],
+    ],
+  )
+  assert.equal(events[2].path, '/platform/review?tab=cards&card=c1')
+  assert.equal(events[1].count, 3)
+  assert.deepEqual(buildActivityEvents(null), [])
+})
+
+test('agent-surface conversations get their own lane kind', () => {
+  const detail = dayDetail({
+    chats: [{
+      session_id: 'a1', title: 'Agent', surface: 'agent', questions: 1, truncated: false,
+      items: [{ message_id: 'm1', excerpt: 'e', created_at: '2026-12-31T12:00:00' }],
+    }],
+  })
+  const [event] = buildActivityEvents(detail)
+  assert.deepEqual([event.module, event.kind], ['agent', 'agent_session'])
+})
+
+test('objects without a timestamp still show up as a summary', () => {
+  const detail = dayDetail({
+    review: {
+      cards: [],
+      sessions: [
+        { date: '2026-12-31', kind: 'review_session', id: 's1', title: 'A' },
+        { date: '2026-12-31', kind: 'review_session', id: 's2', title: 'B' },
+      ],
+      truncated: false,
+    },
+    skills: [{ skill_name: 'grill', count: 3, sessions: [] }, { skill_name: 'tdd', count: 2, sessions: [] }],
+  })
+  assert.deepEqual(buildActivityExtras(detail), [
+    { key: 'extraSessions', module: 'review', count: 2, path: '/platform/review' },
+    { key: 'extraSkills', module: 'skills', count: 5, path: '/platform/skills' },
+  ])
+  assert.deepEqual(buildActivityExtras(dayDetail()), [])
+})
+
+test('graph lanes stay in module order and mark the time gaps', () => {
+  const events = buildActivityEvents(dayDetail({
+    review: {
+      cards: [{ card_id: 'c1', question: 'Q1', rating: 'fuzzy', reviewed_at: '2026-12-31T09:00:00' }],
+      sessions: [],
+      truncated: false,
+    },
+    reading: [{
+      run_id: 'r1', title: 'Run', status: 'finished', steps: 3,
+      sections: [{ section_id: 's1', actions: 1, last_at: '2026-12-31T11:00:00' }],
+      notes: NOTES, annotations: [], annotations_truncated: false,
+    }],
+    knowledge: [{
+      id: 'd1', title: 'Doc', knowledge_base_id: 'k1', parse_status: 'completed', chunks: 12,
+      created_at: '2026-12-31T08:00:00',
+    }],
+    chats: [{
+      session_id: 'h1', title: 'Chat', surface: 'chat', questions: 2, truncated: false,
+      items: [{ message_id: 'm1', excerpt: 'e', created_at: '2026-12-31T13:00:00' }],
+    }],
+  }))
+  const graph = buildActivityGraph(events)
+  assert.deepEqual(graph.lanes, ['review', 'reading', 'knowledge', 'chat'])
+  assert.deepEqual(
+    graph.rows.map((r) => [r.lane, r.inFrom, r.gapBefore, r.railTo, r.railGap]),
+    [
+      [3, null, false, true, true], // 13:00 → 11:00 已过断档阈值
+      [1, 3, true, true, true], // 11:00 → 09:00 同上
+      [0, 1, true, true, false], // 09:00 → 08:00 在阈值内，竖线不断
+      [2, 0, false, false, false],
+    ],
+  )
+  assert.equal(graph.hidden, 0)
+  assert.ok(graph.width > graph.lanes.length * 20)
+  assert.equal(buildActivityGraph(events, 2).hidden, 2)
+})
+
+test('lane links are straight inside one lane and curved across lanes', () => {
+  const events = buildActivityEvents(dayDetail({
+    review: {
+      cards: [
+        { card_id: 'c1', question: 'A', rating: 'easy', reviewed_at: '2026-12-31T10:00:00' },
+        { card_id: 'c2', question: 'B', rating: 'easy', reviewed_at: '2026-12-31T09:00:00' },
+      ],
+      sessions: [],
+      truncated: false,
+    },
+  }))
+  const graph = buildActivityGraph(events)
+  const [first, second] = graph.rows
+  assert.equal(first.inFrom, null)
+  assert.equal(second.inFrom, 0)
+  assert.equal(activityLinkPath(first), '')
+  // 同车道：所有 x 坐标相同，三次曲线退化成竖线
+  const link = activityLinkPath(second)
+  const xs = link.match(/-?\d+(\.\d+)?/g)!.filter((_, i) => i % 2 === 0)
+  assert.equal(new Set(xs).size, 1)
+  assert.ok(link.startsWith('M'))
+  assert.ok(link.includes('C'))
+})
+
+test('node shapes differ per event kind so colour is never the only cue', () => {
+  const paths = (['review_card', 'reading_run', 'document', 'chat_session', 'agent_session'] as const)
+    .map((kind) => activityShapePath(kind, 10, 15, 5))
+  assert.equal(new Set(paths).size, 5)
+  assert.ok(paths[0].includes('a 5 5'))
+  assert.ok(paths[1].startsWith('M 10 10'))
 })
