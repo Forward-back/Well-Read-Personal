@@ -16,6 +16,8 @@ const DOC_RULE = /^docs\/0[1-3]-/
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', '__pycache__', '.venv', 'venv', 'site-packages', '.pytest_cache', 'vendor'])
 // 历史归档保留原貌，不校验状态措辞。
 const ARCHIVE_PREFIX = 'docs/04-历史归档/'
+// 归档内部的旧链接只作追溯线索（见 docs/04-历史归档/归档索引.md §6），不做当前导航，因此也不校验可达性。
+const SKIP_LINK_CHECK = ARCHIVE_PREFIX
 const LINK = /(\[[^\]]*\]\()([^)\s]+)(\))/g
 
 function walkMarkdown(dir, out) {
@@ -108,6 +110,7 @@ for (const abs of files) {
         }
       }
     }
+    if (rel.startsWith(SKIP_LINK_CHECK) && !rel.endsWith('归档索引.md')) return
     LINK.lastIndex = 0
     let match
     while ((match = LINK.exec(line))) {

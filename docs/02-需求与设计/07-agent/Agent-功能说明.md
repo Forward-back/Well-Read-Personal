@@ -31,7 +31,7 @@ Agent 页面使用独立工作台，不套 1200px 内容容器；外层仍用共
    - 中：编辑器 / Diff。文档标签、面包屑、行号、插入块、行级增删、版本提示。
    - 右：Agent 对话面板（392px 基准，可拖拽/折叠）。会话头部、角色/范围 chips、消息、工具卡、Diff 预览、待确认卡、输入区。
 
-原型仅表达布局与组件；智能体工作台是页面级高对比例外——亮色按 VS Code `Default High Contrast Light`、暗色按 GitHub Primer `dark-high-contrast`（纸面、抬高面、边框与主操作色可在「设置 → UI 设置 → 详情页外观」单独控制，仅亮色），不并入全站 Linear/暖色 token，例外不外溢到其他页面。窄屏（<1100px）先隐藏对话面板并提供展开入口；<760px 文档树收起，编辑器单列。
+原型仅表达布局与组件；智能体工作台是页面级高对比例外（色板与可调范围见[界面规范](../00-通用与界面/界面规范.md) §3.1「智能体配色」条目），不并入全站 Linear token，例外不外溢到其他页面。窄屏（<1100px）先隐藏对话面板并提供展开入口；<760px 文档树收起，编辑器单列。
 
 ## 3. 交互模型
 
@@ -51,7 +51,7 @@ Agent 页面使用独立工作台，不套 1200px 内容容器；外层仍用共
 | L2 结构变更 | 拆分/合并文档、前向回滚；跨文档回链/批量改写未开放 | `dry_run` 返回 Diff + `pending_task_id`；用户确认后签发 `confirm_token`，`apply_change` 成功才 commit |
 | L3 高风险 | 删除、覆盖全文、恢复；彻底删除仅回收站人工操作 | 同 L2，且需二次确认并明确影响范围 |
 
-写入模式（2026-12-02 已实现，迁移 17）：会话级三档——计划模式（只读 + 可编辑执行计划）、写入前确认（默认，所有写入先确认）、完全权限（L1 直接执行，L2/L3 仍确认）；详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
+写入模式为会话级三档（2026-12-02 已实现，迁移 17）：三档的名称、行为与风险分级只在[Agent 写入模式与计划文档](Agent写入模式与计划文档.md) 维护，决策依据 [ADR 0014](../../06-架构决策/0014-Agent会话级三档写入模式.md)。
 
 确认规则：
 
@@ -159,7 +159,7 @@ Diff 卡使用行级增删、上下文折叠与统计；点击行可定位编辑
 
 - 左栏第七项与 `/platform/agent`；PageTopbar；文档树/编辑器/对话三栏，页头下三栏齐平全宽，左树固定，中/右可独立折叠并全收起，中右边界可拖拽并持久化。
 - 对话栏竖向时间线（圆点颜色编码角色/状态/板块），Agent 回答无气泡、用户消息右对齐透明蓝框；对话头用问答 robot 图标并命名 Gaze。
-- 亮色 VS Code High Contrast Light，暗色 GitHub Primer dark-high-contrast；UI 设置含「智能体工作台」纸面/抬高面/边框与主操作色（仅亮色）；「边框」未单独设置时默认跟随主操作色（线条/分隔线随主色，显式设置边框色仍覆盖）。
+- UI 设置含「智能体工作台」纸面/抬高面/边框与主操作色（仅亮色）；「边框」未单独设置时默认跟随主操作色（线条/分隔线随主色，显式设置边框色仍覆盖）。配色基线见[界面规范](../00-通用与界面/界面规范.md) §3.1「智能体配色」条目。
 - 第 2 批（2026-11-29）：文件树按知识库文件夹树严格层级，多库显示库根并保留折叠状态；PageTopbar 仅留编辑器/对话折叠，新建/历史在对话头、版本在编辑器标签行；编辑器标签行与对话头统一 40px；工具输出卡最宽为对话内容区 70%，读取文档工具卡只显示摘要行；模型选择器弹层使用 Agent 主操作色（亮 `#0F4A85`、暗 `#74B9FF`）。
 
 token 与例外规则见[界面规范](../00-通用与界面/界面规范.md) §3.1；细节见[2026-11-27 阶段记录](../../03-进度与交接/阶段记录/2026-11-27-Agent视觉对齐.md)与[第 2 批阶段记录](../../03-进度与交接/阶段记录/2026-11-29-Agent视觉回归第2批.md)。
@@ -169,7 +169,7 @@ token 与例外规则见[界面规范](../00-通用与界面/界面规范.md) §
 - 会话与消息：复用 chat `sessions`/`messages` + `surface='agent'`（迁移 11），问答/精读列表排除 Agent 会话；会话可选模型（KnowledgeQA，存 `summary_model_id`）。
 - 流式：`POST /api/v1/agent-workspace/sessions/:id/messages` 复用 ReAct 引擎与 AgentStreamHandler 事件（agent_query/thinking/tool_call/tool_result/answer/complete/error）。
 - 工具面：L0 `list_documents`/`list_folders`/`get_document`/`search_documents`/`extract_knowledge_points`/`use_skill`/`web_fetch`；L1 `edit_document_section`（replace/append/prepend/delete，自动提交版本）与 `create_document`；L2 `split`/`merge`/`revert`；L3 `delete`/`restore`/`overwrite`，L2/L3 均先 dry-run。不限制每回合 L1 编辑次数（2026-12-01），失控循环由引擎 MaxIterations 上限兜底。
-- 写入模式（2026-12-02 已实现，2026-12-03 镜像核验）：会话级三档，迁移 17；设置页存新会话默认，输入栏切换并随会话持久化；跨回合开放 pending 阻塞同文档新写入，驳回/过期落终态 system 消息；计划绑定的 pending 在外部更新后确认返回 409、步骤 blocked。详见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
+- 写入模式（2026-12-02 已实现，2026-12-03 镜像核验，迁移 17）：设置页存新会话默认，输入栏切换并随会话持久化；跨回合开放 pending 阻塞同文档新写入，驳回/过期落终态 system 消息；计划绑定的 pending 在外部更新后确认返回 409、步骤 blocked。三档定义见[Agent 写入模式与计划文档](Agent写入模式与计划文档.md)。
 - 实时刷新与草稿冲突（2026-12-02）：SSE 变更刷新目录/当前文档并对其余文档弹 toast，窗口焦点补校验；草稿与外部改动冲突走服务端锁定、冲突快照、双入口分屏合并与「让 Gaze 合并」，不再只在提交时报 409 删草稿。
 - 版本：扩展 `doc_versions` 快照链（迁移 11 审计列 `session_id/message_id/tool_name`），版本对话框支持列表、对比与任意版本回滚；工具卡支持「撤销本次修改」。2026-12-27：回滚统一走全文替换管线（目标版本启用分块拼 Markdown → 全量重切新 chunk ID → 清 `chunk_revisions` → 新 `rollback` 版本 → 重建文档图/发布入库/异步全量重生成辅助问题），界面回滚、Agent L2 `revert_document` 与 L1 撤销共用，不再还原旧 chunk ID；旧 `ApplyDocVersionRollback` 路径已删除。
 - 写后索引：每次 L1 全文重切分、单事务替换 chunk 集与快照；`PublishKnowledgeChange` 等待 ≤5s 转后台，入库状态在工具卡与编辑器可见。
