@@ -2,14 +2,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildCells,
+  buildQueueRows,
+  buildRiskRows,
+  buildWeekReading,
+  QUEUE_ROW_LIMIT,
+  RISK_ROW_LIMIT,
   dayMarks,
   dayTotal,
   itemModule,
   itemRoute,
   levelOf,
   moduleColor,
+  startOfWeekMs,
 } from './landingBoard.ts'
 import type { DailyUsage, DashboardItem } from '@/api/dashboard'
+import type { ReadingHistoryItem } from '@/api/reading'
+import type { ReviewCard } from '@/api/review'
 
 function usage(date: string, over: Partial<DailyUsage> = {}): DailyUsage {
   return {
@@ -90,4 +98,87 @@ test('itemModule maps kinds onto the locked module colours', () => {
   assert.equal(itemModule({ kind: 'review_session' } as DashboardItem), 'review')
   assert.equal(itemModule({ kind: 'document' } as DashboardItem), 'knowledge')
   assert.equal(itemModule({ kind: 'agent_session' } as DashboardItem), 'agent')
+})
+
+const t = (key: string) => key
+
+function card(id: string, over: Partial<ReviewCard> = {}): ReviewCard {
+  return {
+    id,
+    question: `题干 ${id}`,
+    answer: '',
+    status: 'learning',
+    group_id: 'g1',
+    review_level: 2,
+    stability: 4,
+    forget_streak: 0,
+    due_at: '2026-12-31T10:00:00Z',
+    lapses: 0,
+    review_count: 3,
+    interval_days: 4,
+    reps: 3,
+    ...over,
+  } as ReviewCard
+}
+
+test('risk rows keep only backend-flagged cards, severe first, capped', () => {
+  const rows = buildRiskRows([
+    card('ok', { vulnerability: 'observe' }),
+    card('warn1', { vulnerability: 'warning', due_at: '2027-01-02T00:00:00Z' }),
+    card('sev1', { vulnerability: 'severe', vulnerability_reason: '', due_at: '2027-01-05T00:00:00Z' }),
+    card('sev2', { vulnerability: 'severe', due_at: '2027-01-01T00:00:00Z' }),
+    card('none'),
+  ], t)
+  assert.deepEqual(rows.map((r) => r.key), ['sev2', 'sev1', 'warn1'])
+  assert.equal(rows[0].severe, true)
+  // 后端没给原因时用文案兜底，不让副信息空着
+  assert.equal(rows[1].reason, 'welcomeHome.risk.fallback')
+  assert.equal(rows[0].path, '/platform/review?card=sev2')
+  assert.equal(buildRiskRows(Array.from({ length: 9 }, (_, i) => card(`c${i}`, { vulnerability: 'warning' })), t).length, RISK_ROW_LIMIT)
+})
+
+test('queue rows sort by due time and pass the review level through', () => {
+  const rows = buildQueueRows([
+    card('late', { due_at: '2027-01-09T00:00:00Z', review_level: 4 }),
+    card('soon', { due_at: '2026-12-31T06:00:00Z', review_level: 0 }),
+  ], 5)
+  assert.deepEqual(rows.map((r) => [r.key, r.level]), [['soon', 0], ['late', 4]])
+  assert.equal(buildQueueRows(Array.from({ length: 8 }, (_, i) => card(`q${i}`)), QUEUE_ROW_LIMIT).length, QUEUE_ROW_LIMIT)
+})
+
+test('week window starts on Monday local time', () => {
+  // 2026-12-31 是周四，本周起点应为 2026-12-28 周一 00:00
+  const weekStart = startOfWeekMs(new Date('2026-12-31T15:30:00').getTime())
+  assert.equal(new Date(weekStart).getDay(), 1)
+  assert.equal(new Date(weekStart).getHours(), 0)
+  assert.equal(weekStart, new Date('2026-12-28T00:00:00').getTime())
+  // 周日归属于上一周（周一制）
+  assert.equal(startOfWeekMs(new Date('2027-01-03T09:00:00').getTime()), new Date('2026-12-28T00:00:00').getTime())
+})
+
+test('week reading ignores runs from earlier weeks', () => {
+  const weekStart = new Date('2026-12-28T00:00:00').getTime()
+  const runs = [
+    { id: 'old', title: '旧', updated_at: '2026-12-27T23:59:59', read_sections: 9, total_sections: 9 },
+    { id: 'mon', title: '周一', updated_at: '2026-12-28T10:00:00', read_sections: 2, total_sections: 5 },
+    { id: 'wed', title: '周三', updated_at: '2026-12-30T10:00:00', read_sections: 3, total_sections: 4 },
+  ] as unknown as ReadingHistoryItem[]
+  const week = buildWeekReading(runs, weekStart, t)
+  assert.deepEqual([week.runs, week.sections, week.activeDays], [2, 5, 2])
+  assert.equal(week.latestTitle, '周三')
+  assert.equal(week.progress, '3/4')
+  assert.equal(week.latestPath, '/platform/reading?run_id=wed')
+  const empty = buildWeekReading([runs[0]], weekStart, t)
+  assert.equal(empty.runs, 0)
+  // A-form：本周无记录但历史有 run 时，卡片退到「上次那条」，不能空着。
+  assert.equal(empty.inWeek, false)
+  assert.equal(empty.latestTitle, '旧')
+  assert.equal(empty.latestPath, '/platform/reading?run_id=old')
+  assert.equal(empty.lastSeenAt, '2026-12-27T23:59:59')
+  assert.equal(empty.progress, '9/9')
+  const none = buildWeekReading([], weekStart, t)
+  assert.equal(none.inWeek, false)
+  assert.equal(none.latestTitle, 'welcomeHome.weekReading.none')
+  assert.equal(none.latestPath, '/platform/reading')
+  assert.equal(none.lastSeenAt, null)
 })

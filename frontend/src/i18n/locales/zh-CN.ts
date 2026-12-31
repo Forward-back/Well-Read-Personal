@@ -7356,15 +7356,53 @@ export default {
       dueLabel: '待复习',
       dueHint: '今日已完成 {done} · 队列上限 {limit}',
       dueEnter: '去复习',
-      newLabel: '新卡',
-      newHint: '每日新卡上限 {limit}',
-      newEnter: '排新卡',
       ingestLabel: '入库异常',
       ingestHint: '处理中 {processing} · 解析失败 {failed}',
       ingestEnter: '看知识库',
       streakLabel: '连续天数',
       streakHint: '卡片总量 {cards} 张',
-      streakEnter: '看趋势'
+      streakEnter: '看趋势',
+      unavailable: '暂不可用'
+    },
+    risk: {
+      title: '遗忘风险',
+      kpiLabel: '遗忘风险',
+      kpiHint: '{count} 张卡正在被忘掉',
+      kpiEnter: '先救这几张',
+      empty: '本轮没有明显风险',
+      more: '全部 {n} 张',
+      severe: '高危',
+      warning: '将忘',
+      untitled: '（无题干）',
+      fallback: '到期未复习',
+      error: '风险卡读取失败',
+      retry: '重试',
+      aria: '遗忘风险卡，点开看今天最该复习的几张'
+    },
+    queue: {
+      title: '待复习队列',
+      empty: '队列已清空',
+      more: '进入队列',
+      level: 'L{n}',
+      foot: '今日已完成 {done} · 待复习 {total}',
+      error: '队列读取失败',
+      retry: '重试',
+      aria: '待复习队列前几张，点条目直接打开该卡'
+    },
+    weekReading: {
+      title: '本周精读',
+      empty: '本周还没读章节',
+      none: '本周无记录',
+      sections: '章',
+      meta: '{runs} 个任务 · {days} 天有记录',
+      start: '开始精读',
+      barAria: '最近任务已读 {done} 章，共 {total} 章',
+      stale: '本周无记录 · 上次 {date}',
+      lastSections: '已读 {n} 章',
+      aria: '本周精读进度，点开最近一个精读任务'
+    },
+    band: {
+      aria: '决策条：遗忘风险、待复习队列与本周精读'
     },
     resume: {
       title: '继续',

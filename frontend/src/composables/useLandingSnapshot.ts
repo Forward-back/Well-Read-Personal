@@ -9,7 +9,7 @@
  * 纯函数（阈值色、时间格式化、继续列表组装）单独导出，便于 `node --test` 覆盖。
  */
 import { computed, ref } from 'vue'
-import { getReviewQueue, getReviewStats } from '@/api/review'
+import { getReviewQueue, getReviewStats, listReviewCards } from '@/api/review'
 import type { ReviewCard, ReviewDueForecast } from '@/api/review'
 import { listKnowledgeBases, listKnowledgeFiles } from '@/api/knowledge-base'
 import { listKnowledgeTrash } from '@/api/knowledge-base/trash'
@@ -183,6 +183,18 @@ export function buildResumeRows(input: {
     .slice(0, 8)
 }
 
+import {
+  DUE_CARD_LIMIT,
+  buildQueueRows,
+  buildRiskRows,
+  buildWeekReading,
+  startOfWeekMs,
+} from './landingBoard'
+import type { QueueRow, RiskRow, WeekReading } from './landingBoard'
+
+export { DUE_CARD_LIMIT, RISK_ROW_LIMIT, QUEUE_ROW_LIMIT } from './landingBoard'
+export { buildQueueRows, buildRiskRows, buildWeekReading, startOfWeekMs } from './landingBoard'
+export type { QueueRow, RiskRow, WeekReading } from './landingBoard'
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : []
 }
@@ -206,6 +218,9 @@ export function useLandingSnapshot(translate: Translate) {
   const readingRuns = ref<ReadingHistoryItem[]>([])
   const sessions = ref<Array<{ id: string; title?: string; updated_at?: string; created_at?: string; reading_run_id?: string }>>([])
   const bases = ref<Array<{ id: string; name?: string; knowledge_count?: number; updated_at?: string; created_at?: string }>>([])
+  /** `/review/cards?due_only` 的卡，带 `vulnerability`，供遗忘风险与队列预览共用。 */
+  const dueCardDetails = ref<ReviewCard[]>([])
+  const cardsState = ref<BlockState>('loading')
 
   const resumeRows = computed(() => buildResumeRows({
     reading: readingRuns.value,
@@ -214,19 +229,28 @@ export function useLandingSnapshot(translate: Translate) {
     bases: bases.value,
   }, translate, Date.now()))
 
+  const riskRows = computed(() => buildRiskRows(dueCardDetails.value, translate))
+  const queueRows = computed(() => buildQueueRows(dueCardDetails.value))
+  const weekReading = computed(() => buildWeekReading(readingRuns.value, startOfWeekMs(Date.now()), translate))
+  /** 风险卡总数（不是被截断后的 riskRows 长度），供 KPI 数字与「全部 n 张」用。 */
+  const riskTotal = computed(() => dueCardDetails.value.filter(
+    (card) => card.vulnerability === 'severe' || card.vulnerability === 'warning',
+  ).length)
+
   async function load(): Promise<void> {
     refreshing.value = true
     const startedAt = Date.now()
 
     const queueCall = getReviewQueue()
     const statsCall = getReviewStats(30)
+    const cardsCall = listReviewCards({ due_only: true, limit: DUE_CARD_LIMIT })
     const basesCall = listKnowledgeBases()
     const readingCall = listReadingHistory(20)
     const sessionsCall = getSessionsList(1, 6)
     const trashCall = listKnowledgeTrash({ page: 1, page_size: 1 })
 
-    const [queueRes, statsRes, basesRes, readingRes, sessionsRes, trashRes] = await Promise.allSettled([
-      queueCall, statsCall, basesCall, readingCall, sessionsCall, trashCall,
+    const [queueRes, statsRes, cardsRes, basesRes, readingRes, sessionsRes, trashRes] = await Promise.allSettled([
+      queueCall, statsCall, cardsCall, basesCall, readingCall, sessionsCall, trashCall,
     ])
 
     // ── 复习 ──────────────────────────────────────────────────────────────
@@ -306,6 +330,16 @@ export function useLandingSnapshot(translate: Translate) {
       : []
     resumeState.value = readingRes.status === 'fulfilled' || sessionsRes.status === 'fulfilled' || basesRes.status === 'fulfilled' ? 'ready' : 'error'
 
+    // ── 待复习卡明细（风险 + 队列预览共用一次请求） ──────────────────────
+    if (cardsRes.status === 'fulfilled') {
+      dueCardDetails.value = asArray<ReviewCard>(cardsRes.value?.data)
+      cardsState.value = 'ready'
+    } else {
+      // 接口挂了退回队列接口里的 due 数组：没有 vulnerability，风险卡会显示为空并标注不可用。
+      dueCardDetails.value = dueCards.value
+      cardsState.value = 'error'
+    }
+
     loadedAt.value = startedAt
     refreshing.value = false
   }
@@ -321,6 +355,11 @@ export function useLandingSnapshot(translate: Translate) {
     refreshing,
     dueCards,
     newCards,
+    riskRows,
+    riskTotal,
+    queueRows,
+    weekReading,
+    cardsState,
     refresh: load,
   }
 }

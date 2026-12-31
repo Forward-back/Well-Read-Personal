@@ -63,7 +63,7 @@
         </header>
 
         <!-- 今日四个决策位 -->
-        <section class="kpis" :aria-busy="reviewState === 'loading'">
+        <section class="kpis" data-radius-exception :aria-busy="reviewState === 'loading'">
           <button
             v-for="kpi in kpis"
             :key="kpi.key"
@@ -72,7 +72,14 @@
             type="button"
             @click="go(kpi.path)"
           >
+            <span class="kpi__ico" aria-hidden="true">
+              <component :is="kpi.icon" size="15px" />
+            </span>
             <span class="kpi__label">{{ kpi.label }}</span>
+            <span class="kpi__go">
+              {{ kpi.enter }}
+              <ChevronRightIcon size="13px" aria-hidden="true" />
+            </span>
             <span class="kpi__value">
               <template v-if="kpi.value !== null">
                 <MagicNumberTicker :value="kpi.value" :duration="0.9" :color="kpiColor(kpi.tone)" />
@@ -83,14 +90,121 @@
               <template v-if="kpi.hint">{{ kpi.hint }}</template>
               <span v-else class="sk sk--line" aria-hidden="true"></span>
             </span>
-            <span class="kpi__go">
-              {{ kpi.enter }}
-              <ChevronRightIcon size="13px" aria-hidden="true" />
-            </span>
           </button>
         </section>
 
-        <div class="board-grid">
+        <!-- 决策条：遗忘风险 / 待复习队列预览 / 本周精读。三张同族卡，只答「现在做什么」。 -->
+        <section class="band" data-radius-exception :aria-label="$t('welcomeHome.band.aria')">
+          <section class="panel panel--risk" :aria-label="$t('welcomeHome.risk.aria')">
+            <header class="panel__head">
+              <h2 class="panel__title">{{ $t('welcomeHome.risk.title') }}</h2>
+              <button class="panel__more" type="button" @click="go('/platform/review')">
+                {{ $t('welcomeHome.risk.more', { n: riskTotal }) }}
+                <ChevronRightIcon size="13px" aria-hidden="true" />
+              </button>
+            </header>
+            <div v-if="cardsState === 'loading'" class="panel__body">
+              <div v-for="n in 3" :key="n" class="sk sk--row" aria-hidden="true"></div>
+            </div>
+            <div v-else-if="cardsState === 'error'" class="panel__body">
+              <p class="state state--error">{{ $t('welcomeHome.risk.error') }}</p>
+              <button class="link-btn" type="button" @click="doRefresh">{{ $t('welcomeHome.resume.retry') }}</button>
+            </div>
+            <div v-else-if="!riskRows.length" class="panel__body">
+              <p class="state">{{ $t('welcomeHome.risk.empty') }}</p>
+            </div>
+            <ul v-else class="risk">
+              <li v-for="row in riskRows" :key="row.key" class="risk__row">
+                <span class="risk__tag" :class="row.severe ? 'is-severe' : 'is-warn'">
+                  {{ row.severe ? $t('welcomeHome.risk.severe') : $t('welcomeHome.risk.warning') }}
+                </span>
+                <button class="risk__main" type="button" @click="go(row.path)">
+                  <span class="risk__q">{{ row.title }}</span>
+                  <span class="risk__reason">{{ row.reason }}</span>
+                </button>
+                <span class="risk__time">{{ relativeTime(row.dueAt) }}</span>
+              </li>
+            </ul>
+          </section>
+
+          <section class="panel panel--queue" :aria-label="$t('welcomeHome.queue.aria')">
+            <header class="panel__head">
+              <h2 class="panel__title">{{ $t('welcomeHome.queue.title') }}</h2>
+              <button class="panel__more" type="button" @click="go('/platform/review')">
+                {{ $t('welcomeHome.queue.more') }}
+                <ChevronRightIcon size="13px" aria-hidden="true" />
+              </button>
+            </header>
+            <div v-if="cardsState === 'loading'" class="panel__body">
+              <div v-for="n in 4" :key="n" class="sk sk--row" aria-hidden="true"></div>
+            </div>
+            <div v-else-if="!queueRows.length" class="panel__body">
+              <p class="state">{{ $t('welcomeHome.queue.empty') }}</p>
+            </div>
+            <ol v-else class="queue">
+              <li v-for="(row, index) in queueRows" :key="row.key" class="queue__row">
+                <span class="queue__no">{{ index + 1 }}</span>
+                <button class="queue__main" type="button" :title="row.title" @click="go(`/platform/review?card=${encodeURIComponent(row.key)}`)">
+                  <span class="queue__q">{{ row.title }}</span>
+                </button>
+                <span class="queue__lvl">{{ $t('welcomeHome.queue.level', { n: row.level }) }}</span>
+              </li>
+            </ol>
+            <footer v-if="review && queueRows.length" class="panel__foot">
+              {{ $t('welcomeHome.queue.foot', { done: review.completedToday, total: review.due }) }}
+            </footer>
+          </section>
+
+          <section class="panel panel--week" :aria-label="$t('welcomeHome.weekReading.aria')">
+            <header class="panel__head">
+              <h2 class="panel__title">{{ $t('welcomeHome.weekReading.title') }}</h2>
+            </header>
+            <div v-if="resumeState === 'loading'" class="panel__body">
+              <div class="sk sk--value" aria-hidden="true"></div>
+              <div class="sk sk--line" aria-hidden="true"></div>
+            </div>
+            <div v-else-if="!weekReading.runs && !weekReading.lastSeenAt" class="panel__body">
+              <p class="state">{{ $t('welcomeHome.weekReading.none') }}</p>
+              <button class="btn" type="button" @click="go('/platform/reading')">{{ $t('welcomeHome.weekReading.start') }}</button>
+            </div>
+            <div v-else-if="!weekReading.runs" class="panel__body">
+              <p class="week__stale">{{ $t('welcomeHome.weekReading.stale', { date: shortDate(weekReading.lastSeenAt!) }) }}</p>
+              <button class="week__latest" type="button" @click="go(weekReading.latestPath)">
+                <span class="week__latest-title">{{ weekReading.latestTitle }}</span>
+                <span class="week__latest-meta">
+                  {{ $t('welcomeHome.weekReading.lastSections', { n: weekReading.latestRead }) }} · {{ weekReading.progress }}
+                </span>
+              </button>
+            </div>
+            <template v-else>
+              <button class="week__main" type="button" @click="go(weekReading.latestPath)">
+                <span class="week__value">
+                  <MagicNumberTicker :value="weekReading.sections" :duration="0.9" color="var(--kb-ink)" />
+                  <span class="week__unit">{{ $t('welcomeHome.weekReading.sections') }}</span>
+                </span>
+                <span class="week__meta">
+                  {{ $t('welcomeHome.weekReading.meta', { runs: weekReading.runs, days: weekReading.activeDays }) }}
+                </span>
+              </button>
+              <div
+                v-if="weekProgress"
+                class="week__bar"
+                role="img"
+                :aria-label="$t('welcomeHome.weekReading.barAria', { done: weekProgress.done, total: weekProgress.total })"
+              >
+                <span class="week__bar-fill" :style="{ width: `${weekProgress.pct}%` }"></span>
+              </div>
+              <footer class="panel__foot week__foot">
+                <span class="week__latest" :title="weekReading.latestTitle">{{ weekReading.latestTitle }}</span>
+                <span class="week__progress">{{ weekReading.progress }}</span>
+              </footer>
+            </template>
+          </section>
+        </section>
+
+        <!-- 首页看板按 ADR 0020 的页面级例外取 C 案圆角块（格子 8px、卡面 12px）：
+             审计脚本靠 data-radius-exception 跳过这段，其余元素仍受 ≤4px 约束。 -->
+        <div class="board-grid" data-radius-exception>
           <!-- 主视觉：近 N 天投入日历板 -->
           <section class="panel panel--cal">
             <header class="panel__head">
@@ -127,7 +241,12 @@
                 @keydown="onGridKeydown"
               >
                 <template v-for="cell in cells" :key="cell.date">
-                  <span v-if="cell.date.startsWith('pad')" class="cal__cell is-pad" aria-hidden="true"></span>
+                  <span
+                    v-if="cell.date.startsWith('pad')"
+                    class="cal__cell is-pad"
+                    :style="cellStyle(cell)"
+                    aria-hidden="true"
+                  ></span>
                   <span
                     v-else
                     class="cal__cell"
@@ -268,7 +387,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -276,11 +395,15 @@ import {
   ChartIcon,
   ChatIcon,
   ChevronRightIcon,
+  ErrorTriangleIcon,
+  FileAddIcon,
+  FlagIcon,
   FolderIcon,
   LinkIcon,
   RefreshIcon,
   SearchIcon,
   StarIcon,
+  TimeIcon,
 } from 'tdesign-icons-vue-next'
 import { useMenuStore } from '@/stores/menu'
 import { useCommandPaletteStore } from '@/stores/commandPalette'
@@ -333,6 +456,11 @@ const {
   loadedAt,
   refreshing,
   refresh,
+  riskRows,
+  riskTotal,
+  queueRows,
+  weekReading,
+  cardsState,
 } = useLandingSnapshot(translate)
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -356,6 +484,7 @@ interface KpiCard {
   tone: 'neutral' | 'warn' | 'danger'
   enter: string
   path: string
+  icon: Component
 }
 
 const kpis = computed<KpiCard[]>(() => {
@@ -374,15 +503,7 @@ const kpis = computed<KpiCard[]>(() => {
       tone: r ? toneForDue(r.due) : 'neutral',
       enter: translate('welcomeHome.kpi.dueEnter'),
       path: '/platform/review',
-    },
-    {
-      key: 'new',
-      label: translate('welcomeHome.kpi.newLabel'),
-      value: r ? r.newCount : null,
-      hint: r ? translate('welcomeHome.kpi.newHint', { limit: r.newLimit }) : '',
-      tone: 'neutral',
-      enter: translate('welcomeHome.kpi.newEnter'),
-      path: '/platform/review',
+      icon: TimeIcon,
     },
     {
       key: 'ingest',
@@ -397,6 +518,20 @@ const kpis = computed<KpiCard[]>(() => {
       tone: i ? toneForFailed(i.failed, i.failedKnown) : 'neutral',
       enter: translate('welcomeHome.kpi.ingestEnter'),
       path: '/platform/knowledge-bases',
+      icon: FileAddIcon,
+    },
+    {
+      // owner A 案：风险排在入库异常之后，前三位是「今天做多少 / 有没有卡住 / 哪些快忘」。
+      key: 'risk',
+      label: translate('welcomeHome.risk.kpiLabel'),
+      value: cardsState.value === 'loading' ? null : riskTotal.value,
+      hint: cardsState.value === 'error'
+        ? translate('welcomeHome.kpi.unavailable')
+        : translate('welcomeHome.risk.kpiHint', { count: riskTotal.value }),
+      tone: riskTotal.value > 0 ? 'danger' : 'neutral',
+      enter: translate('welcomeHome.risk.kpiEnter'),
+      path: '/platform/review',
+      icon: ErrorTriangleIcon,
     },
     {
       key: 'streak',
@@ -406,6 +541,7 @@ const kpis = computed<KpiCard[]>(() => {
       tone: toneForStreak(),
       enter: translate('welcomeHome.kpi.streakEnter'),
       path: '/platform/review',
+      icon: FlagIcon,
     },
   ]
   if (loading(reviewState.value) || loading(ingestState.value)) {
@@ -448,9 +584,27 @@ const kpiColor = (tone: KpiCard['tone']) =>
       ? 'var(--td-warning-color, #895503)'
       : 'var(--kb-ink)'
 
+/** 本周精读的进度条只画最近一次 run 的章节比例，不伪造总进度。 */
+const weekProgress = computed(() => {
+  const w = weekReading.value
+  if (!w || w.latestTotal <= 0) return null
+  const done = Math.min(w.latestRead, w.latestTotal)
+  return { done, total: w.latestTotal, pct: Math.round((done / w.latestTotal) * 100) }
+})
+
 // 相对时间以数据加载时刻为基准，刷新时一起前移。
 const nowTick = ref(Date.now())
 const relativeTime = (iso: string | null) => formatRelative(iso, nowTick.value, translate)
+
+/** 抽屉/卡片里显示「上次记录 3月18日」这类短日期，不带年份除非跨年。 */
+const shortDate = (iso: string) => {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const sameYear = date.getFullYear() === new Date(nowTick.value).getFullYear()
+  return new Intl.DateTimeFormat(undefined, sameYear
+    ? { month: 'short', day: 'numeric' }
+    : { year: 'numeric', month: 'short', day: 'numeric' }).format(date)
+}
 
 // ── 日历板 ────────────────────────────────────────────────────────────────
 const RANGE_KEY = 'wr_landing_range'
@@ -586,6 +740,8 @@ const cellStyle = (cell: BoardCell) => ({
     : cell.level === 0
       ? CAL_TINT[0]
       : `color-mix(in srgb, ${cell.marks[0]?.color ?? 'var(--kb-ink)'} ${CAL_TINT[cell.level]}, transparent)`,
+  // 周末分隔：栅格第 6 轨是 6px 空轨，周六/周日落到第 7、8 列。
+  gridColumn: cell.weekday < 5 ? cell.weekday + 1 : cell.weekday + 2,
 })
 
 function pickCell(cell: BoardCell): void {
@@ -899,53 +1055,66 @@ watch(locale, () => void loadBoard())
   cursor: default;
 }
 
-/* ---------- 今日决策位 ---------- */
+/* ---------- 今日决策位（C 案：四张独立卡 + 图标 chip + 常驻去向箭头） ---------- */
 .kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--kb-hairline);
-  border-radius: 4px;
-  background: var(--kb-surface-1);
+  gap: 14px;
 }
 .kpi {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr auto;
-  align-content: start;
-  gap: 2px 8px;
-  padding: 12px 16px 11px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 3px;
+  padding: 14px 16px 13px;
   text-align: left;
-  border: 0;
-  border-left: 1px solid var(--kb-hairline);
-  background: transparent;
+  border: 1px solid var(--kb-hairline);
+  border-radius: 12px;
+  background: var(--kb-surface-1);
   color: inherit;
   font: inherit;
   cursor: pointer;
-  transition: background 0.15s ease;
-}
-.kpi:first-child {
-  border-left: 0;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 .kpi:hover {
   background: var(--kb-surface-2);
+  border-color: var(--kb-hairline-strong);
 }
 .kpi:focus-visible {
   outline: 2px solid var(--landing-accent-ink);
   outline-offset: 1px;
 }
+.kpi__ico {
+  grid-row: 1;
+  grid-column: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--kb-surface-3);
+  color: var(--kb-ink-muted);
+}
 .kpi__label {
-  font-size: 12.5px;
-  color: var(--kb-ink-subtle);
+  grid-row: 1;
+  grid-column: 2;
+  font-size: 13px;
+  color: var(--kb-ink-muted);
 }
 .kpi__value {
-  grid-column: 1;
-  font-size: 28px;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  font-size: 30px;
   line-height: 1.15;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--kb-ink);
 }
 .kpi__hint {
+  grid-row: 3;
   grid-column: 1 / -1;
   font-size: 12px;
   color: var(--kb-ink-muted);
@@ -953,20 +1122,221 @@ watch(locale, () => void loadBoard())
 }
 .kpi__go {
   grid-row: 1;
-  grid-column: 2;
+  grid-column: 3;
   display: inline-flex;
   align-items: center;
   gap: 2px;
   font-size: 12px;
   color: var(--kb-ink-subtle);
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-.kpi:hover .kpi__go,
-.kpi:focus-visible .kpi__go {
-  opacity: 1;
 }
 /* 只有数字本身变色（见 kpiColor），卡片边框保持中性，避免整页报警感。 */
+/* 图标 chip 中性态用墨灰，只有 warn/danger 跟随语义色。 */
+.kpi.is-warn .kpi__ico {
+  color: var(--td-warning-color, #895503);
+  background: color-mix(in srgb, var(--td-warning-color, #895503) 12%, var(--kb-surface-3));
+}
+.kpi.is-danger .kpi__ico {
+  color: var(--td-error-color, #b5200d);
+  background: color-mix(in srgb, var(--td-error-color, #b5200d) 12%, var(--kb-surface-3));
+}
+
+/* ---------- 决策条：风险 / 队列 / 本周精读 ---------- */
+.band {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.band .panel {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.panel__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+  cursor: pointer;
+}
+.panel__more:hover {
+  color: var(--landing-accent-ink);
+}
+.risk,
+.queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.risk__row,
+.queue__row {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--kb-hairline);
+}
+.risk__row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.queue__row {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+}
+.risk__row:first-child,
+.queue__row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.risk__tag {
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+.risk__tag.is-severe {
+  color: var(--td-error-color, #b5200d);
+}
+.risk__tag.is-warn {
+  color: var(--td-warning-color, #895503);
+}
+.risk__main,
+.queue__main {
+  display: flex;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+.risk__main {
+  flex-direction: column;
+  gap: 1px;
+}
+.risk__q,
+.queue__q {
+  font-size: 14px;
+  color: var(--kb-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.risk__main:hover .risk__q,
+.queue__main:hover .queue__q {
+  color: var(--landing-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.risk__reason,
+.risk__time,
+.queue__no,
+.queue__lvl {
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.risk__reason {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.risk__time {
+  white-space: nowrap;
+}
+.queue__no {
+  text-align: center;
+}
+.week__main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  padding: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+.week__value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--kb-ink);
+}
+.week__main:hover .week__value {
+  color: var(--landing-accent-ink);
+}
+.week__unit {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--kb-ink-subtle);
+}
+.week__meta {
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+}
+.week__bar {
+  height: 6px;
+  margin-top: 12px;
+  border-radius: 3px;
+  background: var(--kb-surface-3);
+  overflow: hidden;
+}
+.week__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--landing-accent-ink);
+  transition: width 0.25s ease;
+}
+.week__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.week__latest {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.week__stale {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--kb-ink-subtle);
+}
+.week__latest-title {
+  display: block;
+  font-size: 13px;
+  color: var(--kb-ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.week__latest-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--kb-ink-subtle);
+}
+.week__progress {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
 
 /* ---------- 主体网格 ---------- */
 .board-grid {
@@ -1103,7 +1473,7 @@ watch(locale, () => void loadBoard())
 }
 .cal__week {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr)) var(--cal-sep, 6px) repeat(2, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 5px;
 }
@@ -1111,11 +1481,18 @@ watch(locale, () => void loadBoard())
   font-size: 12px;
   color: var(--kb-ink-subtle);
 }
+.cal__week span:nth-child(6) {
+  grid-column: 7;
+}
+.cal__week span:nth-child(7) {
+  grid-column: 8;
+}
 .cal__grid {
-  --cal-cell: 58px;
+  --cal-cell: 56px;
+  --cal-sep: 6px;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) var(--cal-sep) repeat(2, minmax(0, 1fr));
+  gap: 6px;
   flex: 1 1 auto;
   grid-auto-rows: minmax(var(--cal-cell), 1fr);
 }
@@ -1123,7 +1500,7 @@ watch(locale, () => void loadBoard())
   --cal-cell: 84px;
 }
 .cal__grid.is-90 {
-  --cal-cell: 34px;
+  --cal-cell: 38px;
 }
 .cal__cell {
   position: relative;
@@ -1131,9 +1508,9 @@ watch(locale, () => void loadBoard())
   flex-direction: column;
   justify-content: space-between;
   min-height: var(--cal-cell);
-  padding: 5px 6px;
+  padding: 6px 8px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: 8px;
   background: var(--kb-surface-3);
   background-color: var(--cal-tint, transparent);
   cursor: pointer;
@@ -1167,12 +1544,15 @@ watch(locale, () => void loadBoard())
   border-radius: 50%;
   background: var(--landing-accent-ink);
 }
+/* 断档与未来格统一用虚线空位（C 案做法）：斜纹在 90 天档里噪声太大，
+   且和「今天还没过完」的淡显难以区分。 */
 .cal__cell.is-gap {
-  background-image: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--kb-hairline) 55%, transparent) 0 1px,
-    transparent 1px 6px
-  );
+  background-color: var(--kb-surface-2);
+  border: 1px dashed var(--kb-hairline);
+}
+.cal__cell.is-future {
+  background-color: transparent;
+  border: 1px dashed var(--kb-hairline);
 }
 .cal__cell.is-future .cal__date {
   opacity: 0.55;
@@ -1400,6 +1780,12 @@ watch(locale, () => void loadBoard())
   .board-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  .band {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .panel--week {
+    grid-column: 1 / -1;
+  }
 }
 @media (max-width: 820px) {
   .landing__inner {
@@ -1407,6 +1793,9 @@ watch(locale, () => void loadBoard())
   }
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .band {
+    grid-template-columns: minmax(0, 1fr);
   }
   .ask {
     width: 100%;

@@ -6,6 +6,11 @@
  * docs/03-进度与交接/阶段记录/2026-12-30-落地页内容审查与改版建议.md §0。
  */
 import type { DailyUsage, DashboardItem, DashboardItemKind } from '@/api/dashboard'
+import type { ReviewCard } from '@/api/review'
+import type { ReadingHistoryItem } from '@/api/reading'
+
+/** 文案注入函数（页面传 `$t` / `translate`），保持本文件无 Vue、无请求。 */
+type Translate = (key: string, params?: Record<string, string | number>) => string
 
 /**
  * 模块色：只用于数据可视化与类型标记，不改各页主操作色。
@@ -178,3 +183,121 @@ export function itemRoute(item: DashboardItem): string {
 
 /** 抽屉分组的固定顺序，与日历色点一致。 */
 export const MODULE_ORDER: ModuleKey[] = ['review', 'reading', 'knowledge', 'chat', 'agent', 'skills']
+
+/* ---------------------------------------------------------------------------
+ * 决策条三张卡的纯逻辑（遗忘风险 / 待复习队列 / 本周精读）。
+ * owner 定稿 2026-12-31：数据全部来自现有接口，前端不重算 FSRS 风险。
+ * ------------------------------------------------------------------------- */
+
+/** 一次取回待复习卡供两张卡共用。 */
+export const DUE_CARD_LIMIT = 12
+export const RISK_ROW_LIMIT = 4
+export const QUEUE_ROW_LIMIT = 5
+
+export interface RiskRow {
+  key: string
+  title: string
+  /** 后端 `vulnerability_reason` 原句，不在前端重算规则。 */
+  reason: string
+  dueAt: string | null
+  severe: boolean
+  path: string
+}
+
+export interface QueueRow {
+  key: string
+  title: string
+  dueAt: string | null
+  level: number
+}
+
+export interface WeekReading {
+  runs: number
+  /** 本周读过的章节数（后端只有 read_sections，没有耗时字段，别写成时长）。 */
+  sections: number
+  activeDays: number
+  latestTitle: string
+  latestPath: string
+  /** 最近一次的章节进度，形如 `3/12`；无记录为空串。 */
+  progress: string
+  latestRead: number
+  latestTotal: number
+  /** 本周是否真有记录；false 时上面的 latest* 取的是历史最近一条（卡片要改口径显示）。 */
+  inWeek: boolean
+  lastSeenAt: string | null
+}
+
+function severityRank(card: ReviewCard): number {
+  return card.vulnerability === 'severe' ? 0 : card.vulnerability === 'warning' ? 1 : 9
+}
+
+/**
+ * 遗忘风险卡：消费 `/review/cards` 已附带的 `vulnerability` /
+ * `vulnerability_reason`（`app/internal/application/service/review.go:435`
+ * `attachReviewCardLevels`），首页不复制 FSRS 算法。高危排前，同级按到期时间。
+ */
+export function buildRiskRows(
+  cards: ReviewCard[],
+  translate: Translate,
+  limit = RISK_ROW_LIMIT,
+): RiskRow[] {
+  return cards
+    .filter((card) => card.vulnerability === 'severe' || card.vulnerability === 'warning')
+    .sort((a, b) => severityRank(a) - severityRank(b) || String(a.due_at).localeCompare(String(b.due_at)))
+    .slice(0, limit)
+    .map((card) => ({
+      key: card.id,
+      title: card.question || translate('welcomeHome.risk.untitled'),
+      reason: card.vulnerability_reason || translate('welcomeHome.risk.fallback'),
+      dueAt: card.due_at || null,
+      severe: card.vulnerability === 'severe',
+      path: `/platform/review?card=${encodeURIComponent(card.id)}`,
+    }))
+}
+
+/** 待复习队列预览：按到期时间升序取前几条，卡名即题干。 */
+export function buildQueueRows(cards: ReviewCard[], limit = QUEUE_ROW_LIMIT): QueueRow[] {
+  return [...cards]
+    .sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)))
+    .slice(0, limit)
+    .map((card) => ({
+      key: card.id,
+      title: card.question,
+      dueAt: card.due_at || null,
+      level: card.review_level,
+    }))
+}
+
+/** 自然周起点（周一 00:00 本地），与日历周口径一致（周日挪到索引 6）。 */
+export function startOfWeekMs(nowMs: number): number {
+  const now = new Date(nowMs)
+  const offset = (now.getDay() + 6) % 7
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset, 0, 0, 0, 0).getTime()
+}
+
+/** 本周精读进度：只统计自然周内更新过的 run。 */
+export function buildWeekReading(
+  runs: ReadingHistoryItem[],
+  weekStartMs: number,
+  translate: Translate,
+): WeekReading {
+  const inWeek = runs
+    .filter((run) => new Date(run.updated_at).getTime() >= weekStartMs)
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+  const latest = inWeek[0] ?? null
+  // 本周没有记录时，退到「全部 run 里最近的一条」，让卡片仍然指向一个真实任务而不是空话。
+  const lastEver = latest ?? [...runs]
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())[0] ?? null
+  return {
+    runs: inWeek.length,
+    sections: inWeek.reduce((sum, run) => sum + (run.read_sections || 0), 0),
+    activeDays: new Set(inWeek.map((run) => run.updated_at.slice(0, 10))).size,
+    latestTitle: lastEver?.title || translate('welcomeHome.weekReading.none'),
+    latestPath: lastEver ? `/platform/reading?run_id=${encodeURIComponent(lastEver.id)}` : '/platform/reading',
+    progress: lastEver ? `${lastEver.read_sections || 0}/${lastEver.total_sections || 0}` : '',
+    latestRead: lastEver?.read_sections || 0,
+    latestTotal: lastEver?.total_sections || 0,
+    inWeek: Boolean(latest),
+    lastSeenAt: lastEver?.updated_at || null,
+  }
+}
