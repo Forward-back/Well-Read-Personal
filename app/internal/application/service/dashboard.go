@@ -279,6 +279,11 @@ func (s *dashboardService) loadWindow(
 		day(row.CreatedAt).Agent.Workspaces++
 	}
 	for _, row := range messages {
+		// Agent-workbench turns are not Q&A: the board gives them their own lane,
+		// so counting them here would double-report one action as both.
+		if row.Surface == types.AgentWorkspaceSurface {
+			continue
+		}
 		slot := day(row.CreatedAt)
 		switch row.Role {
 		case "user":
@@ -325,10 +330,7 @@ func dayReview(
 		})
 	}
 	for _, row := range sessions {
-		status := row.Status
-		if status == "expired" {
-			status = "interrupted"
-		}
+		status := dashboardItemStatus(row.Status)
 		detail.Sessions = append(detail.Sessions, &types.DashboardItem{
 			Date: date, Kind: types.DashboardItemReviewSession,
 			ID: row.ID, Title: dashboardReviewSessionTitle(row.Mode), Status: status,
@@ -336,6 +338,16 @@ func dayReview(
 		})
 	}
 	return detail
+}
+
+// dashboardItemStatus normalises a stored status into the board's vocabulary: an
+// expired review session was interrupted, not failed. Both the day drawer and the
+// activity timeline report it this way.
+func dashboardItemStatus(status string) string {
+	if status == "expired" {
+		return "interrupted"
+	}
+	return status
 }
 
 // dayDocuments pairs each ingested document with its parse error and how many
@@ -393,9 +405,15 @@ func dayConversations(
 		return conv
 	}
 	for _, row := range sessions {
+		if row.Surface == types.AgentWorkspaceSurface {
+			continue
+		}
 		touch(row.ID, row.Surface, row.Title)
 	}
 	for _, row := range messages {
+		if row.Surface == types.AgentWorkspaceSurface {
+			continue
+		}
 		if row.Role != "user" {
 			continue
 		}
@@ -404,7 +422,9 @@ func dayConversations(
 		}
 	}
 	for _, row := range details {
-		conv := touch(row.SessionID, "", "")
+		// Lookup only: an agent session never becomes a conversation here, so its
+		// messages must not resurrect it as an empty Q&A entry.
+		conv := byID[row.SessionID]
 		if conv == nil || len(conv.Items) >= dayDetailLimit {
 			if conv != nil {
 				conv.Truncated = true
@@ -460,10 +480,7 @@ func dayReadingRuns(
 		return run
 	}
 	for _, row := range runs {
-		run := touch(row.ID, row.Title, row.Status, row.SessionID)
-		if run != nil {
-			run.Steps = row.StepCount
-		}
+		touch(row.ID, row.Title, row.Status, row.SessionID)
 	}
 
 	sectionOrder := make([]string, 0, 16)
@@ -495,6 +512,13 @@ func dayReadingRuns(
 		parts := strings.SplitN(key, "\x00", 2)
 		if run, ok := byID[parts[0]]; ok {
 			run.Sections = append(run.Sections, sections[parts[0]][parts[1]])
+		}
+	}
+	// The drawer counts the steps taken that day, not the run's cumulative
+	// counter: a run carried across a week must not report all of it on one day.
+	for runID, count := range touched {
+		if run, ok := byID[runID]; ok {
+			run.Steps = count
 		}
 	}
 

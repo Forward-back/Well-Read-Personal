@@ -28,10 +28,20 @@ type DashboardRepository interface {
 	ListReadingNoteCounts(ctx context.Context, tenantID uint64, from, to time.Time) ([]*types.ReadingNoteRow, error)
 	ListReadingAnnotations(ctx context.Context, tenantID uint64, from, to time.Time) ([]*types.ReadingAnnotationRow, error)
 	ListSkillUsages(ctx context.Context, tenantID uint64, from, to time.Time) ([]*types.SkillUsageRow, error)
+	// Timeline child reads. They serve one expanded object at a time, so they take an
+	// id and a row cap instead of a time window.
+	ListReviewLogsBySession(ctx context.Context, tenantID uint64, sessionID string, limit int) ([]*types.ReviewLogDetailRow, error)
+	ListReadingStepsByRun(ctx context.Context, tenantID uint64, runID string, limit int) ([]*types.ReadingStepRow, error)
+	ListMessageDetailsBySession(ctx context.Context, tenantID uint64, sessionID string, limit int) ([]*types.MessageDetailRow, error)
+	ListChunksByKnowledge(ctx context.Context, tenantID uint64, knowledgeID string, limit int) ([]*types.ChunkDetailRow, error)
 }
 
 // DashboardService aggregates those rows into the landing-page board snapshot.
 type DashboardService interface {
 	GetSnapshot(ctx context.Context, req *types.DashboardRequest) (*types.DashboardSnapshot, error)
 	GetDayDetail(ctx context.Context, req *types.DayRequest) (*types.DayDetail, error)
+	// GetTimeline lists the objects touched in a window; GetTimelineChildren loads the
+	// sub-events behind one of them on demand. Both feed the activity page.
+	GetTimeline(ctx context.Context, req *types.TimelineRequest) (*types.TimelineSnapshot, error)
+	GetTimelineChildren(ctx context.Context, req *types.TimelineNodeRequest) (*types.TimelineChildren, error)
 }

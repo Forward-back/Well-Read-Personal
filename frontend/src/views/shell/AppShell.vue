@@ -389,7 +389,7 @@ const isChatWorkspaceRoute = computed(() => {
 })
 
 function isPrimaryActive(item: PrimaryNavItem) {
-  if (item.key === 'home') return route.path === '/'
+  if (item.key === 'home') return route.path === '/' || route.path === '/platform/activity'
   if (item.key === 'chat') return isChatRoute.value
   if (item.key === 'knowledge') return route.path.startsWith('/platform/knowledge-bases')
   if (item.key === 'reading') return route.path.startsWith('/platform/reading')

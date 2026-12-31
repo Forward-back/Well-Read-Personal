@@ -20,9 +20,20 @@ func NewDashboardRepository(db *gorm.DB) interfaces.DashboardRepository {
 	return &dashboardRepository{db: db}
 }
 
+// utcWindow keeps the half-open window's instant but hands the drivers UTC
+// boundaries. SQLite stores these datetime columns as text and compares them by
+// byte order without parsing offsets, so a "+08:00" bound would filter by date
+// prefix and shift the day cut; UTC makes byte order equal time order, and
+// PostgreSQL compares instants either way. Bucketing still happens in the owner's
+// location in the service, so this changes nothing the user sees except the edges.
+func utcWindow(from, to time.Time) (time.Time, time.Time) {
+	return from.UTC(), to.UTC()
+}
+
 func (r *dashboardRepository) ListReviewLogs(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.ReviewLogRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.ReviewLogRow
 	err := r.db.WithContext(ctx).Table("review_logs").
 		Select("reviewed_at, rating").
@@ -34,9 +45,10 @@ func (r *dashboardRepository) ListReviewLogs(
 func (r *dashboardRepository) ListReviewSessions(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.ReviewSessionRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.ReviewSessionRow
 	err := r.db.WithContext(ctx).Table("review_sessions").
-		Select("created_at, id, mode, status, planned_count, completed_count").
+		Select("created_at, id, mode, status, planned_count AS planned, completed_count AS completed").
 		Where("tenant_id = ? AND created_at >= ? AND created_at < ?", tenantID, from, to).
 		Find(&rows).Error
 	return rows, err
@@ -45,6 +57,7 @@ func (r *dashboardRepository) ListReviewSessions(
 func (r *dashboardRepository) ListReviewCards(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.ReviewCardRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.ReviewCardRow
 	err := r.db.WithContext(ctx).Table("review_cards").
 		Select("created_at, id, question, group_id").
@@ -56,6 +69,7 @@ func (r *dashboardRepository) ListReviewCards(
 func (r *dashboardRepository) ListReadingRuns(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.ReadingRunRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.ReadingRunRow
 	// The run itself has no title column; the originating session carries the
 	// human-readable name shown in the board's day detail.
@@ -70,6 +84,7 @@ func (r *dashboardRepository) ListReadingRuns(
 func (r *dashboardRepository) ListKnowledge(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.KnowledgeRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.KnowledgeRow
 	err := r.db.WithContext(ctx).Table("knowledges").
 		Select("created_at, id, title, parse_status, knowledge_base_id").
@@ -81,6 +96,7 @@ func (r *dashboardRepository) ListKnowledge(
 func (r *dashboardRepository) ListChunks(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.ChunkRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.ChunkRow
 	err := r.db.WithContext(ctx).Table("chunks").
 		Select("created_at, knowledge_id").
@@ -92,6 +108,7 @@ func (r *dashboardRepository) ListChunks(
 func (r *dashboardRepository) ListSessions(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.SessionRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.SessionRow
 	err := r.db.WithContext(ctx).Table("sessions").
 		Select("created_at, id, title, surface, workspace_id").
@@ -105,6 +122,7 @@ func (r *dashboardRepository) ListSessions(
 func (r *dashboardRepository) ListMessages(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.MessageRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.MessageRow
 	err := r.db.WithContext(ctx).Table("messages AS m").
 		Select("m.created_at AS created_at, m.role AS role, m.knowledge_references AS refs, m.session_id AS session_id, s.title AS title, s.surface AS surface").
@@ -117,6 +135,7 @@ func (r *dashboardRepository) ListMessages(
 func (r *dashboardRepository) ListAgentWorkspaces(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.AgentWorkspaceRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.AgentWorkspaceRow
 	err := r.db.WithContext(ctx).Table("agent_workspaces").
 		Select("created_at, id, title").
@@ -130,12 +149,74 @@ func (r *dashboardRepository) ListAgentWorkspaces(
 func (r *dashboardRepository) ListReviewLogDetails(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.ReviewLogDetailRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.ReviewLogDetailRow
 	err := r.db.WithContext(ctx).Table("review_logs AS l").
-		Select("l.reviewed_at AS reviewed_at, l.rating AS rating, l.card_id AS card_id, COALESCE(c.question, '') AS question, COALESCE(c.group_id, '') AS group_id").
+		Select("l.reviewed_at AS reviewed_at, l.rating AS rating, l.card_id AS card_id, l.session_id AS session_id, COALESCE(c.question, '') AS question, COALESCE(c.group_id, '') AS group_id").
 		Joins("LEFT JOIN review_cards c ON c.id = l.card_id").
 		Where("l.tenant_id = ? AND l.reviewed_at >= ? AND l.reviewed_at < ?", tenantID, from, to).
 		Order("l.reviewed_at ASC").
+		Find(&rows).Error
+	return rows, err
+}
+
+// ListReviewLogsBySession answers "what did this session grade". The activity
+// timeline loads it only when a review-session row is expanded, so it is bounded by
+// limit instead of a day window. review_logs carries tenant_id, no join anchor needed.
+func (r *dashboardRepository) ListReviewLogsBySession(
+	ctx context.Context, tenantID uint64, sessionID string, limit int,
+) ([]*types.ReviewLogDetailRow, error) {
+	var rows []*types.ReviewLogDetailRow
+	err := r.db.WithContext(ctx).Table("review_logs AS l").
+		Select("l.reviewed_at AS reviewed_at, l.rating AS rating, l.card_id AS card_id, l.session_id AS session_id, COALESCE(c.question, '') AS question, COALESCE(c.group_id, '') AS group_id").
+		Joins("LEFT JOIN review_cards c ON c.id = l.card_id").
+		Where("l.tenant_id = ? AND l.session_id = ?", tenantID, sessionID).
+		Order("l.reviewed_at ASC").Limit(limit).
+		Find(&rows).Error
+	return rows, err
+}
+
+// ListReadingStepsByRun lists the steps of one run. reading_run_steps has no tenant
+// column, so the run row is the tenant anchor.
+func (r *dashboardRepository) ListReadingStepsByRun(
+	ctx context.Context, tenantID uint64, runID string, limit int,
+) ([]*types.ReadingStepRow, error) {
+	var rows []*types.ReadingStepRow
+	err := r.db.WithContext(ctx).Table("reading_run_steps AS s").
+		Select("s.run_id AS run_id, s.section_id AS section_id, s.action AS action, s.created_at AS created_at, COALESCE(sess.title, '') AS run_title, r.status AS run_status, r.session_id AS run_session_id").
+		Joins("JOIN reading_runs r ON r.id = s.run_id").
+		Joins("LEFT JOIN sessions sess ON sess.id = r.session_id").
+		Where("r.tenant_id = ? AND s.run_id = ?", tenantID, runID).
+		Order("s.created_at ASC").Limit(limit).
+		Find(&rows).Error
+	return rows, err
+}
+
+// ListMessageDetailsBySession lists the questions asked in one session. Only user
+// rows, matching the day drawer's rule.
+func (r *dashboardRepository) ListMessageDetailsBySession(
+	ctx context.Context, tenantID uint64, sessionID string, limit int,
+) ([]*types.MessageDetailRow, error) {
+	var rows []*types.MessageDetailRow
+	err := r.db.WithContext(ctx).Table("messages AS m").
+		Select("m.id AS id, m.created_at AS created_at, m.session_id AS session_id, m.content AS content").
+		Joins("JOIN sessions s ON s.id = m.session_id").
+		Where("s.tenant_id = ? AND m.session_id = ? AND m.role = ? AND m.deleted_at IS NULL", tenantID, sessionID, "user").
+		Order("m.created_at ASC").Limit(limit).
+		Find(&rows).Error
+	return rows, err
+}
+
+// ListChunksByKnowledge lists a document's chunks for the expand panel. Content is
+// truncated in Go, not SQL, so PostgreSQL and SQLite behave identically.
+func (r *dashboardRepository) ListChunksByKnowledge(
+	ctx context.Context, tenantID uint64, knowledgeID string, limit int,
+) ([]*types.ChunkDetailRow, error) {
+	var rows []*types.ChunkDetailRow
+	err := r.db.WithContext(ctx).Table("chunks").
+		Select("created_at, id, chunk_index, content AS excerpt, chunk_type, is_enabled AS enabled").
+		Where("tenant_id = ? AND knowledge_id = ? AND deleted_at IS NULL", tenantID, knowledgeID).
+		Order("chunk_index ASC").Limit(limit).
 		Find(&rows).Error
 	return rows, err
 }
@@ -145,6 +226,7 @@ func (r *dashboardRepository) ListReviewLogDetails(
 func (r *dashboardRepository) ListMessageDetails(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.MessageDetailRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.MessageDetailRow
 	err := r.db.WithContext(ctx).Table("messages AS m").
 		Select("m.id AS id, m.created_at AS created_at, m.session_id AS session_id, m.content AS content").
@@ -159,6 +241,7 @@ func (r *dashboardRepository) ListMessageDetails(
 func (r *dashboardRepository) ListKnowledgeDetails(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.KnowledgeDetailRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.KnowledgeDetailRow
 	err := r.db.WithContext(ctx).Table("knowledges").
 		Select("created_at, id, title, parse_status, error_message, knowledge_base_id").
@@ -173,6 +256,7 @@ func (r *dashboardRepository) ListKnowledgeDetails(
 func (r *dashboardRepository) ListReadingSteps(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.ReadingStepRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.ReadingStepRow
 	err := r.db.WithContext(ctx).Table("reading_run_steps AS s").
 		Select("s.run_id AS run_id, s.section_id AS section_id, s.action AS action, s.created_at AS created_at, COALESCE(sess.title, '') AS run_title, r.status AS run_status, r.session_id AS run_session_id").
@@ -187,24 +271,27 @@ func (r *dashboardRepository) ListReadingSteps(
 // readingNoteTables maps a note kind to its table. Every table carries run_id,
 // tenant_id and created_at, so one UNION ALL gives the day's counts in a single
 // round trip and stays dialect-neutral (COUNT + GROUP BY only).
-var readingNoteTables = []struct{ kind, table string }{
-	{"questions", "reading_questions"},
-	{"conclusions", "reading_conclusions"},
-	{"terms", "reading_terms"},
-	{"contradictions", "reading_contradictions"},
-	{"self_tests", "reading_self_tests"},
-	{"feynman", "reading_feynman_attempts"},
-	{"annotations", "reading_annotations"},
+// `filter` drops soft-deleted rows where the table has them: an annotation the
+// owner deleted must not be counted as a note they made that day.
+var readingNoteTables = []struct{ kind, table, filter string }{
+	{"questions", "reading_questions", ""},
+	{"conclusions", "reading_conclusions", ""},
+	{"terms", "reading_terms", ""},
+	{"contradictions", "reading_contradictions", ""},
+	{"self_tests", "reading_self_tests", ""},
+	{"feynman", "reading_feynman_attempts", ""},
+	{"annotations", "reading_annotations", " AND status <> 'deleted'"},
 }
 
 func (r *dashboardRepository) ListReadingNoteCounts(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.ReadingNoteRow, error) {
+	from, to = utcWindow(from, to)
 	parts := make([]string, 0, len(readingNoteTables))
 	args := make([]any, 0, len(readingNoteTables)*3)
 	for _, entry := range readingNoteTables {
 		parts = append(parts, "SELECT run_id AS run_id, ? AS kind, COUNT(*) AS count FROM "+entry.table+
-			" WHERE tenant_id = ? AND created_at >= ? AND created_at < ? GROUP BY run_id")
+			" WHERE tenant_id = ? AND created_at >= ? AND created_at < ?"+entry.filter+" GROUP BY run_id")
 		args = append(args, entry.kind, tenantID, from, to)
 	}
 	var rows []*types.ReadingNoteRow
@@ -217,6 +304,7 @@ func (r *dashboardRepository) ListReadingNoteCounts(
 func (r *dashboardRepository) ListReadingAnnotations(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.ReadingAnnotationRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.ReadingAnnotationRow
 	err := r.db.WithContext(ctx).Table("reading_annotations").
 		Select("id, run_id, quote, comment, knowledge_id, chunk_id, created_at").
@@ -229,6 +317,7 @@ func (r *dashboardRepository) ListReadingAnnotations(
 func (r *dashboardRepository) ListSkillUsages(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.SkillUsageRow, error) {
+	from, to = utcWindow(from, to)
 	var rows []*types.SkillUsageRow
 	// agent_skill_usages stores skill_id only; the display name lives in the skill
 	// catalog. COALESCE keeps the id visible if a catalog row was deleted.

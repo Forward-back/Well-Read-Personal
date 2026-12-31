@@ -97,6 +97,85 @@ type DayRequest struct {
 	Zone string `form:"tz"`
 }
 
+// Timeline node kinds. These strings are part of the API contract: the activity
+// page maps each kind to a node shape and a deep link, so renaming one is a
+// breaking change for the frontend, not a refactor.
+const (
+	TimelineKindReviewSession = "review_session"
+	TimelineKindReviewCard    = "review_card"
+	TimelineKindReadingRun    = "reading_run"
+	TimelineKindReadingStep   = "reading_step"
+	TimelineKindDocument      = "document"
+	TimelineKindChunk         = "chunk"
+	TimelineKindChatSession   = "chat_session"
+	TimelineKindAgentSession  = "agent_session"
+	TimelineKindQuestion      = "question"
+	TimelineKindSkillUsage    = "skill_usage"
+)
+
+// Timeline modules drive the lane colour and the legend. A node's module is fixed
+// by its kind, so the frontend never has to guess which module a row belongs to.
+const (
+	TimelineModuleReview  = "review"
+	TimelineModuleReading = "reading"
+	TimelineModuleIngest  = "ingest"
+	TimelineModuleChat    = "chat"
+	TimelineModuleAgent   = "agent"
+	TimelineModuleSkill   = "skill"
+)
+
+// TimelineRequest is the query of GET /dashboard/timeline. Days counts calendar
+// days back from today in Zone, the same way the calendar window does.
+type TimelineRequest struct {
+	Days int    `form:"days"`
+	Zone string `form:"tz"`
+}
+
+// TimelineNode is one row of the activity graph. ParentID points at another
+// node's ID inside the same response; an empty ParentID means the node starts a
+// chain of its own. Nodes are ordered newest first, like git log.
+type TimelineNode struct {
+	ID              string    `json:"id"`
+	ParentID        string    `json:"parent_id,omitempty"`
+	Kind            string    `json:"kind"`
+	Module          string    `json:"module"`
+	Title           string    `json:"title"`
+	Sub             string    `json:"sub,omitempty"`
+	Status          string    `json:"status,omitempty"`
+	At              time.Time `json:"at"`
+	Date            string    `json:"date"`
+	Count           int64     `json:"count,omitempty"`
+	Truncated       bool      `json:"truncated,omitempty"`
+	KnowledgeBaseID string    `json:"knowledge_base_id,omitempty"`
+	SessionID       string    `json:"session_id,omitempty"`
+}
+
+// TimelineSnapshot is the response of GET /dashboard/timeline.
+type TimelineSnapshot struct {
+	From      string          `json:"from"`
+	To        string          `json:"to"`
+	Zone      string          `json:"zone"`
+	Nodes     []*TimelineNode `json:"nodes"`
+	Truncated bool            `json:"truncated"`
+}
+
+// TimelineNodeRequest is the query of GET /dashboard/timeline/node. ID carries the
+// node's own ID; the kind is read back from it, so a stale client cannot ask for a
+// node type it was never given.
+type TimelineNodeRequest struct {
+	ID   string `form:"id"`
+	Zone string `form:"tz"`
+}
+
+// TimelineChildren is the response of GET /dashboard/timeline/node: the sub-events
+// behind one object-level node, loaded only when the row is expanded.
+type TimelineChildren struct {
+	ID        string          `json:"id"`
+	Kind      string          `json:"kind"`
+	Items     []*TimelineNode `json:"items"`
+	Truncated bool            `json:"truncated"`
+}
+
 // DayDetail is the response of GET /dashboard/day: one calendar day's counts plus
 // the objects created inside it, deep enough that every entry is jumpable.
 type DayDetail struct {
@@ -222,6 +301,19 @@ type ReviewLogDetailRow struct {
 	CardID     string
 	Question   string
 	GroupID    string
+	// SessionID is the chain root in the activity timeline: a graded card belongs
+	// to the review session it was done in, empty for cards graded outside one.
+	SessionID string
+}
+
+// ChunkDetailRow is one chunk of a document, for the timeline's on-demand expand.
+type ChunkDetailRow struct {
+	CreatedAt  time.Time
+	ID         string
+	Index      int64
+	Excerpt    string
+	ChunkType  string
+	Enabled    bool
 }
 
 // MessageDetailRow is one user message with its excerpt, for the day drawer.

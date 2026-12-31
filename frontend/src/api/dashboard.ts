@@ -202,3 +202,74 @@ export function getDashboardDay(date: string, zone?: string) {
     `/api/v1/dashboard/day?${params.toString()}`,
   )
 }
+
+/* ---------------------------------------------------------------------------
+ * 活动图谱（首页 → 活动页）。对象级时间线，跨天，newest-first。
+ * 节点 id 形如 `kind:rawId`，子节点 id 形如 `kind:rawId/i/rawChildId`；
+ * 展开子事件是第二次请求，只在点开那一行时才发。
+ * ------------------------------------------------------------------------- */
+
+export type TimelineKind =
+  | 'review_session'
+  | 'review_card'
+  | 'reading_run'
+  | 'reading_step'
+  | 'document'
+  | 'chunk'
+  | 'chat_session'
+  | 'agent_session'
+  | 'question'
+  | 'skill_usage'
+
+/** 车道与图例由模块决定，同一模块下的节点同色。 */
+export type TimelineModule = 'review' | 'reading' | 'ingest' | 'chat' | 'agent' | 'skill'
+
+export interface TimelineNode {
+  id: string
+  parent_id?: string
+  kind: TimelineKind
+  module: TimelineModule
+  title: string
+  /** 枚举值（评分、步骤动作、分块类型、技能开关态），由前端本地化。 */
+  sub?: string
+  status?: string
+  at: string
+  date: string
+  count?: number
+  truncated?: boolean
+  knowledge_base_id?: string
+  session_id?: string
+}
+
+export interface TimelineSnapshot {
+  from: string
+  to: string
+  zone: string
+  nodes: TimelineNode[]
+  truncated: boolean
+}
+
+export interface TimelineChildren {
+  id: string
+  kind: TimelineKind
+  items: TimelineNode[]
+  truncated: boolean
+}
+
+export function getTimeline(query: { days?: number; zone?: string } = {}) {
+  const params = new URLSearchParams()
+  if (query.days) params.set('days', String(query.days))
+  if (query.zone) params.set('tz', query.zone)
+  const suffix = params.toString()
+  return get<{ success: boolean; data: TimelineSnapshot }>(
+    `/api/v1/dashboard/timeline${suffix ? `?${suffix}` : ''}`,
+  )
+}
+
+export function getTimelineChildren(id: string, zone?: string) {
+  const params = new URLSearchParams({ id })
+  if (zone) params.set('tz', zone)
+  return get<{ success: boolean; data: TimelineChildren }>(
+    `/api/v1/dashboard/timeline/node?${params.toString()}`,
+  )
+}

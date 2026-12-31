@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -382,4 +383,153 @@ func TestDashboardSnapshotClampsWindow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, snapshot.Days, dashboardMaxDays)
 	assert.Equal(t, base.Format("2006-01-02"), snapshot.Days[dashboardMaxDays-4].Date)
+}
+
+// TestTimelineListsObjectsAndExpandsChildren covers the activity graph: object-level
+// nodes with their counts and chain links, plus the sub-events served on expand.
+func TestTimelineListsObjectsAndExpandsChildren(t *testing.T) {
+	svc, db, ctx := setupDashboardTest(t)
+	sessionID := seedChatDay(t, db)
+
+	// A card graded inside the review session (and the same session graded by another
+	// tenant, which must never come back).
+	require.NoError(t, db.Create(&types.ReviewLog{
+		ID: "log-s", TenantID: 1, CardID: "c-1", SessionID: "rs-1",
+		Rating: types.ReviewRatingEasy, ReviewedAt: day(t, "2026-12-27T10:05:00Z"),
+		ClientRequestID: "req-s",
+	}).Error)
+	require.NoError(t, db.Create(&types.ReviewLog{
+		ID: "log-s2", TenantID: 2, CardID: "c-x", SessionID: "rs-1",
+		Rating: types.ReviewRatingForgot, ReviewedAt: day(t, "2026-12-27T10:06:00Z"),
+		ClientRequestID: "req-s2",
+	}).Error)
+
+	snapshot, err := svc.GetTimeline(ctx, &types.TimelineRequest{Days: 30, Zone: "Asia/Shanghai"})
+	require.NoError(t, err)
+
+	byID := timelineIndex(snapshot.Nodes)
+
+	session := byID["review_session:rs-1"]
+	require.NotNil(t, session, "a review session is a node of its own")
+	assert.Equal(t, types.TimelineModuleReview, session.Module)
+	assert.Equal(t, "今日队列", session.Title)
+	assert.Equal(t, "interrupted", session.Status, "the board's word for expired")
+	assert.Equal(t, int64(3), session.Count)
+	assert.Equal(t, "2026-12-27", session.Date, "the node is bucketed by the owner's local day")
+	assert.Empty(t, session.ParentID, "a top-level object has no parent")
+
+	doc := byID["document:k-1"]
+	require.NotNil(t, doc)
+	assert.Equal(t, types.TimelineModuleIngest, doc.Module)
+	assert.Equal(t, int64(2), doc.Count, "the count is the document's chunks")
+	assert.Equal(t, "kb-1", doc.KnowledgeBaseID)
+
+	failed := byID["document:k-2"]
+	require.NotNil(t, failed)
+	assert.Equal(t, string(types.ParseStatusFailed), failed.Status)
+
+	run := byID["reading_run:run-1"]
+	require.NotNil(t, run)
+	assert.Equal(t, types.TimelineModuleReading, run.Module)
+	assert.Equal(t, int64(7), run.Count, "a run carries its step count")
+	assert.Equal(t, sessionID, run.SessionID)
+
+	chat := byID["chat_session:"+sessionID]
+	require.NotNil(t, chat)
+	assert.Equal(t, types.TimelineModuleChat, chat.Module)
+	assert.Equal(t, "退款问答", chat.Title)
+	assert.Equal(t, int64(2), chat.Count, "both questions asked in the window are counted")
+
+	var agentNodes, skillNodes int
+	for _, node := range snapshot.Nodes {
+		switch node.Kind {
+		case types.TimelineKindAgentSession:
+			agentNodes++
+		case types.TimelineKindSkillUsage:
+			skillNodes++
+			assert.Empty(t, node.ParentID,
+				"the skill was used in a chat session, so it starts its own chain")
+			assert.Equal(t, sessionID, node.SessionID)
+		}
+		assert.NotContains(t, node.Title, "别人", "another tenant's rows stay out")
+	}
+	assert.Equal(t, 1, agentNodes, "the seeded agent session is listed")
+	assert.Equal(t, 2, skillNodes)
+
+	for i := 1; i < len(snapshot.Nodes); i++ {
+		assert.False(t, snapshot.Nodes[i].At.After(snapshot.Nodes[i-1].At),
+			"nodes are ordered newest first")
+	}
+
+	cards, err := svc.GetTimelineChildren(ctx,
+		&types.TimelineNodeRequest{ID: "review_session:rs-1", Zone: "Asia/Shanghai"})
+	require.NoError(t, err)
+	require.Len(t, cards.Items, 1, "only this tenant's graded card in that session")
+	assert.Equal(t, types.TimelineKindReviewCard, cards.Items[0].Kind)
+	assert.Equal(t, "review_session:rs-1", cards.Items[0].ParentID)
+	assert.Equal(t, string(types.ReviewRatingEasy), cards.Items[0].Sub)
+	assert.Equal(t, "退款窗口是几天", cards.Items[0].Title)
+
+	steps, err := svc.GetTimelineChildren(ctx,
+		&types.TimelineNodeRequest{ID: "reading_run:run-1"})
+	require.NoError(t, err)
+	require.Len(t, steps.Items, 3, "the older run's step stays out")
+	assert.Equal(t, "question", steps.Items[0].Sub)
+	assert.True(t, strings.HasPrefix(steps.Items[0].ID, types.TimelineKindReadingStep+timelineNodeSep))
+	assert.Equal(t, "reading_run:run-1", steps.Items[0].ParentID)
+	assert.False(t, steps.Truncated)
+
+	chunks, err := svc.GetTimelineChildren(ctx,
+		&types.TimelineNodeRequest{ID: "document:k-1"})
+	require.NoError(t, err)
+	require.Len(t, chunks.Items, 2)
+	assert.Equal(t, types.TimelineKindChunk, chunks.Items[0].Kind)
+	assert.Equal(t, "document:k-1", chunks.Items[0].ParentID)
+
+	questions, err := svc.GetTimelineChildren(ctx,
+		&types.TimelineNodeRequest{ID: "chat_session:" + sessionID})
+	require.NoError(t, err)
+	require.Len(t, questions.Items, 2, "assistant messages are not events")
+	assert.Equal(t, types.TimelineKindQuestion, questions.Items[0].Kind)
+
+	_, err = svc.GetTimelineChildren(ctx, &types.TimelineNodeRequest{ID: "bogus"})
+	assert.Error(t, err, "a node id without kind prefix is rejected")
+	_, err = svc.GetTimelineChildren(ctx, &types.TimelineNodeRequest{ID: "chunk:ck-1"})
+	assert.Error(t, err, "a leaf kind has no children to expand")
+	_, err = svc.GetTimeline(ctx, &types.TimelineRequest{Zone: "Mars/Olympus"})
+	assert.Error(t, err)
+}
+
+// TestTimelineChildrenCapAtLimit proves the expand query is bounded.
+func TestTimelineChildrenCapAtLimit(t *testing.T) {
+	svc, db, ctx := setupDashboardTest(t)
+	sessionID := seedChatDay(t, db)
+
+	base := day(t, "2026-12-27T01:00:00Z")
+	for i := 0; i < timelineChildLimit+10; i++ {
+		require.NoError(t, db.Create(&types.Message{
+			ID: uuid.NewString(), SessionID: sessionID, RequestID: uuid.NewString(),
+			Role: "user", Content: "问题", CreatedAt: base.Add(time.Duration(i) * time.Minute),
+		}).Error)
+	}
+
+	questions, err := svc.GetTimelineChildren(ctx,
+		&types.TimelineNodeRequest{ID: "chat_session:" + sessionID, Zone: "UTC"})
+	require.NoError(t, err)
+	assert.Len(t, questions.Items, timelineChildLimit)
+	assert.True(t, questions.Truncated)
+
+	snapshot, err := svc.GetTimeline(ctx, &types.TimelineRequest{Days: 1, Zone: "UTC"})
+	require.NoError(t, err)
+	assert.False(t, snapshot.Truncated, "yesterday's objects are far below the node cap")
+	assert.Empty(t, snapshot.Nodes, "the seeded days are outside a one-day window")
+}
+
+// timelineIndex keys nodes by their composite ID so assertions read by object.
+func timelineIndex(nodes []*types.TimelineNode) map[string]*types.TimelineNode {
+	byID := make(map[string]*types.TimelineNode, len(nodes))
+	for _, node := range nodes {
+		byID[node.ID] = node
+	}
+	return byID
 }

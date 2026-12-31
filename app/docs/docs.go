@@ -1773,6 +1773,77 @@ const docTemplate = `{
                 "responses": {}
             }
         },
+        "/dashboard/timeline": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "按时间倒序列出窗口内产生的对象节点（复习会话、精读会话、文档、问答与智能体会话、技能调用），对象级为主，子事件按需加载",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "看板"
+                ],
+                "summary": "首页活动图谱",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "回溯自然日数，默认 30，上限 120",
+                        "name": "days",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA 时区名，例如 Asia/Shanghai",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/dashboard/timeline/node": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "返回一个对象节点的下级事件：复习会话的评分卡片、精读会话的章节步骤、文档的分块、会话的提问正文",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "看板"
+                ],
+                "summary": "活动图谱节点展开",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "节点 ID，形如 review_session:\u003cuuid\u003e，取自 /dashboard/timeline",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA 时区名，例如 Asia/Shanghai",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {}
+            }
+        },
         "/datasource": {
             "get": {
                 "description": "List all data sources for a specific knowledge base",

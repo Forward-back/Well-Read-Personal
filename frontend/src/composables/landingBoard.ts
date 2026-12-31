@@ -559,8 +559,9 @@ export const ACTIVITY_SHAPE: Record<ActivityKind, NodeShape> = {
   agent_session: 'tri-down',
 }
 
-export function activityShapePath(kind: ActivityKind, x: number, y: number, r: number): string {
-  switch (ACTIVITY_SHAPE[kind]) {
+/** 按形状画节点路径。活动页的节点种类更多，形状由 kind 映射表给出，画法共用这一份。 */
+export function nodeShapePath(shape: NodeShape, x: number, y: number, r: number): string {
+  switch (shape) {
     case 'diamond':
       return `M ${x} ${y - r} L ${x + r} ${y} L ${x} ${y + r} L ${x - r} ${y} Z`
     case 'square': {
@@ -574,4 +575,8 @@ export function activityShapePath(kind: ActivityKind, x: number, y: number, r: n
     default:
       return `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${r * 2} 0 a ${r} ${r} 0 1 0 ${-r * 2} 0`
   }
+}
+
+export function activityShapePath(kind: ActivityKind, x: number, y: number, r: number): string {
+  return nodeShapePath(ACTIVITY_SHAPE[kind], x, y, r)
 }

@@ -170,6 +170,10 @@
               <h2 class="panel__title">
                 <MagicBlurFade :text="calTitle" direction="up" :duration="0.4" :offset="6" />
               </h2>
+              <button class="panel__more" type="button" @click="go('/platform/activity')">
+                {{ $t('welcomeHome.cal.activity') }}
+                <ChevronRightIcon size="13px" aria-hidden="true" />
+              </button>
             </header>
 
             <div v-if="calState === 'loading'" class="panel__body">

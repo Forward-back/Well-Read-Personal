@@ -17,6 +17,12 @@ const router = createRouter({
           meta: { requiresAuth: true },
         },
         {
+          path: 'platform/activity',
+          name: 'activity',
+          component: () => import('../views/welcome/WelcomeActivity.vue'),
+          meta: { requiresAuth: true },
+        },
+        {
           path: 'platform',
           component: () => import('../views/chat/ChatWorkspace.vue'),
           children: [
