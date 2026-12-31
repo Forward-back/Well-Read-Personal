@@ -907,8 +907,6 @@ watch(locale, () => void loadBoard())
   background: var(--kb-surface-1);
   color: var(--kb-ink);
   font-weight: 600;
-  border: 1px solid var(--kb-hairline);
-  padding: 3px 8px;
 }
 .tool {
   display: inline-flex;
@@ -934,10 +932,8 @@ watch(locale, () => void loadBoard())
 }
 .tool__kbd {
   font-size: 12px;
-  color: var(--kb-ink-subtle);
-  border: 1px solid var(--kb-hairline);
-  border-radius: 3px;
-  padding: 0 4px;
+  color: var(--kb-ink-muted);
+  font-weight: 600;
   line-height: 18px;
 }
 .tool__icon.is-spin {
