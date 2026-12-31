@@ -1,20 +1,15 @@
 /**
- * 首页活动页的纯逻辑：把 `/dashboard/timeline` 的对象级节点排成车道图，
+ * 首页活动页的纯逻辑：把 `/dashboard/timeline` 的对象级节点喂给 git-graph 几何
+ * （`gitGraph.ts`，复刻 `docs/02-需求与设计/05-首页看板/index.html`），
  * 并把展开出来的子事件排成行内明细。
  *
- * 这里只有函数与常量，不碰响应式，方便单测（见 activityTimeline.test.ts）。
- * 车道几何复用抽屉那一套（`laneX` / `ACTIVITY_*`），所以两处图形是同一语言。
+ * 映射口径：模块 = 分支（决定泳道色与徽章），对象 = 提交，
+ * 同模块里更近的那条对象 = 父节点，所以每个模块是一条直线泳道；
+ * 真正的汇入/出弯只在数据出现分叉时才会画出来，算法本身照原型保留。
  */
-import {
-  ACTIVITY_LANE,
-  ACTIVITY_PAD,
-  ACTIVITY_ROW,
-  laneX,
-  nodeShapePath,
-  type ModuleKey,
-  type NodeShape,
-} from './landingBoard'
-import type { TimelineKind, TimelineModule, TimelineNode } from '@/api/dashboard'
+import { assignLanes, buildRowSvg, graphWidth, type GraphCommit, type GraphRow, type RowSvg } from './gitGraph'
+import { moduleColor, type ModuleKey } from './landingBoard'
+import type { TimelineModule, TimelineNode } from '@/api/dashboard'
 
 /** 后端模块 → 前端车道色 token 的键（`knowledge` / `skills` 是既有 token 名）。 */
 export const TIMELINE_LANE_KEY: Record<TimelineModule, ModuleKey> = {
@@ -26,37 +21,19 @@ export const TIMELINE_LANE_KEY: Record<TimelineModule, ModuleKey> = {
   skill: 'skills',
 }
 
-/** 车道左右顺序固定，不按出现顺序，换一天也不会跳。 */
-export const TIMELINE_ORDER: TimelineModule[] = ['review', 'reading', 'ingest', 'chat', 'agent', 'skill']
-
-/** 形状编码：同一模块内对象与事件也分得开，色弱与暗色下不只靠颜色。 */
-export const TIMELINE_SHAPE: Record<TimelineKind, NodeShape> = {
-  review_session: 'diamond',
-  review_card: 'circle',
-  reading_run: 'diamond',
-  reading_step: 'circle',
-  document: 'square',
-  chunk: 'square',
-  chat_session: 'tri-up',
-  question: 'tri-up',
-  agent_session: 'tri-down',
-  skill_usage: 'tri-down',
+/** 分支色表：模块键 → 颜色 token 解析结果，等价于原型的 `BRANCH_COLORS`。 */
+export function timelineBranchColors(modules: TimelineModule[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const module of modules) out[module] = moduleColor(TIMELINE_LANE_KEY[module])
+  return out
 }
 
-/** 超过这个间隔，车道线画成断口，表示中间那天没做事。 */
-export const TIMELINE_GAP_MINUTES = 90
-
-/** 一屏先给这么多行，剩下的按「展开更多」加载（其实是放开截断）。 */
+/** 一屏先给这么多行，剩下的按「展开更多」放开截断（原型没有截断，这是我们的一屏约束）。 */
 export const TIMELINE_ROW_LIMIT = 60
 
 export interface TimelineRow {
   node: TimelineNode
-  lane: number
-  /** 上一行（更新的一行）的车道；null 表示这是第一行，没有入线。 */
-  inFrom: number | null
-  gapBefore: boolean
-  railTo: boolean
-  railGap: boolean
+  graph: GraphRow
 }
 
 export interface TimelineDay {
@@ -68,63 +45,69 @@ export interface TimelineDay {
 
 export interface TimelineGraph {
   days: TimelineDay[]
+  /** 出现过的模块，按固定顺序，图例与分支色表都用它。 */
   lanes: TimelineModule[]
+  laneCount: number
   width: number
 }
 
-const timeOf = (value: string): number => {
-  const ms = new Date(value).getTime()
-  return Number.isNaN(ms) ? 0 : ms
-}
-
-/** 断档判定：跨天，或同天内间隔超过 TIMELINE_GAP_MINUTES。 */
-function isGap(from: TimelineNode, to: TimelineNode): boolean {
-  if (from.date !== to.date) return true
-  return (timeOf(from.at) - timeOf(to.at)) / 60000 > TIMELINE_GAP_MINUTES
+/**
+ * 对象节点 → 原型的提交序列（新→旧）。子事件不进图，它们渲染在父行的展开明细里。
+ * 每个模块的父引用指向同模块里更靠后（更早发生）的那条，构成直线泳道。
+ */
+export function timelineCommits(nodes: TimelineNode[]): GraphCommit[] {
+  const objects = nodes.filter((node) => !node.parent_id)
+  const nextOlder = new Map<TimelineModule, string>()
+  const commits: GraphCommit[] = []
+  for (let i = objects.length - 1; i >= 0; i -= 1) {
+    const node = objects[i]
+    const older = nextOlder.get(node.module)
+    commits.unshift({ id: node.id, refs: [node.module], parents: older ? [older] : [] })
+    nextOlder.set(node.module, node.id)
+  }
+  return commits
 }
 
 /**
- * 对象节点 → 按天分组的车道图。子事件（带 parent_id）不进图，它们渲染在父行的
- * 展开明细里。`limit` 只截对象行的条数，天分组在截断之后做，所以不会出现空天。
+ * 对象节点 → 按天分组的泳道图。`limit` 只截对象行，天分组在截断之后做，所以不会出现空天。
+ * 日期分隔行会打断竖向泳道线（原型即如此），因此不需要额外的"断档"画法。
  */
 export function buildTimelineGraph(
   nodes: TimelineNode[],
   limit = TIMELINE_ROW_LIMIT,
 ): TimelineGraph {
-  const objects = nodes.filter((node) => !node.parent_id)
-  const shown = objects.slice(0, limit)
-  const lanes = TIMELINE_ORDER.filter((module) => shown.some((node) => node.module === module))
-  const laneOf = (module: TimelineModule) => Math.max(0, lanes.indexOf(module))
-
-  const rows: TimelineRow[] = shown.map((node, index) => {
-    const prev = shown[index - 1] ?? null
-    const next = shown[index + 1] ?? null
-    return {
-      node,
-      lane: laneOf(node.module),
-      inFrom: prev ? laneOf(prev.module) : null,
-      gapBefore: prev ? isGap(prev, node) : false,
-      railTo: Boolean(next),
-      railGap: next ? isGap(node, next) : false,
-    }
-  })
+  const objects = nodes.filter((node) => !node.parent_id).slice(0, limit)
+  const byId = new Map(objects.map((node) => [node.id, node]))
+  const lanes = (Object.keys(TIMELINE_LANE_KEY) as TimelineModule[]).filter((module) =>
+    objects.some((node) => node.module === module),
+  )
+  const { rows, laneCount } = assignLanes(
+    timelineCommits(objects),
+    timelineBranchColors(lanes.length ? lanes : (Object.keys(TIMELINE_LANE_KEY) as TimelineModule[])),
+  )
 
   const days: TimelineDay[] = []
-  for (const row of rows) {
+  for (const graph of rows) {
+    const node = byId.get(graph.commit.id)
+    if (!node) continue
     const last = days[days.length - 1]
-    if (last && last.date === row.node.date) {
-      last.rows.push(row)
+    if (last && last.date === node.date) {
+      last.rows.push({ node, graph })
       last.total += 1
     } else {
-      days.push({ date: row.node.date, rows: [row], total: 1 })
+      days.push({ date: node.date, rows: [{ node, graph }], total: 1 })
     }
   }
 
-  return {
-    days,
-    lanes,
-    width: Math.max(1, lanes.length) * ACTIVITY_LANE + ACTIVITY_PAD,
-  }
+  return { days, lanes, laneCount, width: graphWidth(laneCount) }
+}
+
+/** 一行的 SVG 图元。`nodeStroke` 亮色传画布色、暗色传原型 `#141414`。 */
+export function timelineRowSvg(row: TimelineRow, graph: TimelineGraph, nodeStroke: string): RowSvg {
+  return buildRowSvg(row.graph, graph.laneCount, {
+    nodeStroke,
+    nodeFill: nodeStroke,
+  })
 }
 
 /** 被 limit 截掉的行数（页面据此决定「展开更多」是否出现）。 */
@@ -142,39 +125,6 @@ export function groupChildren(nodes: TimelineNode[]): Map<string, TimelineNode[]
     else map.set(node.parent_id, [node])
   }
   return map
-}
-
-/** 节点形状路径。子事件半径小一档，画成空芯，视觉上明确从属。 */
-export function timelineShapePath(node: TimelineNode, x: number, y: number): string {
-  return nodeShapePath(TIMELINE_SHAPE[node.kind] ?? 'circle', x, y, node.parent_id ? 3.6 : 5)
-}
-
-export const timelineLaneX = (lane: number): number => laneX(lane)
-export const timelineRowHeight = ACTIVITY_ROW
-
-/** 三次贝塞尔：同车道自然退化成竖线，与抽屉那套画法一致。 */
-export function timelineLinkPath(row: TimelineRow): string {
-  if (row.inFrom === null) return ''
-  const x1 = laneX(row.inFrom)
-  const x2 = laneX(row.lane)
-  const y1 = 0
-  const y2 = ACTIVITY_ROW / 2
-  const d = (y2 - y1) * 0.8
-  return `M ${x1} ${y1} C ${x1} ${y1 + d} ${x2} ${y2 - d} ${x2} ${y2}`
-}
-
-/** 每个模块在图例里的代表形状：取该模块的对象级 kind，与行内节点同形。 */
-export const TIMELINE_LANE_KIND: Record<TimelineModule, TimelineKind> = {
-  review: 'review_session',
-  reading: 'reading_run',
-  ingest: 'document',
-  chat: 'chat_session',
-  agent: 'agent_session',
-  skill: 'skill_usage',
-}
-
-export function timelineLaneMark(module: TimelineModule, x = 5.5, y = 5.5, r = 4.6): string {
-  return nodeShapePath(TIMELINE_SHAPE[TIMELINE_LANE_KIND[module]], x, y, r)
 }
 
 /** 深链：参数名与各功能页现有读取口径一致（见 landingBoard.itemRoute）。 */
@@ -233,7 +183,7 @@ export function timelineCountKey(node: TimelineNode): string {
 }
 
 /** 可展开 = 后端说这一类有子事件。技能与分块本身就是叶子。 */
-export const TIMELINE_EXPANDABLE: ReadonlySet<TimelineKind> = new Set<TimelineKind>([
+export const TIMELINE_EXPANDABLE: ReadonlySet<TimelineNode['kind']> = new Set<TimelineNode['kind']>([
   'review_session',
   'reading_run',
   'document',
@@ -243,4 +193,22 @@ export const TIMELINE_EXPANDABLE: ReadonlySet<TimelineKind> = new Set<TimelineKi
 
 export function timelineExpandable(node: TimelineNode): boolean {
   return TIMELINE_EXPANDABLE.has(node.kind)
+}
+
+/**
+ * 子事件行的状态方块字母与底色，对应原型的 `.st A/M/D`：
+ * 好=绿、警示=黄、坏=红、中性=灰，字母取语义首字（i18n 由页面传入）。
+ */
+export type StatusTone = 'good' | 'warn' | 'bad' | 'plain'
+
+const GOOD = new Set(['easy', 'remembered', 'finished', 'completed', 'enabled'])
+const WARN = new Set(['fuzzy', 'stopped', 'abandoned', 'interrupted', 'expired', 'disabled', 'processing', 'pending'])
+const BAD = new Set(['forgot', 'failed'])
+
+export function timelineTone(code?: string): StatusTone {
+  if (!code) return 'plain'
+  if (GOOD.has(code)) return 'good'
+  if (WARN.has(code)) return 'warn'
+  if (BAD.has(code)) return 'bad'
+  return 'plain'
 }

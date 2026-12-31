@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WellRead · 提交时间线（Git Graph）</title>
+<style>
+  :root{
+    --bg:#1e1e1e; --bg2:#252526; --bg3:#2a2d2e; --border:#3c3c3c;
+    --text:#cccccc; --text-strong:#e7e7e7; --text-dim:#9d9d9d;
+    --accent:#0e639c; --orange:#f0a43c;
+    --add:#81b88b; --del:#e5736f;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{background:var(--bg); color:var(--text);
+    font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif; font-size:13px;}
+  .mono{font-family:"Consolas","SF Mono",Menlo,monospace;}
+  #app{max-width:860px; margin:0 auto; border:1px solid var(--border); background:var(--bg);
+    min-height:100vh; display:flex; flex-direction:column;}
+
+  /* ---------- header ---------- */
+  header{background:var(--bg2); border-bottom:1px solid var(--border); padding:12px 16px 10px;}
+  .h-row1{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;}
+  .h-title{font-size:16px; font-weight:700; color:var(--text-strong);}
+  .h-sub{color:var(--text-dim); font-size:12px;}
+  .h-stats{margin-left:auto; color:var(--text-dim); font-size:12px;}
+  .h-row2{display:flex; gap:10px; align-items:center; margin-top:9px; flex-wrap:wrap;}
+  #search{flex:1; min-width:180px; max-width:320px; background:#3c3c3c; border:1px solid var(--border);
+    color:var(--text); padding:4px 10px; border-radius:3px; font-size:12px; outline:none;}
+  #search:focus{border-color:var(--accent);}
+  #matchCount{font-size:12px; color:var(--text-dim); white-space:nowrap;}
+  .legend{display:flex; gap:6px; flex-wrap:wrap;}
+  .chip{display:inline-flex; align-items:center; gap:5px; font-size:11px; padding:2px 9px;
+    border:1px solid var(--border); border-radius:10px; cursor:pointer; user-select:none;
+    color:var(--text); transition:opacity .15s;}
+  .chip .dot{width:8px; height:8px; border-radius:50%;}
+  .chip.off{opacity:.35; text-decoration:line-through;}
+
+  /* ---------- rows ---------- */
+  #graph{flex:1; padding:6px 0 14px;}
+  .sep{display:flex; align-items:center; gap:7px; padding:7px 14px 5px 10px; color:#a8b0ba;
+    font-size:11px; font-weight:600; cursor:pointer; user-select:none; letter-spacing:.3px;}
+  .sep:hover{background:#232526;}
+  .sep .chev{display:inline-block; width:12px; text-align:center; transition:transform .15s; color:#7f858c;}
+  .sep.collapsed .chev{transform:rotate(-90deg);}
+  .sep .cnt{margin-left:auto; font-weight:400; color:#6e747b;}
+  .row{display:flex; align-items:center; height:30px; cursor:pointer;
+    animation:slideIn .28s ease both; transition:background .1s;}
+  @keyframes slideIn{from{opacity:0; transform:translateX(-8px);} to{opacity:1; transform:none;}}
+  .row:hover{background:var(--bg3);}
+  .row.dim{opacity:.14; pointer-events:none;}
+  .graph{flex:0 0 84px; align-self:stretch;}
+  .graph svg{display:block;}
+  .cmain{flex:1; min-width:0; display:flex; align-items:center; gap:8px; overflow:hidden; padding-right:8px;}
+  .ctitle{font-weight:700; color:var(--text-strong); white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; min-width:0;}
+  .badges{display:flex; gap:4px; flex-shrink:0; align-items:center;}
+  .badge{font-size:10px; line-height:1; padding:3px 7px; border-radius:8px; white-space:nowrap;
+    font-weight:600; display:inline-flex; align-items:center; gap:4px;}
+  .badge.head{background:transparent; border:1px solid #7f858c; color:#cfd3d8;}
+  .badge.origin{background:#cc6b2c; color:#fff;}
+  .badge.branch{background:transparent; border:1px solid; }
+  .badge .bdot{width:7px; height:7px; border-radius:50%;}
+  .cauthor{flex-shrink:0; color:var(--text-dim); font-size:12px;}
+  .ctime{flex-shrink:0; width:70px; text-align:right; color:#8a9099; font-size:11px; padding-right:14px;}
+
+  /* ---------- detail panel ---------- */
+  .detail{background:var(--bg2); border:1px solid var(--border); border-left:3px solid var(--accent);
+    margin:2px 0 4px 10px; padding:10px 14px; display:none;}
+  .detail.open{display:block; animation:slideIn .18s ease both;}
+  .d-head{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;}
+  .d-hash{background:#333; padding:2px 7px; border-radius:3px; font-size:12px; color:#dcdcaa;}
+  .copyBtn{background:var(--accent); border:none; color:#fff; font-size:11px; padding:3px 10px;
+    border-radius:3px; cursor:pointer;}
+  .copyBtn:hover{background:#1177bb;}
+  .d-meta{color:var(--text-dim); font-size:12px;}
+  .files{list-style:none;}
+  .files li{display:flex; align-items:center; gap:9px; padding:3px 0; font-size:12px;
+    border-bottom:1px dashed #333;}
+  .files li:last-child{border-bottom:none;}
+  .st{width:16px; height:16px; border-radius:3px; font-size:10px; font-weight:700;
+    display:inline-flex; align-items:center; justify-content:center; color:#161616; flex-shrink:0;}
+  .st.A{background:#5aa86c;} .st.M{background:#d7a94f;} .st.D{background:#d9635f;}
+  .fpath{color:#c8c8c8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;}
+  .fadd{color:var(--add);} .fdel{color:var(--del);}
+  .d-hint{margin-top:8px; font-size:11px; color:#6e747b;}
+
+  /* ---------- tooltip ---------- */
+  #tip{position:fixed; z-index:99; background:#2d2d2d; border:1px solid #555; border-radius:4px;
+    padding:8px 11px; font-size:12px; color:var(--text); pointer-events:none; display:none;
+    max-width:340px; box-shadow:0 4px 14px rgba(0,0,0,.5); line-height:1.55;}
+  #tip .t-msg{font-weight:700; color:var(--text-strong); margin-bottom:3px;}
+  #tip .t-hash{color:#dcdcaa;} #tip .t-dim{color:var(--text-dim);}
+  #tip .t-add{color:var(--add);} #tip .t-del{color:var(--del);}
+
+  /* ---------- docs ---------- */
+  footer{border-top:1px solid var(--border); background:var(--bg2); padding:10px 16px 18px;}
+  .hintbar{font-size:11px; color:#6e747b; margin-bottom:8px;}
+  details.doc{border:1px solid var(--border); border-radius:4px; margin-top:8px; background:#232323;}
+  details.doc summary{padding:8px 12px; cursor:pointer; font-weight:600; color:var(--text-strong); font-size:13px;}
+  details.doc[open] summary{border-bottom:1px solid var(--border);}
+  .doc-body{padding:12px 16px; font-size:12.5px; line-height:1.75; color:#b9b9b9;}
+  .doc-body h4{color:var(--text-strong); margin:14px 0 6px; font-size:13px;}
+  .doc-body h4:first-child{margin-top:0;}
+  .doc-body code{background:#333; padding:1px 5px; border-radius:3px; color:#dcdcaa; font-size:11.5px;}
+  .doc-body pre{background:#1b1b1b; border:1px solid #333; border-radius:4px; padding:10px 12px;
+    overflow-x:auto; margin:8px 0; line-height:1.55;}
+  .doc-body pre code{background:none; padding:0; color:#c8c8c8;}
+  .doc-body li{margin-left:18px; margin-top:3px;}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="h-row1">
+      <span class="h-title">WellRead</span>
+      <span class="h-sub">提交时间线 · git-graph style（示例数据）</span>
+      <span class="h-stats" id="hstats"></span>
+    </div>
+    <div class="h-row2">
+      <input id="search" type="text" placeholder="搜索提交 / 作者 / hash …">
+      <span id="matchCount"></span>
+      <div class="legend" id="legend"></div>
+    </div>
+  </header>
+  <div id="graph"></div>
+  <footer>
+    <div class="hintbar">点击行展开文件明细 · 悬停节点查看 hash/时间/改动统计 · 点击日期分隔可折叠分组 · 顶部图例 chip 可切换分支过滤</div>
+    <details class="doc">
+      <summary>⚙ 技术方案文档（泳道分配算法 / 数据模型 / 真实数据接入 / 性能考量）</summary>
+      <div class="doc-body" id="docs"></div>
+    </details>
+  </footer>
+</div>
+<div id="tip"></div>
+
+<script>
+/* =====================================================================
+ * 数据模型
+ * 支持外部注入：在主脚本之前定义 window.GIT_TIMELINE_DATA =
+ *   { branches: { "main": "#f0a43c", ... }, commits: [...] }
+ * 即可替换内置示例（字段说明见页脚文档 / README）。
+ * 提交时间支持两种写法：t = 距今小时数（示例拟真用），
+ * 或 date = ISO 字符串（真实数据接入用，如 "2026-12-31T15:06:00+08:00"）。
+ * ===================================================================== */
+const EXT = (typeof window !== "undefined" && window.GIT_TIMELINE_DATA) || null;
+
+const BRANCH_COLORS = (EXT && EXT.branches) ? Object.assign({}, EXT.branches) : {
+  "main":          "#f0a43c",
+  "spike/stage0":  "#d16bc0",
+  "feat/sidecar":  "#3794ff",
+  "fix/lens-clamp":"#3fc9a0",
+  "feat/timeline": "#b28dff",
+};
+const PALETTE = ["#569cd6","#ce9178","#b5cea8","#9cdcdc","#c586c0","#e5a06a"];
+
+const RAW = EXT && Array.isArray(EXT.commits) ? EXT.commits : [ /* 示例数据（新 → 旧，git log 顺序） */
+ {h:"c9f2e10", m:"docs: final gate review notes", a:"Forward",
+  date: new Date(Date.now() - 2*3600e3).toISOString(),   /* ISO 写法示例 */
+  refs:["main","HEAD","origin/main"], p:["b7d41a8"],
+  f:[["docs/gate-review.md","M",18,2],["docs/plan.md","M",4,4]]},
+ {h:"7be51d3", m:"feat(ui): timeline view skeleton (wip)", a:"Forward", t:3,
+  refs:["feat/timeline"], p:["c9f2e10"],
+  f:[["src/ui/timeline.ts","A",142,0],["src/ui/index.ts","M",6,1],["package.json","M",2,0]]},
+ {h:"b7d41a8", m:"docs: roadmap week 2 — capture pipeline hardening", a:"Forward", t:6,
+  p:["3a9c0f5"], f:[["docs/roadmap.md","M",22,6]]},
+ {h:"3a9c0f5", m:"Merge branch 'fix/lens-clamp' into main", a:"Forward", t:9,
+  refs:["main"], p:["8ce30b1","e58b27c"],
+  f:[["src/lens/magnifier.ts","M",11,4]]},
+ {h:"e58b27c", m:"test(capture): add window-capture regression fixtures", a:"Forward", t:11,
+  refs:["fix/lens-clamp"], p:["d21f964"],
+  f:[["tests/capture/fixtures.json","A",96,0],["tests/capture/regression.spec.ts","M",14,2]]},
+ {h:"d21f964", m:"fix(lens): clamp magnifier to viewport edges", a:"Forward", t:13,
+  p:["45e0c7d"],
+  f:[["src/lens/magnifier.ts","M",11,4],["src/lens/overlay.ts","M",5,1]]},
+ {h:"8ce30b1", m:"docs: 2026-12-29 开工对齐（第三轮问答卡）与优先级 TODO", a:"Forward", t:26,
+  p:["f64d2e9"], f:[["docs/todo.md","M",31,8]]},
+ {h:"f64d2e9", m:"Merge branch 'feat/sidecar' into main", a:"Forward", t:29,
+  p:["45e0c7d","a11c7b8"],
+  f:[["sidecar/README.md","A",10,0]]},
+ {h:"a11c7b8", m:"docs(m1): 记录骨架提交推送状态与收尾门禁实测", a:"m1-bot", t:31,
+  refs:["feat/sidecar"], p:["0d9e45f"], f:[["docs/m1/status.md","M",15,3]]},
+ {h:"0d9e45f", m:"docs(m1): 同步骨架落地状态与管道 I/O 实测结论", a:"m1-bot", t:33,
+  p:["6b2a813"], f:[["docs/m1/io-notes.md","M",21,5]]},
+ {h:"6b2a813", m:"feat(m1): 落地控制面与 sidecar 工程骨架", a:"m1-bot", t:36,
+  p:["45e0c7d"],
+  f:[["sidecar/index.ts","A",210,0],["sidecar/pipeline.ts","A",88,0],["control-plane/main.go","A",156,0]]},
+ {h:"45e0c7d", m:"Merge branch 'spike/stage0' into main (stage 0 spike evidence…)", a:"Forward", t:40,
+  p:["b3e68f1","9f7d3a2"],
+  f:[["docs/spike/stage0-report.md","A",34,0]]},
+ {h:"9f7d3a2", m:"spike: stage0 round 2 (WDA defaults, S-6/S-7/S-8, S-9 IME)", a:"Forward", t:44,
+  refs:["spike/stage0"], p:["51c9ea3"],
+  f:[["spike/probes/ime.ts","M",27,9],["spike/round2.md","A",18,0]]},
+ {h:"b3e68f1", m:"Merge branch 'spike/stage0' into main", a:"Forward", t:52,
+  p:["7c2d94e","51c9ea3"],
+  f:[["docs/spike/notes.md","M",6,1]]},
+ {h:"7c2d94e", m:"docs: align MVP boundaries, test layering and execution split", a:"Forward", t:56,
+  p:["2f8a5c6"], f:[["docs/mvp-scope.md","M",24,10]]},
+ {h:"2f8a5c6", m:"docs: align MVP UX and interaction decisions", a:"Forward", t:60,
+  p:["e94b7d0"], f:[["docs/ux-decisions.md","M",19,3]]},
+ {h:"e94b7d0", m:"docs: align P0 scope, capture visibility and spike gates", a:"Forward", t:64,
+  p:["c5b8e12"], f:[["docs/p0-scope.md","M",16,4]]},
+ {h:"51c9ea3", m:"spike: center lens magnifier on cursor by default", a:"Forward", t:74,
+  p:["d8461fb"], f:[["spike/lens/demo.ts","M",9,6]]},
+ {h:"d8461fb", m:"spike: add --no-exclude flag for lens and overlay demos", a:"Forward", t:78,
+  p:["3e7c25a"], f:[["spike/cli.ts","M",14,2]]},
+ {h:"3e7c25a", m:"spike: add stage0 info, capture, lens, overlay and window-capture probes", a:"Forward", t:82,
+  p:["a90f6d4"],
+  f:[["spike/probes/info.ts","A",64,0],["spike/probes/capture.ts","A",102,0],["spike/probes/overlay.ts","A",58,0]]},
+ {h:"a90f6d4", m:"spike: scaffold stage0 spike project (wip)", a:"Forward", t:86,
+  p:["7d1f0a9"],
+  f:[["spike/package.json","A",26,0],["spike/main.ts","A",44,0]]},
+ {h:"c5b8e12", m:"docs: update lens center design and stage0 results", a:"Forward", t:100,
+  p:["7d1f0a9"], f:[["docs/design/lens.md","M",12,5]]},
+ {h:"7d1f0a9", m:"docs: record stage0 spike start and pause", a:"Forward", t:104,
+  p:["f2a6c83"], f:[["docs/log.md","M",8,1]]},
+ {h:"f2a6c83", m:"docs: record GNU toolchain fallback and MSVC CDN blocker", a:"Forward", t:108,
+  p:["1b4e9d0"], f:[["docs/env.md","M",17,2]]},
+ {h:"1b4e9d0", m:"docs: initialize WellRead product and architecture baselines", a:"Forward", t:120,
+  p:[], f:[["docs/architecture.md","A",180,0],["docs/product.md","A",64,0]]},
+];
+
+/* ---------- 预处理 ---------- */
+const byHash = Object.create(null);
+RAW.forEach(c => {
+  c.date = c.date ? new Date(c.date)
+         : new Date(Date.now() - (c.t || 0) * 3600e3);
+  c.refs = c.refs || [];
+  c.f    = c.f    || [];
+  c.add  = c.f.reduce((s,x)=>s+x[2], 0);
+  c.del  = c.f.reduce((s,x)=>s+x[3], 0);
+  byHash[c.h] = c;
+});
+
+/* =====================================================================
+ * 泳道分配算法（DAG 分道，单遍 O(n)）
+ * lanes[i] 存“泳道 i 上下一个期望出现的提交哈希”，随 git log 顺序扫描：
+ *  1) 收集所有 lanes[j]===hash 的槽位 → 首个为该提交泳道，其余为“汇入收敛曲线”；
+ *     若无槽位命中（新分支尖）→ 分配空槽或追加新槽；
+ *  2) 第一父线占用原泳道；其余父提交若已有槽位则复用（真合并），否则分配新槽；
+ *  3) 颜色随泳道继承：分支头优先取分支色，否则按调色板轮转。
+ * ===================================================================== */
+function assignLanes(commits){
+  const lanes = [], laneColors = [];
+  let paletteIdx = 0;
+  const colorOf = (c) => {
+    if (c && c.refs) { for (const r of c.refs) if (BRANCH_COLORS[r]) return BRANCH_COLORS[r]; }
+    return PALETTE[paletteIdx++ % PALETTE.length];
+  };
+  const allocLane = (c) => {
+    let idx = lanes.indexOf(null);
+    if (idx === -1) { idx = lanes.length; lanes.push(null); laneColors.push(undefined); }
+    laneColors[idx] = colorOf(c);
+    lanes[idx] = null;
+    return idx;
+  };
+  const rows = [];
+  for (const c of commits){
+    const top = lanes.slice(), topC = laneColors.slice();
+    const inLanes = [];
+    for (let i = 0; i < lanes.length; i++) if (lanes[i] === c.h) inLanes.push(i);
+    if (!inLanes.length) inLanes.push(allocLane(c));
+    const my = inLanes[0], converging = inLanes.slice(1);
+    converging.forEach(i => lanes[i] = null);           // 并入的泳道在此收敛
+    const parents = c.p || [];
+    lanes[my] = parents[0] || null;                     // 第一父线延续
+    const mergeOut = [];
+    for (let k = 1; k < parents.length; k++){           // 其余父线：转弯或复用
+      let j = lanes.indexOf(parents[k]);
+      if (j === -1) j = allocLane(byHash[parents[k]]);
+      lanes[j] = parents[k];
+      mergeOut.push(j);
+    }
+    rows.push({ c, lane: my, converging, mergeOut,
+                top, topC, color: laneColors[my],
+                hasTop: top[my] === c.h,
+                isMerge: parents.length > 1,
+                isHead: c.refs.includes("HEAD") });
+  }
+  return { rows, laneCount: lanes.length };
+}
+
+/* ---------- 每行 SVG 绘制（直线穿行 / 半线 / 贝塞尔转弯） ---------- */
+const ROW_H = 30, STEP = 14, PAD_L = 12;
+function rowSvg(row, laneCount){
+  const h = ROW_H, W = Math.max(laneCount + 1, 4) * STEP + PAD_L;
+  const X = i => PAD_L + i * STEP;
+  const my = row.lane, xm = X(my);
+  const P = [];
+  const straight = (i,y1,y2,col)=>P.push(`<path d="M ${X(i)} ${y1} L ${X(i)} ${y2}" stroke="${col}" stroke-width="2" fill="none"/>`);
+  for (let i = 0; i < row.top.length; i++){
+    if (row.top[i] == null) continue;
+    const col = row.topC[i] || "#569cd6";
+    if (i === my){
+      if (row.hasTop)    straight(i, 0, h/2, col);
+      if ((row.c.p||[]).length) straight(i, h/2, h, col);
+    } else if (row.converging.includes(i)){
+      P.push(`<path d="M ${X(i)} 0 C ${X(i)} ${h*0.25} ${xm} ${h*0.25} ${xm} ${h/2}" stroke="${col}" stroke-width="2" fill="none"/>`);
+    } else {
+      straight(i, 0, h, col);
+    }
+  }
+  for (const j of row.mergeOut)
+    P.push(`<path d="M ${xm} ${h/2} C ${xm} ${h*0.75} ${X(j)} ${h*0.75} ${X(j)} ${h}" stroke="${row.color}" stroke-width="2" fill="none"/>`);
+  if (row.isMerge)
+    P.push(`<circle cx="${xm}" cy="${h/2}" r="5" fill="#1e1e1e" stroke="${row.color}" stroke-width="2.4"/>`);
+  else
+    P.push(`<circle cx="${xm}" cy="${h/2}" r="4.6" fill="${row.color}" stroke="#141414" stroke-width="1.2"/>`);
+  if (row.isHead)
+    P.push(`<circle cx="${xm}" cy="${h/2}" r="8" fill="none" stroke="${row.color}" stroke-width="1" opacity="0.45"/>`);
+  /* 透明热区便于悬停 */
+  P.push(`<circle class="hit" data-hash="${row.c.h}" cx="${xm}" cy="${h/2}" r="11" fill="transparent" style="cursor:pointer"/>`);
+  return `<svg width="${W}" height="${h}" viewBox="0 0 ${W} ${h}" style="overflow:visible">${P.join("")}</svg>`;
+}
+
+/* ---------- 徽章 ---------- */
+function badgesHtml(refs){
+  if (!refs || !refs.length) return "";
+  const out = [];
+  for (const r of refs){
+    if (r === "HEAD") out.push(`<span class="badge head">HEAD</span>`);
+    else if (r.startsWith("origin/")) out.push(`<span class="badge origin">${r}</span>`);
+    else out.push(`<span class="badge branch" style="border-color:${BRANCH_COLORS[r]||'#888'}"><span class="bdot" style="background:${BRANCH_COLORS[r]||'#888'}"></span>${r}</span>`);
+  }
+  return `<span class="badges">${out.join("")}</span>`;
+}
+
+/* ---------- 相对时间 ---------- */
+function relTime(d){
+  const min = (Date.now() - d) / 60000;
+  if (min < 1) return "刚刚";
+  if (min < 60) return `${Math.floor(min)} 分钟前`;
+  if (min < 60*24) return `${Math.floor(min/60)} 小时前`;
+  /* 与日期分组对齐：按日历日差计算，避免“昨天/前天”歧义 */
+  const sod = t => { const x = new Date(t); x.setHours(0,0,0,0); return x; };
+  const dayDiff = Math.round((sod(Date.now()) - sod(d)) / 86400000);
+  if (dayDiff === 1) return "昨天";
+  if (dayDiff === 2) return "前天";
+  return `${dayDiff} 天前`;
+}
+const WD = ["周日","周一","周二","周三","周四","周五","周六"];
+function dayLabel(d){
+  const now = new Date(), dd = new Date(d);
+  const same = (a,b)=>a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+  const yest = new Date(now); yest.setDate(now.getDate()-1);
+  const md = `${dd.getMonth()+1}月${dd.getDate()}日`;
+  if (same(dd, now))  return `今天 · ${md}`;
+  if (same(dd, yest)) return `昨天 · ${md}`;
+  return `${md} ${WD[dd.getDay()]}`;
+}
+
+/* ---------- 分支可达集（用于徽章过滤） ---------- */
+function reachSet(headHash){
+  const set = new Set(), stack = [headHash];
+  while (stack.length){
+    const h = stack.pop();
+    if (!h || set.has(h) || !byHash[h]) continue;
+    set.add(h);
+    (byHash[h].p || []).forEach(p => stack.push(p));
+  }
+  return set;
+}
+
+/* ---------- 构建 DOM ---------- */
+const graphEl = document.getElementById("graph");
+const { rows, laneCount } = assignLanes(RAW);
+const rowEls = [];   // {el, commit}
+const seps = [];     // {el, groupRows, collapsed}
+
+(function build(){
+  let lastDay = null, group = null, groupRows = null;
+  RAW.forEach((c, i) => {
+    const dl = dayLabel(c.date);
+    if (dl !== lastDay){
+      lastDay = dl;
+      const sep = document.createElement("div");
+      sep.className = "sep";
+      sep.innerHTML = `<span class="chev">▾</span><span>${dl}</span><span class="cnt"></span>`;
+      groupRows = [];
+      const sepObj = { el: sep, groupRows, collapsed: false };
+      seps.push(sepObj);
+      sep.addEventListener("click", () => {
+        /* 注意：必须引用 sepObj.groupRows（快照），不可引用外层可变变量 */
+        sepObj.collapsed = !sepObj.collapsed;
+        sep.classList.toggle("collapsed", sepObj.collapsed);
+        sepObj.groupRows.forEach(r => r.el.style.display = sepObj.collapsed ? "none" : "");
+      });
+      sep.querySelector(".cnt").textContent = "";
+      graphEl.appendChild(sep);
+      group = null;
+    }
+    const rowData = rows[i];
+    const row = document.createElement("div");
+    row.className = "row";
+    row.style.animationDelay = Math.min(i * 14, 650) + "ms";
+    row.innerHTML =
+      `<div class="graph">${rowSvg(rowData, laneCount)}</div>` +
+      `<div class="cmain"><span class="ctitle"></span>${badgesHtml(c.refs)}` +
+      `<span class="cauthor">${c.a}</span></div>` +
+      `<div class="ctime">${relTime(c.date)}</div>`;
+    row.querySelector(".ctitle").textContent = c.m;
+    row.addEventListener("click", () => toggleDetail(c, row));
+    graphEl.appendChild(row);
+    rowEls.push({ el: row, commit: c });
+    groupRows.push(rowEls[rowEls.length-1]);
+  });
+  seps.forEach(s => s.el.querySelector(".cnt").textContent =
+    s.groupRows.length + (s.groupRows.length === 1 ? " commit" : " commits"));
+  document.getElementById("hstats").textContent =
+    `${RAW.length} commits · ${Object.keys(BRANCH_COLORS).length} branches · ${laneCount} lanes`;
+})();
+
+/* ---------- 详情展开（预留 onCommitClick 回调） ---------- */
+/* 接入方实现 window.onCommitClick(commit, rowEl) 即可在点击时跳转外部系统 */
+function toggleDetail(c, rowEl){
+  const next = rowEl.nextElementSibling;
+  if (next && next.classList && next.classList.contains("detail")){
+    next.remove();
+    return;
+  }
+  if (window.onCommitClick) { try { window.onCommitClick(c, rowEl); } catch(e){} }
+  const d = document.createElement("div");
+  d.className = "detail open";
+  const dt = new Date(c.date);
+  const pad = n => String(n).padStart(2, "0");
+  const full = `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+  d.innerHTML =
+    `<div class="d-head"><span class="d-hash mono">${c.h}</span>` +
+    `<button class="copyBtn">复制 hash</button>` +
+    `<span class="d-meta">${c.a} · ${full} · +${c.add} −${c.del} · ${c.f.length} 个文件</span>` +
+    `<span>${badgesHtml(c.refs)}</span></div>` +
+    `<ul class="files">` +
+    c.f.map(x => `<li><span class="st ${x[1]}">${x[1]}</span><span class="fpath">${x[0]}</span>` +
+                 `<span class="fadd">+${x[2]}</span><span class="fdel">−${x[3]}</span></li>`).join("") +
+    `</ul>` +
+    `<div class="d-hint">回调预留：实现 window.onCommitClick(commit, rowEl) 即可接入 WellRead 提交详情跳转</div>`;
+  d.querySelector(".copyBtn").addEventListener("click", ev => {
+    ev.stopPropagation();
+    navigator.clipboard && navigator.clipboard.writeText(c.h);
+    ev.target.textContent = "已复制 ✓";
+    setTimeout(()=>ev.target.textContent = "复制 hash", 1200);
+  });
+  d.addEventListener("click", ev => ev.stopPropagation());
+  rowEl.insertAdjacentElement("afterend", d);
+}
+
+/* ---------- 节点 tooltip ---------- */
+const tip = document.getElementById("tip");
+graphEl.addEventListener("mousemove", e => {
+  const hit = e.target.closest && e.target.closest(".hit");
+  if (!hit){ tip.style.display = "none"; return; }
+  const c = byHash[hit.dataset.hash];
+  if (!c){ tip.style.display = "none"; return; }
+  tip.innerHTML =
+    `<div class="t-msg">${c.m}</div>` +
+    `<div><span class="t-hash mono">${c.h}</span> <span class="t-dim">· ${c.a}</span></div>` +
+    `<div class="t-dim">${c.date.toLocaleString("zh-CN", {hour12:false})} · ${relTime(c.date)}</div>` +
+    `<div><span class="t-add">+${c.add}</span> <span class="t-del">−${c.del}</span> ` +
+    `<span class="t-dim">· ${c.f.length} 个文件${c.refs.length ? " · " + c.refs.join(" ") : ""}</span></div>`;
+  tip.style.display = "block";
+  const r = tip.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + r.width > innerWidth - 8)  x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+});
+graphEl.addEventListener("mouseleave", () => tip.style.display = "none");
+
+/* ---------- 搜索 + 分支过滤（叠加生效，非匹配行降透明度，保持图线完整） ---------- */
+const searchEl = document.getElementById("search");
+const matchCountEl = document.getElementById("matchCount");
+const reachCache = {};
+const activeBranches = new Set(Object.keys(BRANCH_COLORS));
+function applyFilters(){
+  const q = searchEl.value.trim().toLowerCase();
+  const filtering = q !== "" || activeBranches.size < Object.keys(BRANCH_COLORS).length;
+  let n = 0;
+  for (const { el, commit: c } of rowEls){
+    let ok = true;
+    if (q !== ""){
+      ok = (c.m + " " + c.a + " " + c.h).toLowerCase().includes(q);
+    }
+    if (ok && activeBranches.size < Object.keys(BRANCH_COLORS).length){
+      ok = false;
+      for (const b of activeBranches){
+        if (!reachCache[b]){
+          const tip = RAW.find(x => x.refs && x.refs.includes(b));
+          if (!tip) continue;            // 数据中无该分支尖则跳过
+          reachCache[b] = reachSet(tip.h);
+        }
+        if (reachCache[b].has(c.h)){ ok = true; break; }
+      }
+    }
+    el.classList.toggle("dim", filtering && !ok);
+    if (!filtering || ok) n++;
+  }
+  matchCountEl.textContent = filtering ? `${n} / ${RAW.length} 条匹配` : "";
+}
+searchEl.addEventListener("input", applyFilters);
+
+/* ---------- 分支图例（点击切换过滤） ---------- */
+const legendEl = document.getElementById("legend");
+for (const [name, color] of Object.entries(BRANCH_COLORS)){
+  const chip = document.createElement("span");
+  chip.className = "chip";
+  chip.innerHTML = `<span class="dot" style="background:${color}"></span>${name}`;
+  chip.addEventListener("click", () => {
+    if (activeBranches.has(name)){
+      if (activeBranches.size === 1) return;  // 至少保留一个
+      activeBranches.delete(name);
+    } else activeBranches.add(name);
+    chip.classList.toggle("off", !activeBranches.has(name));
+    applyFilters();
+  });
+  legendEl.appendChild(chip);
+}
+
+/* ---------- 页脚技术文档 ---------- */
+document.getElementById("docs").innerHTML = `
+<h4>1. 泳道分配算法（DAG 分道）</h4>
+<p>与 GitLens / gitgraph.js 同思路的 <b>active-lane 槽位数组</b> 单遍算法，输入为 git log 顺序（新→旧）的提交数组，时间复杂度 O(n)：</p>
+<li>维护 <code>lanes[i]</code>：泳道 i 上<b>下一个期望出现的提交哈希</b>；同时维护每槽颜色。</li>
+<li>扫描到提交 c：收集所有 <code>lanes[j]===c.h</code> 的槽位 → 第一个作为 c 的泳道，其余槽位在 c 处<b>汇入收敛</b>（画贝塞尔曲线汇入节点后释放）；无命中则分配空槽/追加新槽（新分支尖）。</li>
+<li>第一父线占用原泳道直线延续；其余父提交若已有槽位则<b>复用</b>（真合并场景），否则分配新槽，并记录 <code>mergeOut</code> 转弯曲线。</li>
+<li>渲染按行独立 SVG：穿行直线、上/下半线、转弯三次贝塞尔；合并提交画空心圆环、HEAD 提交加外圈光环。</li>
+<li>颜色策略：泳道颜色随分支继承（分支头优取分支色），收敛处保留主线色，避免 GitLens 式“彩虹噪声”。</li>
+
+<h4>2. 数据模型（JSON 输入格式）</h4>
+<pre><code>{
+  "branches": { "main": "#f0a43c", "spike/stage0": "#d16bc0", ... },
+  "commits": [                      // 新→旧，即 git log 顺序
+    { "h": "c9f2e10",               // 短 hash（显示与父引用均用它）
+      "m": "docs: ...",             // 提交标题
+      "a": "Forward",               // 作者
+      "date": "2026-12-31T15:06:00+08:00",   // ISO 时间（真实数据用）
+      // 或 "t": 2,                  // 距今小时数（拟真示例用）
+      "p": ["b7d41a8", "..."],      // 父提交，第一项为主线
+      "refs": ["main","HEAD","origin/main"],   // 装饰徽章
+      "f": [["path","M", 18, 2], ...]          // 文件 [路径, A/M/D, +行, −行]
+    }, ...
+  ]
+}</code></pre>
+<p><b>外部注入</b>：分支色由 <code>branches</code> 键驱动，支持整体替换数据——在主脚本之前定义 <code>window.GIT_TIMELINE_DATA = { branches: {...}, commits: [...] }</code> 即可（缺省时使用内置示例数据与分支色）。</p>
+
+<h4>3. 接入真实 git log / WellRead 活动数据</h4>
+<p>一条命令导出，一个转换函数入模：</p>
+<pre><code>git log --date=iso --pretty=format:'%h|%p|%an|%s|%ad' main --all
+# 输出逐行 split('|') → {h,m,a,p,t→date,refs 由 git for-each-ref 对齐}
+# 改动文件：git log --numstat --pretty=format:'COMMIT:%h' 解析后填充 f 字段</code></pre>
+<p>WellRead 场景映射建议：提交 → 活动/任务事件；作者 → 成员徽章；<code>refs</code> → 所处阶段（如 stage0/收尾门禁）；文件列表 → 变更条目。点击回调已预留：<code>window.onCommitClick(commit, rowEl)</code>，可实现跳转 WellRead 详情页。</p>
+
+<h4>4. 性能与扩展性</h4>
+<li><b>O(n) 单遍分道</b>，每行独立 SVG，DOM 节点数 ≈ 行数 × 泳道数；万级提交构建预计在数十毫秒量级（估算值，未做严格 benchmark）。</li>
+<li>万行以上建议：<b>虚拟滚动</b>（只渲染可视区 ± buffer，泳道状态可按行快照随机恢复——本实现已按行保存 top/topC 快照，天然支持）；或切 Canvas/WebGL 合批。</li>
+<li>增量更新：新提交只需从插入点向下重扫，槽位快照不变即可增量重绘。</li>
+<li>过滤/折叠采用 CSS 透明度降权而非移除 DOM，保证图线拓扑不被打断。</li>
+
+<h4>5. 超越项（相对参考截图）</h4>
+<li>搜索过滤 + 分支图例点击过滤（基于可达集）</li>
+<li>时间分隔标签 + 分组折叠</li>
+<li>节点 tooltip（hash/时间/±行数/文件数）与行内文件明细展开</li>
+<li>HEAD 光环、merge 空心环、复制 hash、行进场动画</li>
+<li>内置技术文档与回调接口，可直接接入真实数据</li>
+`;
+applyFilters();
+</script>
+</body>
+</html>
+<!-- 注：部分内容可能由AI生成 -->

@@ -2,32 +2,33 @@
 /**
  * 首页活动页：跨天的对象级活动图谱（`/dashboard/timeline`）。
  *
- * 与当日抽屉同一套图形语言（车道 + 形状 + 断口线），区别只在数据范围：
- * 抽屉答「这一天做了什么」，本页答「这些东西是什么时候留下的」。
- * 行内展开才去取子事件，所以首屏只有一次请求；几何与配色逻辑都在
- * `composables/activityTimeline.ts`，这里只做渲染与状态。
+ * 视觉与几何严格照 `docs/02-需求与设计/05-首页看板/index.html`（git-graph 提交时间线原型）：
+ * 泳道 + 每行独立 SVG + 实心节点圆 + 日期分隔折叠 + 行内明细面板 + 节点 tooltip +
+ * 图例 chip 过滤 + 搜索降透明度。模块当分支、对象当提交、同模块更近的一条当父节点。
+ * 几何算法在 `composables/gitGraph.ts`，数据映射在 `composables/activityTimeline.ts`。
+ *
+ * 与原型有意为之的两处偏差（受界面规范 §3.1/§6 约束）：文字最小 12px、圆角上限 4px。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronRightIcon, RefreshIcon } from 'tdesign-icons-vue-next'
+import { RefreshIcon } from 'tdesign-icons-vue-next'
 import { useI18n } from 'vue-i18n'
 import PageTopbar from '@/components/layout/PageTopbar.vue'
 import MagicBlurFade from '@/components/magicui/MagicBlurFade.vue'
 import { getTimeline, getTimelineChildren, type TimelineNode, type TimelineSnapshot } from '@/api/dashboard'
+import { graphRelTime, graphLaneX } from '@/composables/gitGraph'
 import { moduleColor } from '@/composables/landingBoard'
 import {
   TIMELINE_LANE_KEY,
-  TIMELINE_ORDER,
   buildTimelineGraph,
   timelineCountKey,
   timelineExpandable,
   timelineHidden,
-  timelineLaneMark,
-  timelineLaneX,
-  timelineLinkPath,
   timelineRoute,
-  timelineShapePath,
+  timelineRowSvg,
+  timelineTone,
   type TimelineGraph,
+  type TimelineRow,
 } from '@/composables/activityTimeline'
 
 const router = useRouter()
@@ -36,27 +37,20 @@ const translate = (key: string, options?: Record<string, unknown>) =>
   t(key, options as Record<string, never>)
 
 const RANGES = [7, 30, 90] as const
-/** 图例点一下直接进对应功能页，路径与各页现有入口一致。 */
-const LANE_PATH: Record<string, string> = {
-  review: '/platform/review',
-  reading: '/platform/reading',
-  ingest: '/platform/knowledge-bases',
-  chat: '/platform/creatChat',
-  agent: '/platform/agent',
-  skill: '/platform/skills',
-}
 const rangeDays = ref<number>(30)
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 const state = ref<'loading' | 'ready' | 'error'>('loading')
 const snapshot = ref<TimelineSnapshot | null>(null)
 
-/** 展开状态与子事件缓存：key 是父节点 id，value 是那次子请求的结果。 */
 const expanded = ref<Set<string>>(new Set())
 const kids = ref<Map<string, { state: 'loading' | 'ready' | 'error'; items: TimelineNode[]; truncated: boolean }>>(new Map())
 
 const showAll = ref(false)
-const hidden = computed(() => (showAll.value ? 0 : timelineHidden(snapshot.value?.nodes ?? [])))
+const query = ref('')
+const offModules = ref<Set<string>>(new Set())
+const collapsed = ref<Set<string>>(new Set())
+
 const useGraph = computed<TimelineGraph>(() =>
   buildTimelineGraph(
     snapshot.value?.nodes ?? [],
@@ -64,32 +58,85 @@ const useGraph = computed<TimelineGraph>(() =>
   ),
 )
 
+/** 节点圆描边：亮色画布白、暗色原型的 #141414，token 在 linear-feature.css 按主题给。 */
+const nodeStroke = 'var(--wr-activity-node-stroke)'
+
+/** 每行的 SVG 图元只算一次（模板里线段与节点两遍渲染共用）。 */
+const rowSvg = computed<Map<string, ReturnType<typeof timelineRowSvg>>>(() => {
+  const map = new Map<string, ReturnType<typeof timelineRowSvg>>()
+  for (const day of useGraph.value.days) {
+    for (const row of day.rows) map.set(row.node.id, timelineRowSvg(row, useGraph.value, nodeStroke))
+  }
+  return map
+})
+
+const hidden = computed(() =>
+  showAll.value ? 0 : timelineHidden(snapshot.value?.nodes ?? []),
+)
+
+/** 图例 chip：模块 + 该窗口内的对象条数，点击切换过滤（原型行为）。 */
 const laneCounts = computed(() => {
   const counts = new Map<string, number>()
   for (const node of snapshot.value?.nodes ?? []) {
     if (node.parent_id) continue
     counts.set(node.module, (counts.get(node.module) ?? 0) + 1)
   }
-  return TIMELINE_ORDER
-    .filter((module) => counts.has(module))
-    .map((module) => ({ module, key: TIMELINE_LANE_KEY[module], count: counts.get(module) ?? 0 }))
+  return useGraph.value.lanes.map((module) => ({ module, count: counts.get(module) ?? 0 }))
 })
+
+const allObjects = computed(() =>
+  useGraph.value.days.flatMap((day) => day.rows),
+)
+
+const matches = (row: TimelineRow): boolean => {
+  if (offModules.value.has(row.node.module)) return false
+  const q = query.value.trim().toLowerCase()
+  if (!q) return true
+  return `${row.node.title} ${kindLabel(row.node)} ${row.node.status ?? ''} ${row.node.sub ?? ''}`
+    .toLowerCase()
+    .includes(q)
+}
+
+const filtering = computed(() => query.value.trim() !== '' || offModules.value.size > 0)
+const matchCount = computed(() => allObjects.value.filter(matches).length)
 
 const clockTime = (iso: string) => {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(date)
+  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(date)
 }
 
+const relTime = (iso: string) => {
+  const ms = new Date(iso).getTime()
+  if (Number.isNaN(ms)) return ''
+  return graphRelTime(ms, {
+    now: translate('welcomeActivity.relNow'),
+    minutes: translate('welcomeActivity.relMinutes'),
+    hours: translate('welcomeActivity.relHours'),
+    yesterday: translate('welcomeActivity.relYesterday'),
+    twoDays: translate('welcomeActivity.relTwoDays'),
+    days: translate('welcomeActivity.relDays'),
+  })
+}
+
+const monthDay = (date: string) => {
+  const parsed = new Date(`${date}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return date
+  return new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' }).format(parsed)
+}
+
+/** 原型的日期分隔写法：今天 · 12月31日 / 昨天 · 12月30日 / 12月29日 周二。 */
 const dayLabel = (date: string) => {
   const today = new Date()
   const iso = (value: Date) =>
     `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
-  if (date === iso(today)) return translate('welcomeActivity.dayToday')
-  if (date === iso(new Date(today.getTime() - 86400000))) return translate('welcomeActivity.dayYesterday')
+  const md = monthDay(date)
+  if (date === iso(today)) return translate('welcomeActivity.dayTodayMd', { md })
+  if (date === iso(new Date(today.getTime() - 86400000))) return translate('welcomeActivity.dayYesterdayMd', { md })
   const parsed = new Date(`${date}T00:00:00`)
   if (Number.isNaN(parsed.getTime())) return date
-  return new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', weekday: 'short' }).format(parsed)
+  const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(parsed)
+  return `${md} ${weekday}`
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -143,25 +190,35 @@ const SUB_LABEL: Record<string, string> = {
   enabled: 'welcomeActivity.statusEnabled',
   disabled: 'welcomeActivity.statusDisabled',
 }
+/** 明细行状态方块里的字母（原型是 A/M/D）。 */
+const ST_LETTER: Record<string, string> = {
+  review_card: 'welcomeActivity.stCard',
+  reading_step: 'welcomeActivity.stStep',
+  question: 'welcomeActivity.stQuestion',
+  chunk: 'welcomeActivity.stChunk',
+  skill_usage: 'welcomeActivity.stUse',
+}
 
 const kindLabel = (node: TimelineNode) => translate(KIND_LABEL[node.kind] ?? 'welcomeActivity.kindDocument')
 const statusLabel = (value?: string) => (value ? translate(STATUS_LABEL[value] ?? 'welcomeActivity.statusOpen') : '')
 const subLabel = (value?: string) => (value ? translate(SUB_LABEL[value] ?? 'welcomeActivity.subOther', { sub: value }) : '')
-
-/** 状态不只靠颜色：文字先说清楚，tone 只是再上一层底色。 */
-const GOOD = new Set(['easy', 'remembered', 'finished', 'completed', 'enabled'])
-const WARN = new Set(['fuzzy', 'stopped', 'abandoned', 'interrupted', 'expired', 'disabled', 'processing', 'pending'])
-const BAD = new Set(['forgot', 'failed'])
-const tagTone = (code?: string): string => {
-  if (!code) return 'is-plain'
-  if (GOOD.has(code)) return 'is-good'
-  if (WARN.has(code)) return 'is-warn'
-  if (BAD.has(code)) return 'is-bad'
-  return 'is-plain'
-}
+const stLetter = (node: TimelineNode) => translate(ST_LETTER[node.kind] ?? 'welcomeActivity.stUse')
+const toneClass = (code?: string) => `is-${timelineTone(code)}`
 
 const countText = (node: TimelineNode) =>
   node.count ? translate(timelineCountKey(node), { n: node.count }) : ''
+
+/** 明细头那行灰字：模块 · 完整时间 · 计数 · 子事件数，对应原型的 d-meta。 */
+const detailMeta = (node: TimelineNode) => {
+  const date = new Date(node.at)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const full = Number.isNaN(date.getTime())
+    ? node.at
+    : `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+  const parts = [translate(`welcomeActivity.lane.${node.module}`), full]
+  if (countText(node)) parts.push(countText(node))
+  return parts.join(' · ')
+}
 
 async function load(): Promise<void> {
   state.value = 'loading'
@@ -176,7 +233,7 @@ async function load(): Promise<void> {
   }
 }
 
-async function toggle(node: TimelineNode): Promise<void> {
+function toggleRow(node: TimelineNode): void {
   const next = new Set(expanded.value)
   if (next.has(node.id)) {
     next.delete(node.id)
@@ -186,7 +243,13 @@ async function toggle(node: TimelineNode): Promise<void> {
   next.add(node.id)
   expanded.value = next
   if (kids.value.get(node.id)?.state === 'ready') return
-  await loadKids(node)
+  void loadKids(node)
+}
+
+/** 有子事件的行点开明细，叶子行直接进原页面（原型里行点击就是展开）。 */
+const onRowClick = (node: TimelineNode): void => {
+  if (timelineExpandable(node)) toggleRow(node)
+  else open(node)
 }
 
 /** 子事件只在第一次展开时取；失败后重试要能再发一次。 */
@@ -203,9 +266,23 @@ async function loadKids(node: TimelineNode): Promise<void> {
   kids.value = new Map(map)
 }
 
-const retryKids = (node: TimelineNode) => loadKids(node)
+function toggleModule(module: string): void {
+  const next = new Set(offModules.value)
+  if (next.has(module)) next.delete(module)
+  else if (offModules.value.size < useGraph.value.lanes.length - 1) next.add(module)
+  offModules.value = next
+}
 
-const open = (path: string) => router.push(path)
+function toggleDay(date: string): void {
+  const next = new Set(collapsed.value)
+  if (next.has(date)) next.delete(date)
+  else next.add(date)
+  collapsed.value = next
+}
+
+const open = (node: TimelineNode) => router.push(timelineRoute(node))
+
+const rowDelay = (index: number) => `${Math.min(index * 14, 650)}ms`
 
 onMounted(load)
 watch(rangeDays, load)
@@ -232,111 +309,141 @@ watch(rangeDays, load)
       </template>
     </PageTopbar>
 
-    <div class="activity__body">
-      <p v-if="state === 'error'" class="activity__state">
-        {{ $t('welcomeActivity.error') }}
-        <button type="button" class="activity__retry" @click="load">{{ $t('welcomeActivity.retry') }}</button>
-      </p>
+    <p v-if="state === 'error'" class="activity__state">
+      {{ $t('welcomeActivity.error') }}
+      <button type="button" class="activity__retry" @click="load">{{ $t('welcomeActivity.retry') }}</button>
+    </p>
 
-      <template v-else>
-        <div v-if="laneCounts.length" class="activity__legend" :aria-label="$t('welcomeActivity.legendAria')">
-          <button v-for="lane in laneCounts" :key="lane.module" type="button" class="activity__lane"
-            @click="open(LANE_PATH[lane.module])">
-            <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
-              <path :d="timelineLaneMark(lane.module)" :fill="moduleColor(lane.key)" />
-            </svg>
-            <span>{{ $t(`welcomeActivity.lane.${lane.module}`) }}</span>
-            <span class="activity__lane-count">{{ lane.count }}</span>
-          </button>
+    <section v-else class="tl">
+      <header class="tl__hd">
+        <div class="tl__hdrow">
+          <input v-model="query" class="tl__search" type="text"
+            :placeholder="$t('welcomeActivity.search')" :aria-label="$t('welcomeActivity.search')" />
+          <span v-if="filtering" class="tl__match">
+            {{ $t('welcomeActivity.match', { n: matchCount, total: allObjects.length }) }}
+          </span>
+          <div class="tl__legend" :aria-label="$t('welcomeActivity.legendAria')">
+            <button v-for="lane in laneCounts" :key="lane.module" type="button" class="tl__chip"
+              :class="{ 'is-off': offModules.has(lane.module) }" :aria-pressed="!offModules.has(lane.module)"
+              @click="toggleModule(lane.module)">
+              <span class="tl__chipdot" :style="{ background: moduleColor(TIMELINE_LANE_KEY[lane.module]) }"></span>
+              {{ $t(`welcomeActivity.lane.${lane.module}`) }} {{ lane.count }}
+            </button>
+          </div>
+          <span class="tl__stats">
+            {{ $t('welcomeActivity.stats', { n: allObjects.length, lanes: useGraph.laneCount }) }}
+          </span>
         </div>
+      </header>
 
-        <p v-if="state === 'loading'" class="activity__state">{{ $t('welcomeActivity.loading') }}</p>
-        <p v-else-if="!useGraph.days.length" class="activity__state">{{ $t('welcomeActivity.empty') }}</p>
+      <p v-if="state === 'loading'" class="activity__state">{{ $t('welcomeActivity.loading') }}</p>
+      <p v-else-if="!useGraph.days.length" class="activity__state">{{ $t('welcomeActivity.empty') }}</p>
 
-        <section v-for="day in useGraph.days" :key="day.date" class="day">
-          <header class="day__head">
-            <h2 class="day__date">{{ dayLabel(day.date) }}</h2>
-            <span class="day__total">{{ $t('welcomeActivity.dayTotal', { n: day.total }) }}</span>
-          </header>
+      <div v-else class="tl__graph" :style="{ '--tl-w': `${useGraph.width}px` }">
+        <template v-for="day in useGraph.days" :key="day.date">
+          <div class="tl__sep" role="button" tabindex="0" :class="{ 'is-collapsed': collapsed.has(day.date) }"
+            @click="toggleDay(day.date)" @keydown.enter.prevent="toggleDay(day.date)">
+            <span class="tl__chev" aria-hidden="true">▾</span>
+            <span>{{ dayLabel(day.date) }}</span>
+            <span class="tl__sepcount">{{ $t('welcomeActivity.dayTotal', { n: day.total }) }}</span>
+          </div>
 
-          <ol class="tl" :style="{ '--tl-w': `${useGraph.width}px` }">
-            <li v-for="row in day.rows" :key="row.node.id" class="tl__row">
-              <span class="tl__col">
-                <span v-if="row.railTo" class="tl__rail" :class="{ 'is-gap': row.railGap }"
-                  :style="{ left: `${timelineLaneX(row.lane)}px`, background: moduleColor(TIMELINE_LANE_KEY[row.node.module]) }"></span>
-                <svg class="tl__g" :width="useGraph.width" :height="30" aria-hidden="true">
-                  <path v-if="row.inFrom !== null" class="tl__link" :class="{ 'is-gap': row.gapBefore }"
-                    :d="timelineLinkPath(row)" :stroke="moduleColor(TIMELINE_LANE_KEY[row.node.module])" pathLength="1" />
-                  <path class="tl__node" :d="timelineShapePath(row.node, timelineLaneX(row.lane), 15)"
-                    :fill="row.node.parent_id ? 'none' : moduleColor(TIMELINE_LANE_KEY[row.node.module])"
-                    :stroke="moduleColor(TIMELINE_LANE_KEY[row.node.module])" stroke-width="1.4" />
-                </svg>
-              </span>
-
-              <div class="tl__main">
-                <div class="tl__line">
-                  <span class="tl__time">{{ clockTime(row.node.at) }}</span>
-                  <span class="tl__kind" :style="{ color: moduleColor(TIMELINE_LANE_KEY[row.node.module]) }">
-                    {{ kindLabel(row.node) }}
+          <template v-if="!collapsed.has(day.date)">
+            <div v-for="(row, i) in day.rows" :key="row.node.id" class="tl__rowwrap">
+              <div class="tl__row" :class="{ 'is-dim': filtering && !matches(row) }"
+                :style="{ animationDelay: rowDelay(i) }" role="button" tabindex="0"
+                @click="onRowClick(row.node)" @keydown.enter.prevent="onRowClick(row.node)">
+                <div class="tl__g">
+                  <svg :width="useGraph.width" :height="30" :viewBox="`0 0 ${useGraph.width} 30`" aria-hidden="true">
+                    <path v-for="(seg, s) in (rowSvg.get(row.node.id)?.segments ?? [])" :key="s" :d="seg.d"
+                      :stroke="seg.color" :stroke-width="seg.width" fill="none" />
+                    <circle v-for="(nd, k) in (rowSvg.get(row.node.id)?.nodes ?? [])" :key="k" :cx="nd.cx"
+                      :cy="nd.cy" :r="nd.r" :fill="nd.fill" :stroke="nd.stroke" :stroke-width="nd.strokeWidth"
+                      :opacity="nd.opacity" />
+                  </svg>
+                  <t-tooltip trigger="hover" placement="right" :overlay-inner-style="{ maxWidth: '340px' }">
+                    <template #content>
+                      <div class="tl__tip">
+                        <div class="tl__tipmsg">{{ row.node.title }}</div>
+                        <div class="tl__tipdim">{{ kindLabel(row.node) }} · {{ row.node.id }}</div>
+                        <div class="tl__tipdim">{{ detailMeta(row.node).split(' · ').slice(1).join(' · ') }}</div>
+                        <div class="tl__tipline">
+                          <span v-if="countText(row.node)">{{ countText(row.node) }}</span>
+                          <span v-if="statusLabel(row.node.status)">{{ statusLabel(row.node.status) }}</span>
+                          <span v-if="subLabel(row.node.sub)">{{ subLabel(row.node.sub) }}</span>
+                        </div>
+                      </div>
+                    </template>
+                    <span class="tl__hit" :style="{ left: `${graphLaneX(row.graph.lane) - 11}px` }"
+                      :aria-label="row.node.title"></span>
+                  </t-tooltip>
+                </div>
+                <div class="tl__main">
+                  <span class="tl__title" :title="row.node.title">{{ row.node.title }}</span>
+                  <span class="tl__badges">
+                    <span class="tl__badge tl__badge--branch"
+                      :style="{ borderColor: moduleColor(TIMELINE_LANE_KEY[row.node.module]) }">
+                      <span class="tl__bdot" :style="{ background: moduleColor(TIMELINE_LANE_KEY[row.node.module]) }"></span>
+                      {{ $t(`welcomeActivity.lane.${row.node.module}`) }}
+                    </span>
+                    <span v-if="statusLabel(row.node.status)" class="tl__badge" :class="toneClass(row.node.status)">
+                      {{ statusLabel(row.node.status) }}
+                    </span>
                   </span>
-                  <button type="button" class="tl__open" :title="row.node.title"
-                    @click="open(timelineRoute(row.node))">{{ row.node.title }}</button>
-                  <span v-if="statusLabel(row.node.status)" class="tl__tag"
-                    :class="tagTone(row.node.status)">{{ statusLabel(row.node.status) }}</span>
-                  <span v-if="subLabel(row.node.sub)" class="tl__tag"
-                    :class="tagTone(row.node.sub)">{{ subLabel(row.node.sub) }}</span>
-                  <span v-if="countText(row.node)" class="tl__meta">{{ countText(row.node) }}</span>
-                  <button v-if="timelineExpandable(row.node)" type="button" class="tl__toggle"
-                    :aria-expanded="expanded.has(row.node.id)" :aria-label="$t('welcomeActivity.expand')"
-                    @click="toggle(row.node)">
-                    <ChevronRightIcon size="13px" aria-hidden="true" />
-                  </button>
+                  <span class="tl__kind">{{ kindLabel(row.node) }}</span>
                 </div>
-
-                <div v-if="expanded.has(row.node.id)" class="tl__kids">
-                  <p v-if="kids.get(row.node.id)?.state === 'loading'" class="tl__kid-state">
-                    {{ $t('welcomeActivity.kidsLoading') }}
-                  </p>
-                  <p v-else-if="kids.get(row.node.id)?.state === 'error'" class="tl__kid-state">
-                    {{ $t('welcomeActivity.kidsError') }}
-                    <button type="button" class="activity__retry" @click="retryKids(row.node)">{{ $t('welcomeActivity.retry') }}</button>
-                  </p>
-                  <p v-else-if="!kids.get(row.node.id)?.items.length" class="tl__kid-state">
-                    {{ $t('welcomeActivity.kidsEmpty') }}
-                  </p>
-                  <ul v-else class="tl__kid-list">
-                    <li v-for="kid in kids.get(row.node.id)?.items" :key="kid.id" class="tl__kid">
-                      <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
-                        <path :d="timelineShapePath(kid, 5.5, 5.5)"
-                          :fill="moduleColor(TIMELINE_LANE_KEY[kid.module])" />
-                      </svg>
-                      <span class="tl__time">{{ clockTime(kid.at) }}</span>
-                      <button type="button" class="tl__open" :title="kid.title" @click="open(timelineRoute(kid))">
-                        {{ kid.title }}
-                      </button>
-                      <span v-if="subLabel(kid.sub)" class="tl__tag" :class="tagTone(kid.sub)">{{ subLabel(kid.sub) }}</span>
-                      <span v-if="statusLabel(kid.status)" class="tl__tag" :class="tagTone(kid.status)">
-                        {{ statusLabel(kid.status) }}
-                      </span>
-                    </li>
-                  </ul>
-                  <p v-if="kids.get(row.node.id)?.truncated" class="tl__kid-state">
-                    {{ $t('welcomeActivity.kidsTruncated') }}
-                  </p>
-                </div>
+                <div class="tl__time">{{ relTime(row.node.at) }}</div>
               </div>
-            </li>
-          </ol>
-        </section>
 
-        <div v-if="hidden > 0" class="activity__more">
+              <div v-if="expanded.has(row.node.id)" class="tl__detail"
+                :style="{ borderLeftColor: moduleColor(TIMELINE_LANE_KEY[row.node.module]) }">
+                <div class="tl__dhead">
+                  <span class="tl__dtime">{{ clockTime(row.node.at) }}</span>
+                  <button type="button" class="tl__dgo" @click.stop="open(row.node)">
+                    {{ $t('welcomeActivity.open') }}
+                  </button>
+                  <span class="tl__dmeta">{{ detailMeta(row.node) }}</span>
+                </div>
+                <p v-if="kids.get(row.node.id)?.state === 'loading'" class="tl__dstate">
+                  {{ $t('welcomeActivity.kidsLoading') }}
+                </p>
+                <p v-else-if="kids.get(row.node.id)?.state === 'error'" class="tl__dstate">
+                  {{ $t('welcomeActivity.kidsError') }}
+                  <button type="button" class="activity__retry" @click.stop="loadKids(row.node)">
+                    {{ $t('welcomeActivity.retry') }}
+                  </button>
+                </p>
+                <p v-else-if="!kids.get(row.node.id)?.items.length" class="tl__dstate">
+                  {{ $t('welcomeActivity.kidsEmpty') }}
+                </p>
+                <ul v-else class="tl__files">
+                  <li v-for="kid in kids.get(row.node.id)?.items" :key="kid.id" class="tl__file"
+                    @click.stop="open(kid)">
+                    <span class="tl__st" :class="toneClass(kid.sub || kid.status)">{{ stLetter(kid) }}</span>
+                    <span class="tl__fpath" :title="kid.title">{{ kid.title }}</span>
+                    <span v-if="subLabel(kid.sub)" class="tl__fsub">{{ subLabel(kid.sub) }}</span>
+                    <span class="tl__ftime">{{ clockTime(kid.at) }}</span>
+                  </li>
+                </ul>
+                <p v-if="kids.get(row.node.id)?.truncated" class="tl__dhint">
+                  {{ $t('welcomeActivity.kidsTruncated') }}
+                </p>
+              </div>
+            </div>
+          </template>
+        </template>
+      </div>
+
+      <footer class="tl__foot">
+        <div v-if="hidden > 0" class="tl__more">
           <t-button variant="text" theme="default" size="small" @click="showAll = true">
             {{ $t('welcomeActivity.more', { n: hidden }) }}
           </t-button>
         </div>
-        <p v-else-if="snapshot?.truncated" class="activity__state">{{ $t('welcomeActivity.truncated') }}</p>
-      </template>
-    </div>
+        <p v-else-if="snapshot?.truncated" class="tl__hint">{{ $t('welcomeActivity.truncated') }}</p>
+        <p v-else class="tl__hint">{{ $t('welcomeActivity.hint') }}</p>
+      </footer>
+    </section>
   </div>
 </template>
 
@@ -346,11 +453,6 @@ watch(rangeDays, load)
   flex-direction: column;
   gap: 14px;
   padding-bottom: 32px;
-}
-.activity__body {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
 }
 .activity__state {
   margin: 0;
@@ -366,229 +468,368 @@ watch(rangeDays, load)
   color: var(--td-brand-color, #07c05f);
   cursor: pointer;
 }
-.activity__legend {
+
+/* ---------- 面板外壳：原型 #app 的窄栏卡片 ---------- */
+.tl {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  padding-bottom: 2px;
+  flex-direction: column;
+  max-width: 860px;
+  margin: 0 auto;
+  width: 100%;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: 4px;
+  background: var(--td-bg-color-container);
+  overflow: hidden;
 }
-.activity__lane {
+.tl__hd {
+  background: var(--td-bg-color-container-hover);
+  border-bottom: 1px solid var(--td-component-stroke);
+  padding: 10px 14px;
+}
+.tl__hdrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tl__search {
+  flex: 1 1 180px;
+  min-width: 140px;
+  max-width: 300px;
+  background: var(--td-bg-color-secondarycontainer, var(--td-bg-color-container));
+  border: 1px solid var(--td-component-stroke);
+  color: var(--td-text-color-primary);
+  padding: 4px 10px;
+  border-radius: 3px;
+  font-size: 12px;
+  outline: none;
+}
+.tl__search:focus {
+  border-color: var(--td-brand-color);
+}
+.tl__match,
+.tl__stats {
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tl__stats {
+  margin-left: auto;
+}
+.tl__legend {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tl__chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border: 0;
+  font-size: 12px;
+  padding: 2px 9px;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: 4px;
   background: none;
-  padding: 0;
-  font: inherit;
-  font-size: 12px;
-  color: var(--td-text-color-secondary);
+  color: var(--td-text-color-primary);
   cursor: pointer;
+  user-select: none;
+  transition: opacity 0.15s;
 }
-.activity__lane:hover {
-  color: var(--td-text-color-primary);
+.tl__chip.is-off {
+  opacity: 0.35;
+  text-decoration: line-through;
 }
-.activity__lane-count {
-  font-variant-numeric: tabular-nums;
-  color: var(--td-text-color-placeholder);
+.tl__chipdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
 }
-.day {
+
+/* ---------- 行 ---------- */
+.tl__graph {
+  padding: 6px 0 12px;
+}
+.tl__sep {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.day__head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 6px 0 4px;
-  border-bottom: 1px solid var(--td-component-stroke);
-}
-.day__date {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--td-text-color-primary);
-}
-.day__total {
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px 5px 10px;
+  color: var(--td-text-color-secondary);
   font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  letter-spacing: 0.3px;
+}
+.tl__sep:hover {
+  background: var(--td-bg-color-container-hover);
+}
+.tl__chev {
+  display: inline-block;
+  width: 12px;
+  text-align: center;
+  transition: transform 0.15s;
+  color: var(--td-text-color-placeholder);
+}
+.tl__sep.is-collapsed .tl__chev {
+  transform: rotate(-90deg);
+}
+.tl__sepcount {
+  margin-left: auto;
+  font-weight: 400;
   color: var(--td-text-color-placeholder);
   font-variant-numeric: tabular-nums;
-}
-.tl {
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 .tl__row {
-  display: grid;
-  grid-template-columns: var(--tl-w, 78px) minmax(0, 1fr);
+  display: flex;
+  align-items: center;
+  height: 30px;
+  cursor: pointer;
+  animation: tl-slide 0.28s ease both;
+  transition: background 0.1s;
 }
-.tl__col {
-  position: relative;
+@keyframes tl-slide {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: none; }
 }
-.tl__rail {
-  position: absolute;
-  top: 15px;
-  bottom: 0;
-  width: 1.5px;
-  margin-left: -0.75px;
-  border-radius: 1px;
-  opacity: 0.5;
+.tl__row:hover {
+  background: var(--td-bg-color-container-hover);
 }
-.tl__rail.is-gap {
-  bottom: 9px;
+.tl__row.is-dim {
+  opacity: 0.14;
+  pointer-events: none;
 }
 .tl__g {
+  position: relative;
+  flex: 0 0 var(--tl-w, 84px);
+  align-self: stretch;
+}
+.tl__g svg {
   display: block;
   overflow: visible;
 }
-.tl__link {
-  fill: none;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  opacity: 0.72;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: tl-draw 0.45s ease-out forwards;
-}
-.tl__link.is-gap {
-  stroke-dasharray: 2 3;
-  stroke-dashoffset: 0;
-  animation: none;
-  opacity: 0.45;
-}
-@keyframes tl-draw {
-  to { stroke-dashoffset: 0; }
+.tl__hit {
+  position: absolute;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  cursor: pointer;
 }
 .tl__main {
+  flex: 1;
   min-width: 0;
-  border-bottom: 1px solid var(--td-component-stroke);
-  padding-left: 2px;
-}
-.tl__row:last-child .tl__main {
-  border-bottom: 0;
-}
-.tl__line {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
-  min-width: 0;
+  overflow: hidden;
+  padding-right: 8px;
 }
-.tl__time {
-  flex: none;
-  font-size: 12px;
-  color: var(--td-text-color-placeholder);
-  font-variant-numeric: tabular-nums;
-}
-.tl__kind {
-  flex: none;
-  font-size: 12px;
-}
-.tl__open {
-  flex: 1 1 auto;
-  min-width: 0;
+.tl__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--td-text-color-primary);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+.tl__badges {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  align-items: center;
+}
+.tl__badge {
+  font-size: 12px;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 4px;
   white-space: nowrap;
-  border: 0;
-  background: none;
-  padding: 2px 0;
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  color: var(--td-text-color-primary);
-  cursor: pointer;
-}
-.tl__open:hover {
-  color: var(--td-brand-color, #07c05f);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.tl__tag {
-  flex: none;
-  font-size: 12px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  border: 1px solid transparent;
-}
-.tl__tag.is-good {
-  color: var(--td-success-color, #096d48);
-  background: color-mix(in srgb, var(--td-success-color, #096d48) 10%, transparent);
-}
-.tl__tag.is-warn {
-  color: var(--td-warning-color, #895503);
-  background: color-mix(in srgb, var(--td-warning-color, #895503) 12%, transparent);
-}
-.tl__tag.is-bad {
-  color: var(--td-error-color, #b5200d);
-  background: color-mix(in srgb, var(--td-error-color, #b5200d) 10%, transparent);
-}
-.tl__tag.is-plain {
-  color: var(--td-text-color-secondary);
-  border-color: var(--td-component-stroke);
-}
-.tl__meta {
-  flex: none;
-  font-size: 12px;
-  color: var(--td-text-color-placeholder);
-  font-variant-numeric: tabular-nums;
-}
-.tl__toggle {
-  flex: none;
   display: inline-flex;
   align-items: center;
-  border: 0;
-  background: none;
-  padding: 2px;
-  border-radius: 3px;
+  gap: 4px;
+  border: 1px solid var(--td-component-stroke);
+  color: var(--td-text-color-secondary);
+}
+.tl__badge--branch {
+  color: var(--td-text-color-primary);
+}
+.tl__bdot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.tl__badge.is-good {
+  color: var(--td-success-color, #096d48);
+  border-color: color-mix(in srgb, var(--td-success-color, #096d48) 45%, transparent);
+}
+.tl__badge.is-warn {
+  color: var(--td-warning-color, #895503);
+  border-color: color-mix(in srgb, var(--td-warning-color, #895503) 45%, transparent);
+}
+.tl__badge.is-bad {
+  color: var(--td-error-color, #b5200d);
+  border-color: color-mix(in srgb, var(--td-error-color, #b5200d) 45%, transparent);
+}
+.tl__kind {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--td-text-color-secondary);
+}
+.tl__time {
+  flex-shrink: 0;
+  width: 76px;
+  text-align: right;
   color: var(--td-text-color-placeholder);
+  font-size: 12px;
+  padding-right: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 明细面板 ---------- */
+.tl__detail {
+  background: var(--td-bg-color-container-hover);
+  border: 1px solid var(--td-component-stroke);
+  border-left: 3px solid var(--td-brand-color);
+  border-radius: 3px;
+  margin: 2px 10px 4px 10px;
+  padding: 10px 14px;
+  animation: tl-slide 0.18s ease both;
+}
+.tl__dhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.tl__dtime {
+  background: var(--td-bg-color-secondarycontainer, var(--td-bg-color-container));
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-family: 'Consolas', 'SF Mono', Menlo, monospace;
+  color: var(--td-text-color-primary);
+}
+.tl__dgo {
+  background: var(--td-brand-color, #07c05f);
+  border: none;
+  color: var(--td-text-color-anti, #fff);
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 3px;
   cursor: pointer;
 }
-.tl__toggle:hover {
-  color: var(--td-text-color-primary);
-  background: var(--td-bg-color-container-hover);
+.tl__dgo:hover {
+  filter: brightness(1.08);
 }
-.tl__toggle[aria-expanded='true'] svg {
-  transform: rotate(90deg);
+.tl__dmeta {
+  color: var(--td-text-color-secondary);
+  font-size: 12px;
 }
-.tl__kids {
-  padding: 0 0 8px;
-}
-.tl__kid-list {
+.tl__files {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
 }
-.tl__kid {
+.tl__file {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 24px;
-  min-width: 0;
-  padding-left: 4px;
+  gap: 9px;
+  padding: 3px 0;
+  font-size: 12px;
+  border-bottom: 1px dashed var(--td-component-stroke);
+  cursor: pointer;
 }
-.tl__kid svg {
+.tl__file:last-child {
+  border-bottom: none;
+}
+.tl__st {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #161616;
+  background: var(--td-text-color-placeholder);
+}
+.tl__st.is-good {
+  background: var(--wr-st-good, #5aa86c);
+}
+.tl__st.is-warn {
+  background: var(--wr-st-warn, #d7a94f);
+}
+.tl__st.is-bad {
+  background: var(--wr-st-bad, #d9635f);
+}
+.tl__fpath {
+  color: var(--td-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.tl__fsub {
   flex: none;
+  color: var(--td-text-color-secondary);
 }
-.tl__kid-state {
+.tl__ftime {
+  flex: none;
+  color: var(--td-text-color-placeholder);
+  font-variant-numeric: tabular-nums;
+}
+.tl__dstate,
+.tl__dhint {
   margin: 0;
-  padding: 2px 0 2px 4px;
   font-size: 12px;
   color: var(--td-text-color-placeholder);
 }
-.activity__more {
+
+/* ---------- tooltip 内容 ---------- */
+.tl__tip {
+  line-height: 1.55;
+}
+.tl__tipmsg {
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+.tl__tipdim {
+  color: var(--td-text-color-placeholder);
+  font-size: 12px;
+}
+.tl__tipline {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+}
+
+/* ---------- 页脚 ---------- */
+.tl__foot {
+  border-top: 1px solid var(--td-component-stroke);
+  background: var(--td-bg-color-container-hover);
+  padding: 10px 14px 14px;
+}
+.tl__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--td-text-color-placeholder);
+}
+.tl__more {
   display: flex;
   justify-content: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tl__link {
+  .tl__row,
+  .tl__detail {
     animation: none;
-    stroke-dashoffset: 0;
   }
 }
 </style>

@@ -2,11 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildCells,
-  activityLinkPath,
-  activityShapePath,
   buildActivityEvents,
   buildActivityExtras,
-  buildActivityGraph,
   buildQueueRows,
   buildRiskRows,
   buildRunRows,
@@ -296,7 +293,7 @@ test('objects without a timestamp still show up as a summary', () => {
   assert.deepEqual(buildActivityExtras(dayDetail()), [])
 })
 
-test('graph lanes stay in module order and mark the time gaps', () => {
+test('activity events come out newest first with module and route mapped', () => {
   const events = buildActivityEvents(dayDetail({
     review: {
       cards: [{ card_id: 'c1', question: 'Q1', rating: 'fuzzy', reviewed_at: '2026-12-31T09:00:00' }],
@@ -317,50 +314,23 @@ test('graph lanes stay in module order and mark the time gaps', () => {
       items: [{ message_id: 'm1', excerpt: 'e', created_at: '2026-12-31T13:00:00' }],
     }],
   }))
-  const graph = buildActivityGraph(events)
-  assert.deepEqual(graph.lanes, ['review', 'reading', 'knowledge', 'chat'])
-  assert.deepEqual(
-    graph.rows.map((r) => [r.lane, r.inFrom, r.gapBefore, r.railTo, r.railGap]),
-    [
-      [3, null, false, true, true], // 13:00 → 11:00 已过断档阈值
-      [1, 3, true, true, true], // 11:00 → 09:00 同上
-      [0, 1, true, true, false], // 09:00 → 08:00 在阈值内，竖线不断
-      [2, 0, false, false, false],
-    ],
-  )
-  assert.equal(graph.hidden, 0)
-  assert.ok(graph.width > graph.lanes.length * 20)
-  assert.equal(buildActivityGraph(events, 2).hidden, 2)
-})
-
-test('lane links are straight inside one lane and curved across lanes', () => {
-  const events = buildActivityEvents(dayDetail({
-    review: {
-      cards: [
-        { card_id: 'c1', question: 'A', rating: 'easy', reviewed_at: '2026-12-31T10:00:00' },
-        { card_id: 'c2', question: 'B', rating: 'easy', reviewed_at: '2026-12-31T09:00:00' },
-      ],
-      sessions: [],
-      truncated: false,
-    },
-  }))
-  const graph = buildActivityGraph(events)
-  const [first, second] = graph.rows
-  assert.equal(first.inFrom, null)
-  assert.equal(second.inFrom, 0)
-  assert.equal(activityLinkPath(first), '')
-  // 同车道：所有 x 坐标相同，三次曲线退化成竖线
-  const link = activityLinkPath(second)
-  const xs = link.match(/-?\d+(\.\d+)?/g)!.filter((_, i) => i % 2 === 0)
-  assert.equal(new Set(xs).size, 1)
-  assert.ok(link.startsWith('M'))
-  assert.ok(link.includes('C'))
-})
-
-test('node shapes differ per event kind so colour is never the only cue', () => {
-  const paths = (['review_card', 'reading_run', 'document', 'chat_session', 'agent_session'] as const)
-    .map((kind) => activityShapePath(kind, 10, 15, 5))
-  assert.equal(new Set(paths).size, 5)
-  assert.ok(paths[0].includes('a 5 5'))
-  assert.ok(paths[1].startsWith('M 10 10'))
+  assert.deepEqual(events.map((e) => e.at), [
+    '2026-12-31T13:00:00',
+    '2026-12-31T11:00:00',
+    '2026-12-31T09:00:00',
+    '2026-12-31T08:00:00',
+  ])
+  assert.deepEqual(events.map((e) => e.module), ['chat', 'reading', 'review', 'knowledge'])
+  assert.deepEqual(events.map((e) => e.path), [
+    '/platform/chat/h1',
+    '/platform/reading?run_id=r1',
+    '/platform/review?tab=cards&card=c1',
+    '/platform/knowledge-bases/k1?knowledge_id=d1',
+  ])
+  assert.deepEqual(events.map((e) => e.kind), [
+    'chat_session',
+    'reading_run',
+    'review_card',
+    'document',
+  ])
 })

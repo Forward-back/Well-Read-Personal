@@ -342,19 +342,15 @@ export function buildWeekReading(
 }
 
 /* ---------------------------------------------------------------------------
- * 抽屉的 git 图谱活动流水（owner 定稿 2026-12-31 A 案：图谱是抽屉里唯一时间线，
- * 明细收进行内展开）。时间线只收有可用时间戳的对象；车道 = 模块，节点形状 = 事件类型。
+ * 抽屉的活动流水（owner 定稿 2026-12-31 A 案：图谱是抽屉里唯一时间线，
+ * 明细收进行内展开）。时间线只收有可用时间戳的对象；模块 = 分支，节点 = 事件。
+ * 泳道几何与绘制在 `gitGraph.ts`（照 `docs/02-需求与设计/05-首页看板/index.html`），
+ * 本文件只负责把 `/dashboard/day` 摊平成事件。
  * 复习会话与技能调用后端不给时间，走 buildActivityExtras 汇总，不假装在轴上。
  * ------------------------------------------------------------------------- */
 
-/** 图谱几何：SVG 单元高度与车道间距，CSS 里的同名数值必须跟着改。 */
-export const ACTIVITY_ROW = 30
-export const ACTIVITY_LANE = 22
-export const ACTIVITY_PAD = 11
 /** 一次最多画这么多条，其余走「展开全部」。 */
 export const ACTIVITY_LIMIT = 40
-/** 相邻两条间隔超过这个分钟数，连线断口。 */
-export const ACTIVITY_GAP_MINUTES = 90
 
 export type ActivityKind = 'review_card' | 'reading_run' | 'document' | 'chat_session' | 'agent_session'
 
@@ -481,102 +477,4 @@ export function buildActivityExtras(detail: DayDetail | null): ActivityExtra[] {
   const calls = detail.skills.reduce((sum, row) => sum + row.count, 0)
     if (calls) out.push({ key: 'extraSkills', module: 'skills', count: calls, path: '/platform/skills' })
   return out
-}
-
-export interface GraphRow {
-  event: ActivityEvent
-  /** 本行所在车道（0 起）。 */
-  lane: number
-  /** 上一条（更新的一条）的车道，null 表示第一行，没有入线。入线永远画在本行的行高内，
-   *  所以行内展开明细把行撑高也不会把线扯断——撑高的那一段交给 `rail` 竖着接住。 */
-  inFrom: number | null
-  /** 入线是否画成断口（与上一条之间超过 ACTIVITY_GAP_MINUTES）。 */
-  gapBefore: boolean
-  /** 本行是否要把车道竖线继续往下画（最后一行不画）。 */
-  railTo: boolean
-  /** 竖线是否在底部留一个断口（下一条就是断档时）。 */
-  railGap: boolean
-}
-
-export interface ActivityGraph {
-  rows: GraphRow[]
-  /** 出现过的模块，按 MODULE_ORDER 固定排，决定车道左右顺序。 */
-  lanes: ModuleKey[]
-  /** 被 ACTIVITY_LIMIT 截掉的条数。 */
-  hidden: number
-  /** SVG 单元宽度。 */
-  width: number
-}
-
-/** 事件流 → 车道图。车道顺序按 MODULE_ORDER 固定，不按出现顺序，换一天也不会左右跳。 */
-export function buildActivityGraph(events: ActivityEvent[], limit = ACTIVITY_LIMIT): ActivityGraph {
-  const shown = events.slice(0, limit)
-  const lanes = MODULE_ORDER.filter((module) => shown.some((event) => event.module === module))
-  const laneOf = (module: ModuleKey) => Math.max(0, lanes.indexOf(module))
-  const gap = (from: ActivityEvent, to: ActivityEvent) =>
-    (timeOf(from.at) - timeOf(to.at)) / 60000 > ACTIVITY_GAP_MINUTES
-  const rows: GraphRow[] = shown.map((event, index) => {
-    const prev = shown[index - 1] ?? null
-    const next = shown[index + 1] ?? null
-    const gapBefore = prev ? gap(prev, event) : false
-    return {
-      event,
-      lane: laneOf(event.module),
-      inFrom: prev ? laneOf(prev.module) : null,
-      gapBefore,
-      railTo: Boolean(next),
-      railGap: next ? gap(event, next) : false,
-    }
-  })
-  return { rows, lanes, hidden: Math.max(0, events.length - shown.length), width: lanes.length * ACTIVITY_LANE + ACTIVITY_PAD }
-}
-
-/** 车道中心 x 坐标。 */
-export function laneX(lane: number): number {
-  return ACTIVITY_PAD + lane * ACTIVITY_LANE
-}
-
-/** 三次贝塞尔：同车道自然退化成竖线，所以只有一条画法。 */
-function cubic(x1: number, y1: number, x2: number, y2: number): string {
-  const d = (y2 - y1) * 0.8
-  return `M ${x1} ${y1} C ${x1} ${y1 + d} ${x2} ${y2 - d} ${x2} ${y2}`
-}
-
-/** 入线：从上一行的车道顶端走到本行节点（0 → 行中线）。 */
-export function activityLinkPath(row: GraphRow): string {
-  if (row.inFrom === null) return ''
-  return cubic(laneX(row.inFrom), 0, laneX(row.lane), ACTIVITY_ROW / 2)
-}
-
-export type NodeShape = 'circle' | 'diamond' | 'square' | 'tri-up' | 'tri-down'
-
-/** 形状编码：颜色之外再给一层可辨身份，暗色与色弱下仍然分得开。 */
-export const ACTIVITY_SHAPE: Record<ActivityKind, NodeShape> = {
-  review_card: 'circle',
-  reading_run: 'diamond',
-  document: 'square',
-  chat_session: 'tri-up',
-  agent_session: 'tri-down',
-}
-
-/** 按形状画节点路径。活动页的节点种类更多，形状由 kind 映射表给出，画法共用这一份。 */
-export function nodeShapePath(shape: NodeShape, x: number, y: number, r: number): string {
-  switch (shape) {
-    case 'diamond':
-      return `M ${x} ${y - r} L ${x + r} ${y} L ${x} ${y + r} L ${x - r} ${y} Z`
-    case 'square': {
-      const h = r * 0.82
-      return `M ${x - h} ${y - h} L ${x + h} ${y - h} L ${x + h} ${y + h} L ${x - h} ${y + h} Z`
-    }
-    case 'tri-up':
-      return `M ${x} ${y - r} L ${x + r} ${y + r * 0.75} L ${x - r} ${y + r * 0.75} Z`
-    case 'tri-down':
-      return `M ${x} ${y + r} L ${x + r} ${y - r * 0.75} L ${x - r} ${y - r * 0.75} Z`
-    default:
-      return `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${r * 2} 0 a ${r} ${r} 0 1 0 ${-r * 2} 0`
-  }
-}
-
-export function activityShapePath(kind: ActivityKind, x: number, y: number, r: number): string {
-  return nodeShapePath(ACTIVITY_SHAPE[kind], x, y, r)
 }

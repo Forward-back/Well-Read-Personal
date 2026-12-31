@@ -19,19 +19,20 @@ import { useI18n } from 'vue-i18n'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import type { DayDetail } from '@/api/dashboard'
 import {
+  GRAPH_ROW_H,
+  assignLanes,
+  buildRowSvg,
+  graphWidth,
+  type GraphCommit,
+  type RowSvg,
+} from '@/composables/gitGraph'
+import {
   ACTIVITY_LIMIT,
-  ACTIVITY_ROW,
-  activityLinkPath,
-  activityShapePath,
   buildActivityEvents,
   buildActivityExtras,
-  buildActivityGraph,
-  laneX,
   moduleColor,
   type ActivityEvent,
-  type ActivityKind,
   type BoardCell,
-  type GraphRow,
   type ModuleKey,
 } from '@/composables/landingBoard'
 
@@ -132,27 +133,36 @@ function toggle(key: string): void {
 }
 
 /** 复习卡片直达卡片视图并定位到那一张（消费端见 ReviewV3.vue 的 ?card=）。 */
-/** 车道图例用模块的代表形状，与时间线节点的编码一致。 */
-const LANE_SHAPE: Record<ModuleKey, ActivityKind> = {
-  review: 'review_card',
-  reading: 'reading_run',
-  knowledge: 'document',
-  chat: 'chat_session',
-  agent: 'agent_session',
-  skills: 'review_card',
-}
-const laneMark = (module: ModuleKey) => activityShapePath(LANE_SHAPE[module], 5.5, 5.5, 4.6)
-
-/** 时间线：图谱是抽屉里唯一的时间轴，明细收进行内展开。 */
+/** 时间线：与活动页同一套 git-graph 几何（模块=分支、事件=提交、同模块更近的一条=父）。 */
 const events = computed(() => buildActivityEvents(props.detail))
 const extras = computed(() => buildActivityExtras(props.detail))
 const showAll = ref(false)
-const graph = computed(() =>
-  buildActivityGraph(events.value, showAll.value ? events.value.length : ACTIVITY_LIMIT),
-)
-
-const nodePath = (row: GraphRow) =>
-  activityShapePath(row.event.kind, laneX(row.lane), ACTIVITY_ROW / 2, 5)
+const graph = computed(() => {
+  const list = showAll.value ? events.value : events.value.slice(0, ACTIVITY_LIMIT)
+  const nextOlder = new Map<ModuleKey, string>()
+  const commits: GraphCommit[] = []
+  for (const event of list) {
+    const parent = nextOlder.get(event.module)
+    commits.push({ id: event.id, refs: [event.module], parents: parent ? [parent] : [] })
+    nextOlder.set(event.module, event.id)
+  }
+  const colors: Record<string, string> = {}
+  for (const event of list) colors[event.module] = moduleColor(event.module)
+  const { rows, laneCount } = assignLanes(commits, colors)
+  const stroke = 'var(--wr-activity-node-stroke)'
+  const byId = new Map(list.map((event) => [event.id, event]))
+  const lanes: ModuleKey[] = []
+  for (const event of list) if (!lanes.includes(event.module)) lanes.push(event.module)
+  return {
+    lanes,
+    rows: rows.map((row) => ({
+      event: byId.get(row.commit.id) as ActivityEvent,
+      svg: buildRowSvg(row, laneCount, { nodeStroke: stroke, nodeFill: stroke }),
+    })),
+    width: graphWidth(laneCount),
+    hidden: events.value.length - list.length,
+  }
+})
 
 const badgeText = (event: ActivityEvent): string => {
   if (event.kind === 'review_card') return event.badge ? ratingLabel(event.badge) : ''
@@ -353,31 +363,20 @@ onBeforeUnmount(disposeChart)
           <div class="flow__lanes">
             <span v-for="module in graph.lanes" :key="module" class="flow__lane">
               <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
-                <path :d="laneMark(module)" :fill="moduleColor(module)" />
+                <circle cx="5.5" cy="5.5" r="4.2" :fill="moduleColor(module)" />
               </svg>
               <span>{{ moduleLabel(module) }}</span>
             </span>
           </div>
           <ol class="flow" :style="{ '--flow-w': `${graph.width}px` }">
-            <li v-for="(row, index) in graph.rows" :key="row.event.id" class="flow__row">
+            <li v-for="row in graph.rows" :key="row.event.id" class="flow__row">
               <span class="flow__col">
-                <span
-                  v-if="row.railTo"
-                  class="flow__rail"
-                  :class="{ 'is-gap': row.railGap }"
-                  :style="{ left: `${laneX(row.lane)}px`, background: moduleColor(row.event.module) }"
-                ></span>
-                <svg class="flow__g" :width="graph.width" :height="ACTIVITY_ROW" aria-hidden="true">
-                  <path
-                    v-if="row.inFrom !== null"
-                    class="flow__link"
-                    :class="{ 'is-gap': row.gapBefore }"
-                    :d="activityLinkPath(row)"
-                    :stroke="moduleColor(row.event.module)"
-                    pathLength="1"
-                    :style="{ animationDelay: `${Math.min(index, 12) * 26}ms` }"
-                  />
-                  <path class="flow__node" :d="nodePath(row)" :fill="moduleColor(row.event.module)" />
+                <svg class="flow__g" :width="graph.width" :height="GRAPH_ROW_H" aria-hidden="true">
+                  <path v-for="(seg, s) in row.svg.segments" :key="s" :d="seg.d"
+                    :stroke="seg.color" :stroke-width="seg.width" fill="none" />
+                  <circle v-for="(nd, k) in row.svg.nodes" :key="k" :cx="nd.cx"
+                    :cy="nd.cy" :r="nd.r" :fill="nd.fill" :stroke="nd.stroke" :stroke-width="nd.strokeWidth"
+                    :opacity="nd.opacity" />
                 </svg>
               </span>
               <div class="flow__main">
@@ -675,7 +674,7 @@ onBeforeUnmount(disposeChart)
   font-size: 13px;
   color: var(--td-text-color-placeholder);
 }
-/* git 图谱活动流水：车道宽度与行高来自 landingBoard 的 ACTIVITY_* 常量 */
+/* git 图谱活动流水：几何与节点样式与活动页同源（composables/gitGraph.ts 复刻原型） */
 .flow__lanes {
   display: flex;
   flex-wrap: wrap;
@@ -701,43 +700,9 @@ onBeforeUnmount(disposeChart)
 .flow__col {
   position: relative;
 }
-.flow__rail {
-  position: absolute;
-  top: 15px;
-  bottom: 0;
-  width: 1.5px;
-  margin-left: -0.75px;
-  border-radius: 1px;
-  opacity: 0.5;
-}
-.flow__rail.is-gap {
-  bottom: 9px;
-}
 .flow__g {
   display: block;
   overflow: visible;
-}
-.flow__link {
-  fill: none;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  opacity: 0.72;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: flow-draw 0.45s ease-out forwards;
-}
-.flow__link.is-gap {
-  stroke-dasharray: 2 3;
-  stroke-dashoffset: 0;
-  animation: none;
-  opacity: 0.45;
-}
-@keyframes flow-draw {
-  to { stroke-dashoffset: 0; }
-}
-.flow__node {
-  stroke: var(--td-bg-color-container, #ffffff);
-  stroke-width: 1;
 }
 .flow__main {
   min-width: 0;

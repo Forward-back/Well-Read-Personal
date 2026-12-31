@@ -152,3 +152,17 @@ html[theme-mode="dark"] {
   --wr-mod-skills: #4fd1c5;
   --wr-mod-agent: #74b9ff;
 }
+
+/* 活动图谱（ADR 0022）：节点描边取所在画布色，明细状态方块用原型的三个低饱和色。
+   同样定义在 html 上，teleport 到 body 的当日抽屉才取得到。 */
+html[theme-mode="light"] {
+  --wr-activity-node-stroke: #ffffff;
+}
+html[theme-mode="dark"] {
+  --wr-activity-node-stroke: #141414;
+}
+:root {
+  --wr-st-good: #5aa86c;
+  --wr-st-warn: #d7a94f;
+  --wr-st-bad: #d9635f;
+}

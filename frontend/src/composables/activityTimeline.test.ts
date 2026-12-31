@@ -2,17 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   TIMELINE_LANE_KEY,
-  TIMELINE_ORDER,
   buildTimelineGraph,
   groupChildren,
+  timelineBranchColors,
+  timelineCommits,
   timelineCountKey,
   timelineExpandable,
   timelineHidden,
-  timelineLaneMark,
-  timelineLinkPath,
   timelineRoute,
-  timelineShapePath,
+  timelineRowSvg,
+  timelineTone,
 } from './activityTimeline.ts'
+import { graphLaneX, graphWidth } from './gitGraph.ts'
 import type { TimelineNode } from '@/api/dashboard'
 
 function node(id: string, over: Partial<TimelineNode> = {}): TimelineNode {
@@ -27,21 +28,23 @@ function node(id: string, over: Partial<TimelineNode> = {}): TimelineNode {
   }
 }
 
-test('车道顺序按固定表排，不按出现顺序', () => {
+test('泳道按后端模块顺序排，同模块连成一条线，空出来的泳道会被复用', () => {
   const graph = buildTimelineGraph([
-    node('skill_usage:u-1', { module: 'skill', kind: 'skill_usage' }),
-    node('chat_session:c-1', { module: 'chat', kind: 'chat_session' }),
-    node('review_session:rs-1', { module: 'review', kind: 'review_session' }),
+    node('document:d-1', { at: '2026-12-27T12:00:00Z' }),
+    node('chat_session:c-1', { module: 'chat', kind: 'chat_session', at: '2026-12-27T11:00:00Z' }),
+    node('document:d-2', { at: '2026-12-27T10:00:00Z' }),
+    node('chat_session:c-2', { module: 'chat', kind: 'chat_session', at: '2026-12-27T09:00:00Z' }),
   ])
-  assert.deepEqual(graph.lanes, ['review', 'chat', 'skill'])
-  assert.equal(graph.days[0].rows[0].lane, 2, '技能在最右')
-  assert.equal(graph.days[0].rows[2].lane, 0, '复习在最左')
-  assert.equal(graph.width, 3 * 22 + 11)
+  assert.deepEqual(graph.lanes, ['ingest', 'chat'])
+  assert.deepEqual(graph.days[0].rows.map((row) => row.graph.lane), [0, 1, 0, 1])
+  assert.equal(graph.laneCount, 2)
+  assert.equal(graph.width, graphWidth(2))
   assert.deepEqual(
-    TIMELINE_ORDER.map((module) => TIMELINE_LANE_KEY[module]),
+    Object.values(TIMELINE_LANE_KEY),
     ['review', 'reading', 'knowledge', 'chat', 'agent', 'skills'],
     '后端模块名与前端 token 键的映射不能漂',
   )
+  assert.equal(timelineBranchColors(['ingest'])['ingest'], 'var(--wr-mod-knowledge, #07c05f)')
 })
 
 test('子事件不进图，只按父节点归档', () => {
@@ -54,36 +57,25 @@ test('子事件不进图，只按父节点归档', () => {
   const graph = buildTimelineGraph(nodes)
   assert.equal(graph.days[0].rows.length, 1)
   assert.equal(graph.days[0].total, 1)
+  assert.deepEqual(timelineCommits(nodes).map((commit) => commit.id), ['reading_run:r-1'])
   assert.deepEqual([...groupChildren(nodes).keys()], ['reading_run:r-1'])
   assert.equal(groupChildren(nodes).get('reading_run:r-1')?.length, 1)
 })
 
-test('跨天分行并画断口，同天短间隔不断', () => {
-  const nodes = [
+test('跨天分行，日期分组不改变泳道', () => {
+  const graph = buildTimelineGraph([
     node('document:d-3', { at: '2026-12-27T12:00:00Z', date: '2026-12-27' }),
     node('document:d-2', { at: '2026-12-27T11:00:00Z', date: '2026-12-27' }),
     node('document:d-1', { at: '2026-12-26T11:00:00Z', date: '2026-12-26' }),
-  ]
-  const graph = buildTimelineGraph(nodes)
-  assert.deepEqual(graph.days.map((day) => day.date), ['2026-12-27', '2026-12-26'])
-  assert.equal(graph.days[0].rows[1].gapBefore, false, '同天 60 分钟不算断档')
-  assert.equal(graph.days[0].rows[1].railGap, true, '跨天要留断口')
-  assert.equal(graph.days[0].rows[1].railTo, true)
-  assert.equal(graph.days[1].rows[0].railTo, false, '最后一行不再往下画竖线')
+  ])
+  assert.deepEqual(graph.days.map((day) => [day.date, day.rows.length, day.total]), [
+    ['2026-12-27', 2, 2],
+    ['2026-12-26', 1, 1],
+  ])
+  assert.deepEqual(graph.days.flatMap((day) => day.rows.map((row) => row.graph.lane)), [0, 0, 0])
 })
 
-test('入线只从上一行的车道出发', () => {
-  const nodes = [
-    node('chat_session:c-2', { module: 'chat', kind: 'chat_session', at: '2026-12-27T11:00:00Z' }),
-    node('review_session:rs-1', { module: 'review', kind: 'review_session', at: '2026-12-27T10:00:00Z' }),
-  ]
-  const graph = buildTimelineGraph(nodes)
-  assert.equal(graph.days[0].rows[0].inFrom, null)
-  assert.equal(timelineLinkPath(graph.days[0].rows[0]), '')
-  assert.match(timelineLinkPath(graph.days[0].rows[1]), /^M 33 0 C/)
-})
-
-test('limit 截对象行并报告剩余', () => {
+test('limit 只截对象行并报告剩余', () => {
   const nodes = Array.from({ length: 5 }, (_, i) => node(`document:d-${i}`, {
     at: `2026-12-27T0${5 - i}:00:00Z`,
   }))
@@ -91,6 +83,22 @@ test('limit 截对象行并报告剩余', () => {
   const graph = buildTimelineGraph(nodes, 3)
   assert.equal(graph.days[0].rows.length, 3)
   assert.equal(timelineHidden(nodes, 3), 2)
+})
+
+test('每行的节点横坐标落在自己的泳道上', () => {
+  const graph = buildTimelineGraph([
+    node('chat_session:c-1', { module: 'chat', kind: 'chat_session' }),
+    node('document:d-1'),
+  ])
+  for (const day of graph.days) {
+    for (const row of day.rows) {
+      const svg = timelineRowSvg(row, graph, '#141414')
+      assert.equal(svg.nodeX, graphLaneX(row.graph.lane))
+      assert.equal(svg.nodes[0]?.stroke, '#141414')
+      // 原型只在有活跃上游泳道时画线段
+      assert.equal(svg.segments.length > 0, row.graph.top.some((slot) => slot != null))
+    }
+  }
 })
 
 test('深链按 kind 走各功能页现有参数口径', () => {
@@ -131,11 +139,10 @@ test('计数文案与可展开集合', () => {
   assert.ok(!timelineExpandable(node('chunk:d-1/0/ck-1', { kind: 'chunk', parent_id: 'document:d-1' })))
 })
 
-test('节点形状：对象实心、子事件半径更小', () => {
-  const parent = node('document:d-1')
-  const child = node('chunk:d-1/0/ck-1', { kind: 'chunk', parent_id: 'document:d-1' })
-  assert.notEqual(timelineShapePath(parent, 11, 15), timelineShapePath(child, 11, 15))
-  assert.match(timelineShapePath(parent, 11, 15), /^M /)
-  assert.match(timelineLaneMark('review'), /^M /)
-  assert.match(timelineLaneMark('agent'), /^M /)
+test('状态色分档：好/警示/坏/中性', () => {
+  assert.equal(timelineTone('finished'), 'good')
+  assert.equal(timelineTone('fuzzy'), 'warn')
+  assert.equal(timelineTone('failed'), 'bad')
+  assert.equal(timelineTone(undefined), 'plain')
+  assert.equal(timelineTone('unknown-code'), 'plain')
 })
