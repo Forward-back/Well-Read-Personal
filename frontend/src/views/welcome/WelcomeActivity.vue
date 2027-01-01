@@ -492,6 +492,9 @@ watch(rangeDays, load)
 
 <style scoped>
 .activity {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -516,6 +519,7 @@ watch(rangeDays, load)
 .tl {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   max-width: 860px;
   margin: 0 auto;
   width: 100%;
@@ -680,19 +684,23 @@ watch(rangeDays, load)
   padding-right: 8px;
 }
 .tl__title {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 13px;
   font-weight: 700;
   color: var(--td-text-color-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-width: 0;
 }
 .tl__badges {
   display: flex;
   gap: 4px;
-  flex-shrink: 0;
+  flex: 0 0 230px;
+  justify-content: flex-end;
   align-items: center;
+  min-width: 0;
+  overflow: hidden;
 }
 .tl__badge {
   font-size: 12px;
@@ -709,7 +717,7 @@ watch(rangeDays, load)
 .tl__badge--branch {
   color: var(--td-text-color-primary);
   /* 支线徽章装的是材料标题，长名字必须截断而不是把行挤没。 */
-  max-width: 220px;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   display: inline-flex;
@@ -732,9 +740,12 @@ watch(rangeDays, load)
   border-color: color-mix(in srgb, var(--td-error-color, #b5200d) 45%, transparent);
 }
 .tl__kind {
-  flex-shrink: 0;
+  flex: 0 0 92px;
   font-size: 12px;
   color: var(--td-text-color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tl__time {
   flex-shrink: 0;
@@ -752,7 +763,7 @@ watch(rangeDays, load)
   border: 1px solid var(--td-component-stroke);
   border-left: 3px solid var(--td-brand-color);
   border-radius: 3px;
-  margin: 2px 10px 4px 10px;
+  margin: 2px 0 4px;
   padding: 10px 14px;
   animation: tl-slide 0.18s ease both;
 }

@@ -269,11 +269,15 @@ func TestDayDetailReturnsJumpableObjects(t *testing.T) {
 	assert.Equal(t, "今日队列", detail.Review.Sessions[0].Title, "mode maps to the reading name")
 	assert.Equal(t, "interrupted", detail.Review.Sessions[0].Status, "expired is the board's word")
 	assert.Equal(t, int64(3), detail.Review.Sessions[0].Count)
+	assert.Equal(t, day(t, "2026-12-27T10:00:00Z"), detail.Review.Sessions[0].At,
+		"the session enters the day's flow at its own start time")
 
 	// Knowledge: chunk counts per document and the parse error.
 	require.Len(t, detail.Knowledge, 2)
 	assert.Equal(t, int64(2), detail.Knowledge[0].Chunks)
 	assert.Empty(t, detail.Knowledge[0].ErrorMessage)
+	assert.Equal(t, "k-1", detail.Knowledge[0].ThreadID, "a document is its own material branch")
+	assert.Equal(t, "退款制度", detail.Knowledge[0].ThreadTitle)
 	assert.Equal(t, "docreader: unsupported font", detail.Knowledge[1].ErrorMessage)
 	assert.Equal(t, "kb-1", detail.Knowledge[1].KnowledgeBaseID)
 
@@ -282,21 +286,30 @@ func TestDayDetailReturnsJumpableObjects(t *testing.T) {
 	assert.Equal(t, sessionID, detail.Chats[0].SessionID)
 	assert.Equal(t, "退款问答", detail.Chats[0].Title)
 	assert.Equal(t, int64(1), detail.Chats[0].Questions)
+	assert.Equal(t, day(t, "2026-12-27T13:00:00Z"), detail.Chats[0].At, "the session starts at its creation moment")
+	assert.Equal(t, "k-1", detail.Chats[0].ThreadID, "the answer cites one document, so the chat belongs to it")
+	assert.Equal(t, "退款制度", detail.Chats[0].ThreadTitle)
 	require.Len(t, detail.Chats[0].Items, 1)
 	assert.Equal(t, "退款窗口到底几天，跨月怎么算", detail.Chats[0].Items[0].Excerpt)
 	assert.NotEmpty(t, detail.Chats[0].Items[0].MessageID)
 
 	// Reading: the run created that day and the older run merely worked on.
 	require.Len(t, detail.Reading, 2)
-	var run1 *types.DayReadingRun
+	var run1, run0 *types.DayReadingRun
 	for _, run := range detail.Reading {
-		if run.RunID == "run-1" {
+		switch run.RunID {
+		case "run-1":
 			run1 = run
+		case "run-0":
+			run0 = run
 		}
 	}
 	require.NotNil(t, run1, "the run created that day is listed")
 	assert.Equal(t, "退款问答", run1.Title, "the run borrows its session title")
 	assert.Equal(t, int64(3), run1.Steps)
+	assert.Equal(t, day(t, "2026-12-27T12:30:00Z"), run1.At, "the run sits at its latest move that day")
+	assert.Equal(t, "k-1", run1.ThreadID, "the run hangs off the document it reads")
+	assert.Equal(t, "退款制度", run1.ThreadTitle)
 	require.Len(t, run1.Sections, 2)
 	assert.Equal(t, "sec-a", run1.Sections[0].SectionID)
 	assert.Equal(t, int64(2), run1.Sections[0].Actions)
@@ -305,12 +318,23 @@ func TestDayDetailReturnsJumpableObjects(t *testing.T) {
 	assert.Equal(t, int64(1), run1.Notes.Annotations, "deleted annotations stay out")
 	require.Len(t, run1.Annotations, 1)
 	assert.Equal(t, "ck-1", run1.Annotations[0].ChunkID, "the note can deep-link to its chunk")
+	assert.Equal(t, "kb-1", run1.Annotations[0].KnowledgeBaseID, "the drawer needs the KB id for the route")
+	require.NotNil(t, run0, "the older run worked on that day is listed too")
+	assert.Equal(t, day(t, "2026-12-27T14:00:00Z"), run0.At, "the old run sits at its step of the day")
+	assert.Equal(t, "k-1", run0.ThreadID)
+	assert.Equal(t, "退款制度", run0.ThreadTitle)
 
-	// Skills: usage is counted per skill, named through the catalog.
+	// Skills: usage is counted per skill, named through the catalog, with every call timed.
 	require.Len(t, detail.Skills, 1)
 	assert.Equal(t, "wellread-rag-search", detail.Skills[0].SkillName)
 	assert.Equal(t, int64(2), detail.Skills[0].Count)
 	assert.Equal(t, []string{sessionID}, detail.Skills[0].Sessions)
+	require.Len(t, detail.Skills[0].Calls, 2)
+	assert.Equal(t, day(t, "2026-12-27T15:00:00Z"), detail.Skills[0].Calls[0].At)
+	assert.Equal(t, day(t, "2026-12-27T15:05:00Z"), detail.Skills[0].Calls[1].At)
+	assert.Equal(t, sessionID, detail.Skills[0].Calls[0].SessionID)
+	assert.Equal(t, "k-1", detail.Skills[0].Calls[0].ThreadID, "a skill call inherits its session's material")
+	assert.Equal(t, "退款制度", detail.Skills[0].Calls[0].ThreadTitle)
 }
 
 func TestDayDetailFollowsLocalDayAndRevivesSessions(t *testing.T) {
@@ -320,12 +344,25 @@ func TestDayDetailFollowsLocalDayAndRevivesSessions(t *testing.T) {
 	// 03:00Z on the 28th is 11:00 locally, so it belongs to the 28th, not the 27th.
 	detail, err := svc.GetDayDetail(ctx, &types.DayRequest{Date: "2026-12-28", Zone: "Asia/Shanghai"})
 	require.NoError(t, err)
-	require.Len(t, detail.Chats, 1)
+	require.Len(t, detail.Chats, 2, "the revived chat and the new Agent session are both traceable")
 	assert.Equal(t, sessionID, detail.Chats[0].SessionID,
 		"a session created earlier still shows on the day it was used")
 	assert.Equal(t, int64(1), detail.Chats[0].Questions)
+	assert.Equal(t, day(t, "2026-12-28T03:00:00Z"), detail.Chats[0].At,
+		"a revived session sits at its first message of the day")
 	assert.Equal(t, "追问", detail.Chats[0].Items[0].Excerpt)
+	var agentConv *types.DayConversation
+	for _, conv := range detail.Chats {
+		if conv.Surface == types.AgentWorkspaceSurface {
+			agentConv = conv
+		}
+	}
+	require.NotNil(t, agentConv, "Agent sessions reach the drawer even though the board counts them in their own lane")
+	assert.Equal(t, int64(0), agentConv.Questions)
+	assert.Equal(t, day(t, "2026-12-28T02:00:00Z"), agentConv.At)
+	assert.Empty(t, agentConv.ThreadID, "an Agent session that cites nothing rides the trunk")
 	assert.Equal(t, int64(1), detail.Stats.Agent.Sessions)
+	assert.Equal(t, int64(0), detail.Stats.Chat.Sessions, "the Agent session is not double-counted as a chat session")
 	assert.Empty(t, detail.Knowledge, "the other day's documents stay out")
 }
 
@@ -569,6 +606,22 @@ func TestTimelineThreadNeedsADominantSource(t *testing.T) {
 	require.NotNil(t, mixed)
 	assert.Empty(t, mixed.ThreadID, "no document reaches the share, so the session rides the trunk")
 	assert.Empty(t, mixed.ThreadTitle)
+
+	// The day drawer uses the same thread resolution, so a branch there matches the graph.
+	detail, err := svc.GetDayDetail(ctx, &types.DayRequest{Date: "2026-12-28", Zone: "Asia/Shanghai"})
+	require.NoError(t, err)
+	sessionThreads := make(map[string]string, len(detail.Review.Sessions))
+	for _, item := range detail.Review.Sessions {
+		sessionThreads[item.ID] = item.ThreadID
+	}
+	assert.Equal(t, "k-1", sessionThreads["rs-2"], "the drawer resolves the same branch as the activity page")
+	assert.Empty(t, sessionThreads["rs-3"])
+	cardThreads := make(map[string]string, len(detail.Review.Cards))
+	for _, card := range detail.Review.Cards {
+		cardThreads[card.CardID] = card.ThreadID
+	}
+	assert.Equal(t, "k-1", cardThreads["c-a"], "a graded card follows its session's material")
+	assert.Empty(t, cardThreads["c-f"], "cards graded in a mixed session stay on the trunk")
 }
 
 // TestTimelineChildrenCapAtLimit proves the expand query is bounded.

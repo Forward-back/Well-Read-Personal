@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   TIMELINE_BRANCH_LIMIT,
   TIMELINE_LANE_KEY,
+  activityTimelineNodes,
   buildTimelineGraph,
   groupChildren,
   timelineCommits,
@@ -15,6 +16,7 @@ import {
 } from './activityTimeline.ts'
 import { graphLaneX } from './gitGraph.ts'
 import type { TimelineNode } from '@/api/dashboard'
+import type { ActivityEvent } from './landingBoard.ts'
 
 function node(id: string, over: Partial<TimelineNode> = {}): TimelineNode {
   return {
@@ -96,12 +98,25 @@ test('最新动作落在支线上时，总线仍然占最左道', () => {
     node('document:d-1', { thread_id: 'd-1', thread_title: '退款制度', at: '2026-12-27T11:00:00Z' }),
     node('document:d-0', { at: '2026-12-27T10:00:00Z' }),
   ]
-  const rows = buildTimelineGraph(nodes).days[0].rows
+  const graph = buildTimelineGraph(nodes)
+  const rows = graph.days[0].rows
 
-  assert.deepEqual(rows.map((row) => row.graph.lane), [1, 0, 1, 1], '总线换回 0 道，支线让到右边')
+  assert.deepEqual(rows.map((row) => row.graph.lane), [1, 0, 1, 0], '总线换回 0 道，支线让到右边')
+  assert.equal(graph.laneCount, 2)
   assert.equal(rows[0].graph.color, 'var(--wr-mod-knowledge, #07c05f)', '支线色跟着材料的来源动作（入库那支绿），不是后来的问答紫')
   assert.equal(rows[1].graph.color, 'var(--wr-activity-trunk, #9b9a97)')
-  assert.deepEqual(rows[3].graph.converging, [0], '并回的是换道后的总线')
+  assert.equal(rows[3].graph.color, 'var(--wr-activity-trunk, #9b9a97)', '汇合的总线节点跟总线色，不跟并进来的支线色')
+  assert.deepEqual(rows[3].graph.converging, [1], '支线从右边并回总线')
+  const svg = timelineRowSvg(rows[3], graph, '#141414')
+  assert.equal(svg.nodeX, graphLaneX(0), '汇合节点落在总线泳道')
+  assert.ok(
+    svg.segments.some((seg) => seg.color === 'var(--wr-mod-knowledge, #07c05f)' && seg.d.includes('C')),
+    '支线用曲线并回总线，颜色仍是支线色',
+  )
+  assert.ok(
+    svg.segments.some((seg) => seg.color === 'var(--wr-activity-trunk, #9b9a97)' && seg.d.startsWith('M 12 0')),
+    '总线在换号后仍画在 0 道',
+  )
 })
 
 test('支线只开给动过两次以上的材料，且数量有上限', () => {
@@ -210,6 +225,60 @@ test('计数文案与可展开集合', () => {
     'welcomeActivity.countTimes')
   assert.ok(timelineExpandable(node('chat_session:c-1', { module: 'chat', kind: 'chat_session' })))
   assert.ok(!timelineExpandable(node('chunk:d-1/0/ck-1', { kind: 'chunk', parent_id: 'document:d-1' })))
+})
+
+test('抽屉的日明细事件翻成活动页同构节点：支线、状态与本地日期都在', () => {
+  const events: ActivityEvent[] = [
+    {
+      id: 'chat_session:h1', kind: 'chat_session', module: 'chat', at: '2026-12-31T13:00:00',
+      title: 'Chat', path: '/platform/chat/h1', count: 2, threadId: 'd-1', threadTitle: '退款制度',
+    },
+    {
+      id: 'review_session:s1', kind: 'review_session', module: 'review', at: '2026-12-31T09:30:00',
+      title: '今日复习', path: '/platform/review', badge: 'completed', count: 4,
+    },
+    {
+      id: 'review_card:c1', kind: 'review_card', module: 'review', at: '2026-12-31T09:00:00',
+      title: 'Q1', path: '/platform/review?tab=cards&card=c1', badge: 'fuzzy',
+    },
+    {
+      id: 'skill_usage:grill#0', kind: 'skill_usage', module: 'skills', at: '2026-12-31T09:45:00',
+      title: 'grill', path: '/platform/skills', threadId: 'd-1', threadTitle: '退款制度',
+    },
+  ]
+  const byId = new Map(activityTimelineNodes(events).map((item) => [item.id, item]))
+  assert.equal(byId.get('chat_session:h1')?.module, 'chat')
+  assert.equal(byId.get('skill_usage:grill#0')?.module, 'skill')
+  assert.equal(byId.get('review_session:s1')?.status, 'completed')
+  assert.equal(byId.get('review_card:c1')?.sub, 'fuzzy')
+  assert.equal(byId.get('review_card:c1')?.status, undefined, '评分是 sub，不是状态')
+  assert.equal(byId.get('chat_session:h1')?.thread_id, 'd-1')
+  assert.equal(byId.get('skill_usage:grill#0')?.thread_title, '退款制度')
+  assert.equal(byId.get('chat_session:h1')?.date, '2026-12-31', '日期取本地日历日，与活动页分隔行口径一致')
+  assert.equal(byId.get('review_session:s1')?.count, 4)
+})
+
+test('抽屉节点进同一张总线+支线图：同一件材料两边走同一条线', () => {
+  const events: ActivityEvent[] = [
+    {
+      id: 'chat_session:h1', kind: 'chat_session', module: 'chat', at: '2026-12-31T13:00:00',
+      title: 'Chat', path: '/platform/chat/h1', threadId: 'd-1', threadTitle: '退款制度',
+    },
+    {
+      id: 'review_session:s1', kind: 'review_session', module: 'review', at: '2026-12-31T12:00:00',
+      title: '今日复习', path: '/platform/review', badge: 'completed',
+    },
+    {
+      id: 'document:d-1', kind: 'document', module: 'knowledge', at: '2026-12-31T08:00:00',
+      title: 'Doc', path: '/platform/knowledge-bases/kb-1?knowledge_id=d-1', threadId: 'd-1', threadTitle: '退款制度',
+    },
+  ]
+  const graph = buildTimelineGraph(activityTimelineNodes(events))
+  const rows = graph.days[0].rows
+  assert.deepEqual(rows.map((row) => row.graph.lane), [1, 0, 1], '支线 1 道，总线钉回 0 道')
+  assert.deepEqual(graph.branches.map((branch) => [branch.key, branch.title, branch.module]),
+    [['d-1', '退款制度', 'ingest']])
+  assert.equal(graph.days[0].date, '2026-12-31')
 })
 
 test('状态色分档：好/警示/坏/中性', () => {

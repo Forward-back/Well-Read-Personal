@@ -143,6 +143,65 @@ func firstDocumentID(raw []byte) string {
 	return ""
 }
 
+// dayThreadResolver maps objects to the thread (piece of work, normally a document)
+// they belong to for one window. The activity timeline and the day drawer share it so
+// a branch drawn in the drawer is the same branch the activity page draws.
+type dayThreadResolver struct {
+	docTitles     map[string]string
+	reviewThreads map[string]timelineThread
+	chatThreads   map[string]timelineThread
+}
+
+func newDayThreadResolver(win *dashboardWindow, sessionSources []*types.ReviewSessionSourceRow) *dayThreadResolver {
+	docTitles := make(map[string]string, len(win.docs))
+	for _, row := range win.docs {
+		docTitles[row.ID] = dashboardTitle(row.Title)
+	}
+	return &dayThreadResolver{
+		docTitles:     docTitles,
+		reviewThreads: threadByReviewSession(sessionSources, docTitles),
+		chatThreads:   threadByChatSession(win.messages),
+	}
+}
+
+// resolve fills in the label from the window's own document titles.
+func (r *dayThreadResolver) resolve(thread timelineThread) timelineThread {
+	if thread.id == "" {
+		return timelineThread{}
+	}
+	if thread.title == "" {
+		thread.title = r.docTitles[thread.id]
+	}
+	return thread
+}
+
+func (r *dayThreadResolver) review(sessionID string) timelineThread {
+	return r.resolve(r.reviewThreads[sessionID])
+}
+
+func (r *dayThreadResolver) chat(sessionID string) timelineThread {
+	return r.resolve(r.chatThreads[sessionID])
+}
+
+// run resolves a reading run's thread from its first document; a run whose document
+// predates the window falls back to the run title so the branch still gets a label.
+func (r *dayThreadResolver) run(documentIDs []byte, fallbackTitle string) timelineThread {
+	docID := firstDocumentID(documentIDs)
+	if docID == "" {
+		return timelineThread{}
+	}
+	title := r.docTitles[docID]
+	if title == "" {
+		title = dashboardTitle(fallbackTitle)
+	}
+	return timelineThread{id: docID, title: title}
+}
+
+// document returns a document's own thread: a document is its own branch.
+func (r *dayThreadResolver) document(id string) timelineThread {
+	return timelineThread{id: id, title: r.docTitles[id]}
+}
+
 // GetTimeline serves GET /dashboard/timeline. Days counts calendar days back from
 // today in the caller's zone, defaulting and capped exactly like the calendar.
 func (s *dashboardService) GetTimeline(
@@ -211,27 +270,8 @@ func timelineNodes(win *dashboardWindow, skillUsages []*types.SkillUsageRow,
 	nodes := make([]*types.TimelineNode, 0,
 		len(win.reviewSessions)+len(win.runs)+len(win.docs)+len(win.sessions)+len(skillUsages))
 
-	docTitles := make(map[string]string, len(win.docs))
-	for _, row := range win.docs {
-		docTitles[row.ID] = dashboardTitle(row.Title)
-	}
-	reviewThreads := threadByReviewSession(sessionSources, docTitles)
-	chatThreads := threadByChatSession(win.messages)
-	// A skill usage has no subject of its own; it inherits the session that loaded it.
-	threadBySession := make(map[string]timelineThread, len(win.sessions))
-
-	// resolveThread fills in the label from the window's own document titles.
-	resolveThread := func(thread timelineThread) timelineThread {
-		if thread.id == "" {
-			return timelineThread{}
-		}
-		if thread.title == "" {
-			thread.title = docTitles[thread.id]
-		}
-		return thread
-	}
+	resolver := newDayThreadResolver(win, sessionSources)
 	setThread := func(node *types.TimelineNode, thread timelineThread) {
-		thread = resolveThread(thread)
 		if thread.id == "" {
 			return
 		}
@@ -243,22 +283,14 @@ func timelineNodes(win *dashboardWindow, skillUsages []*types.SkillUsageRow,
 		node := timelineNode(types.TimelineKindReviewSession, types.TimelineModuleReview,
 			row.ID, dashboardReviewSessionTitle(row.Mode), "", dashboardItemStatus(row.Status), row.CreatedAt, loc,
 			row.Completed, "", "")
-		setThread(node, reviewThreads[row.ID])
+		setThread(node, resolver.review(row.ID))
 		nodes = append(nodes, node)
 	}
 	for _, row := range win.runs {
 		node := timelineNode(types.TimelineKindReadingRun, types.TimelineModuleReading,
 			row.ID, dashboardTitle(row.Title), "", row.Status, row.CreatedAt, loc,
 			row.StepCount, "", row.SessionID)
-		if docID := firstDocumentID(row.DocumentIDs); docID != "" {
-			title := docTitles[docID]
-			if title == "" {
-				// The document predates the window; the run was named after it, so the
-				// branch still gets a readable label.
-				title = dashboardTitle(row.Title)
-			}
-			setThread(node, timelineThread{id: docID, title: title})
-		}
+		setThread(node, resolver.run(row.DocumentIDs, row.Title))
 		nodes = append(nodes, node)
 	}
 	chunksByDoc := make(map[string]int64, len(win.chunks))
@@ -270,7 +302,7 @@ func timelineNodes(win *dashboardWindow, skillUsages []*types.SkillUsageRow,
 			row.ID, dashboardTitle(row.Title), "", row.ParseStatus, row.CreatedAt, loc,
 			chunksByDoc[row.ID], row.KnowledgeBaseID, "")
 		// A document is its own branch: everything downstream of it hangs off this id.
-		setThread(node, timelineThread{id: row.ID, title: dashboardTitle(row.Title)})
+		setThread(node, resolver.document(row.ID))
 		nodes = append(nodes, node)
 	}
 	questionsBySession := make(map[string]int64, len(win.messages))
@@ -289,9 +321,7 @@ func timelineNodes(win *dashboardWindow, skillUsages []*types.SkillUsageRow,
 		}
 		node := timelineNode(kind, module, row.ID, dashboardTitle(row.Title),
 			"", "", row.CreatedAt, loc, questionsBySession[row.ID], "", row.ID)
-		thread := resolveThread(chatThreads[row.ID])
-		setThread(node, thread)
-		threadBySession[row.ID] = thread
+		setThread(node, resolver.chat(row.ID))
 		nodes = append(nodes, node)
 	}
 	// A skill usage is a sub-event of the Agent session that loaded it; without that
@@ -305,7 +335,7 @@ func timelineNodes(win *dashboardWindow, skillUsages []*types.SkillUsageRow,
 			row.SessionID+"#"+row.SkillName, row.SkillName, "", "", row.CreatedAt, loc,
 			1, "", row.SessionID)
 		node.ParentID = parent
-		setThread(node, threadBySession[row.SessionID])
+		setThread(node, resolver.chat(row.SessionID))
 		nodes = append(nodes, node)
 	}
 	return nodes

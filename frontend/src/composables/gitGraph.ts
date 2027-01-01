@@ -89,16 +89,22 @@ export const graphWidth = (laneCount: number): number =>
  *
  * @param branchColors 分支名 → 颜色（原型的 `BRANCH_COLORS`，WellRead 传模块色）
  * @param palette 无分支色时的轮转调色板（原型的 `PALETTE`）
+ * @param options.pinLaneZero 命中该分支名的提交优先用 0 道，其它提交新开道时跳过 0 道
+ *   （WellRead 用它把时间总线钉在原型 main 的最左道；不传则保持原型行为）
  */
 export function assignLanes(
   commits: GraphCommit[],
   branchColors: Record<string, string> = {},
   palette: string[] = [GRAPH_FALLBACK_COLOR, '#ce9178', '#b5cea8', '#9cdcdc', '#c586c0', '#e5a06a'],
+  options: { pinLaneZero?: string } = {},
 ): { rows: GraphRow[]; laneCount: number } {
-  const lanes: (string | null)[] = []
-  const laneColors: (string | undefined)[] = []
+  const pinnedRef = options.pinLaneZero
+  const lanes: (string | null)[] = pinnedRef ? [null] : []
+  const laneColors: (string | undefined)[] = pinnedRef ? [undefined] : []
   let paletteIdx = 0
   const byId = new Map(commits.map((commit) => [commit.id, commit]))
+  const pinned = (commit?: GraphCommit): boolean =>
+    Boolean(pinnedRef && commit && commit.refs.includes(pinnedRef))
 
   const colorOf = (commit?: GraphCommit): string => {
     if (commit) {
@@ -112,11 +118,17 @@ export function assignLanes(
   }
 
   const allocLane = (commit?: GraphCommit): number => {
-    let idx = lanes.indexOf(null)
-    if (idx === -1) {
-      idx = lanes.length
-      lanes.push(null)
-      laneColors.push(undefined)
+    let idx: number
+    if (pinned(commit) && lanes[0] === null) {
+      idx = 0
+    } else {
+      // 0 道留给被钉住的分支，其它提交从 1 道起找空槽。
+      idx = lanes.indexOf(null, pinnedRef ? 1 : 0)
+      if (idx === -1) {
+        idx = lanes.length
+        lanes.push(null)
+        laneColors.push(undefined)
+      }
     }
     laneColors[idx] = colorOf(commit)
     lanes[idx] = null

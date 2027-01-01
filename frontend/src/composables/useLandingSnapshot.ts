@@ -32,6 +32,9 @@ export interface ReviewSnapshot {
   completedToday: number
   streak: number
   totalCards: number
+  /** 近 30 天评分过的卡片数与保持率（0-1）；没有评分时为 0，首页据此决定要不要显示。 */
+  reviewed30d: number
+  retention30d: number
   dueForecast: ReviewDueForecast[]
 }
 
@@ -119,11 +122,14 @@ export function buildResumeRows(input: {
     .forEach((run) => {
       const finished = run.status === 'finished' || run.phase === 'done'
       const chapters = run.total_sections ? `${run.read_sections}/${run.total_sections} ${translate('welcomeHome.resume.chapters')}` : translate('welcomeHome.resume.noChapters')
+      const materials = run.documents?.length
+        ? ` · ${translate('welcomeHome.resume.materials', { n: run.documents.length })}`
+        : ''
       rows.push({
         key: `reading-${run.id}`,
         kind: 'reading',
         title: run.title || translate('welcomeHome.resume.readingFallback'),
-        meta: `${chapters} · ${finished ? translate('welcomeHome.resume.readingDone') : translate('welcomeHome.resume.readingActive')}`,
+        meta: `${chapters} · ${finished ? translate('welcomeHome.resume.readingDone') : translate('welcomeHome.resume.readingActive')}${materials}`,
         at: run.updated_at || run.created_at,
         path: `/platform/reading?run_id=${encodeURIComponent(run.id)}`,
         active: !finished,
@@ -187,15 +193,12 @@ import {
   DUE_CARD_LIMIT,
   buildQueueRows,
   buildRiskRows,
-  buildRunRows,
-  buildWeekReading,
-  startOfWeekMs,
 } from './landingBoard'
-import type { QueueRow, RiskRow, RunRow, WeekReading } from './landingBoard'
+import type { QueueRow, RiskRow } from './landingBoard'
 
-export { DUE_CARD_LIMIT, RISK_ROW_LIMIT, QUEUE_ROW_LIMIT, RUN_ROW_LIMIT } from './landingBoard'
-export { buildQueueRows, buildRiskRows, buildRunRows, buildWeekReading, startOfWeekMs } from './landingBoard'
-export type { QueueRow, RiskRow, RunRow, WeekReading } from './landingBoard'
+export { DUE_CARD_LIMIT, RISK_ROW_LIMIT, QUEUE_ROW_LIMIT } from './landingBoard'
+export { buildQueueRows, buildRiskRows } from './landingBoard'
+export type { QueueRow, RiskRow } from './landingBoard'
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : []
 }
@@ -232,8 +235,6 @@ export function useLandingSnapshot(translate: Translate) {
 
   const riskRows = computed(() => buildRiskRows(dueCardDetails.value, translate))
   const queueRows = computed(() => buildQueueRows(dueCardDetails.value))
-  const weekReading = computed(() => buildWeekReading(readingRuns.value, startOfWeekMs(Date.now()), translate))
-  const runRows = computed(() => buildRunRows(readingRuns.value, startOfWeekMs(Date.now())))
   /** 风险卡总数（不是被截断后的 riskRows 长度），供 KPI 数字与「全部 n 张」用。 */
   const riskTotal = computed(() => dueCardDetails.value.filter(
     (card) => card.vulnerability === 'severe' || card.vulnerability === 'warning',
@@ -269,6 +270,8 @@ export function useLandingSnapshot(translate: Translate) {
         completedToday: queue ? num(queue.completed_today) : 0,
         streak: num(stats?.streak_days ?? queue?.streak_days),
         totalCards: num(stats?.total_cards),
+        reviewed30d: num(stats?.reviewed_30d),
+        retention30d: num(stats?.retention_30d),
         dueForecast: asArray<ReviewDueForecast>(stats?.due_forecast),
       }
       reviewState.value = queueRes.status === 'fulfilled' ? 'ready' : 'error'
@@ -360,8 +363,6 @@ export function useLandingSnapshot(translate: Translate) {
     riskRows,
     riskTotal,
     queueRows,
-    weekReading,
-    runRows,
     cardsState,
     refresh: load,
   }

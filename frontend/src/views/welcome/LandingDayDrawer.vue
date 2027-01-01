@@ -5,9 +5,11 @@
  * 外壳复用设置面的 `SettingDrawer`（标题/副标题/图标/可拖宽/宽度持久化/Esc 与遮罩关闭），
  * 这样首页抽屉与其余页面的抽屉是同一套视觉与交互，不再自造头部。
  *
- * 内容按模块分区：概览 → 曲线 → 复习 → 精读 → 知识库 → 问答 → 技能。
- * 每条对象都能跳进功能页；抽屉 teleport 到 body，所以这里的样式只吃 `--td-*`
- * 与全局 `--wr-mod-*`，不吃 `.landing` 作用域下的 `--kb-*`。
+ * 内容：概览 → 曲线 → 当天活动流水。流水与活动页共用同一套 git-graph 读模型
+ * （`composables/activityTimeline.ts` + `gitGraph.ts`）：时间走总线，同一件材料的动作
+ * 分出一条支线，复习会话与技能调用也按真实时间落进流水。视觉照
+ * `docs/02-需求与设计/05-首页看板/index.html`，并按界面规范收口（文字 ≥12px、圆角 ≤4px）。
+ * 抽屉 teleport 到 body，所以这里的样式只吃 `--td-*` 与全局 `--wr-*`，不吃 `.landing` 作用域下的 `--kb-*`。
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import * as echarts from 'echarts/core'
@@ -17,24 +19,27 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { ChevronRightIcon } from 'tdesign-icons-vue-next'
 import { useI18n } from 'vue-i18n'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
-import type { DayDetail } from '@/api/dashboard'
-import {
-  GRAPH_ROW_H,
-  assignLanes,
-  buildRowSvg,
-  graphWidth,
-  type GraphCommit,
-  type RowSvg,
-} from '@/composables/gitGraph'
+import type { DayDetail, DayReadingAnnotation, TimelineNode } from '@/api/dashboard'
+import { GRAPH_ROW_H } from '@/composables/gitGraph'
 import {
   ACTIVITY_LIMIT,
   buildActivityEvents,
-  buildActivityExtras,
   moduleColor,
   type ActivityEvent,
   type BoardCell,
   type ModuleKey,
 } from '@/composables/landingBoard'
+import {
+  TIMELINE_LANE_KEY,
+  TIMELINE_TRUNK,
+  TIMELINE_TRUNK_COLOR,
+  activityTimelineNodes,
+  buildTimelineGraph,
+  timelineRowSvg,
+  timelineTone,
+  type TimelineBranch,
+  type TimelineRow,
+} from '@/composables/activityTimeline'
 
 echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
 
@@ -67,6 +72,7 @@ const MODULE_LABEL: Record<ModuleKey, string> = {
   skills: 'welcomeHome.cal.legend.skills',
 }
 const STATUS_LABEL: Record<string, string> = {
+  active: 'welcomeHome.drawer.statusOpen',
   finished: 'welcomeHome.drawer.statusFinished',
   completed: 'welcomeHome.drawer.statusFinished',
   failed: 'welcomeHome.drawer.statusFailed',
@@ -74,6 +80,7 @@ const STATUS_LABEL: Record<string, string> = {
   pending: 'welcomeHome.drawer.statusPending',
   stopped: 'welcomeHome.drawer.statusStopped',
   abandoned: 'welcomeHome.drawer.statusStopped',
+  interrupted: 'welcomeHome.drawer.statusStopped',
   expired: 'welcomeHome.drawer.statusExpired',
   open: 'welcomeHome.drawer.statusOpen',
 }
@@ -85,6 +92,8 @@ const RATING_LABEL: Record<string, string> = {
 }
 
 const moduleLabel = (key: ModuleKey) => translate(MODULE_LABEL[key])
+/** 时间线节点用的是后端模块名（ingest / skill），借 token 键翻回同一套文案。 */
+const laneLabel = (row: TimelineRow) => moduleLabel(TIMELINE_LANE_KEY[row.node.module])
 const statusLabel = (status?: string) =>
   status ? translate(STATUS_LABEL[status] ?? 'welcomeHome.drawer.statusOpen') : ''
 const ratingLabel = (rating: string) => translate(RATING_LABEL[rating] ?? 'welcomeHome.drawer.ratingFuzzy')
@@ -132,61 +141,67 @@ function toggle(key: string): void {
   expanded.value = next
 }
 
-/** 复习卡片直达卡片视图并定位到那一张（消费端见 ReviewV3.vue 的 ?card=）。 */
-/** 时间线：与活动页同一套 git-graph 几何（模块=分支、事件=提交、同模块更近的一条=父）。 */
+/**
+ * 时间线：抽屉的日明细事件 → 活动页同一套对象节点（总线 + 材料支线）。
+ * 行、SVG 图元与分支标签全部走 `activityTimeline.ts`，不在这里另起一套几何。
+ */
 const events = computed(() => buildActivityEvents(props.detail))
-const extras = computed(() => buildActivityExtras(props.detail))
+const nodes = computed(() => activityTimelineNodes(events.value))
 const showAll = ref(false)
-const graph = computed(() => {
-  const list = showAll.value ? events.value : events.value.slice(0, ACTIVITY_LIMIT)
-  const nextOlder = new Map<ModuleKey, string>()
-  const commits: GraphCommit[] = []
-  for (const event of list) {
-    const parent = nextOlder.get(event.module)
-    commits.push({ id: event.id, refs: [event.module], parents: parent ? [parent] : [] })
-    nextOlder.set(event.module, event.id)
+const graph = computed(() => buildTimelineGraph(
+  nodes.value,
+  showAll.value ? Number.MAX_SAFE_INTEGER : ACTIVITY_LIMIT,
+))
+const rows = computed<TimelineRow[]>(() => graph.value.days.flatMap((day) => day.rows))
+const eventById = computed(() => new Map(events.value.map((event) => [event.id, event])))
+const eventOf = (row: TimelineRow): ActivityEvent => eventById.value.get(row.node.id) as ActivityEvent
+const hidden = computed(() => Math.max(0, events.value.length - rows.value.length))
+const rowSvg = computed(() => {
+  const map = new Map<string, ReturnType<typeof timelineRowSvg>>()
+  for (const row of rows.value) {
+    map.set(row.node.id, timelineRowSvg(row, graph.value, 'var(--wr-activity-node-stroke)'))
   }
-  const colors: Record<string, string> = {}
-  for (const event of list) colors[event.module] = moduleColor(event.module)
-  const { rows, laneCount } = assignLanes(commits, colors)
-  const stroke = 'var(--wr-activity-node-stroke)'
-  const byId = new Map(list.map((event) => [event.id, event]))
-  const lanes: ModuleKey[] = []
-  for (const event of list) if (!lanes.includes(event.module)) lanes.push(event.module)
-  return {
-    lanes,
-    rows: rows.map((row) => ({
-      event: byId.get(row.commit.id) as ActivityEvent,
-      svg: buildRowSvg(row, laneCount, { nodeStroke: stroke, nodeFill: stroke }),
-    })),
-    width: graphWidth(laneCount),
-    hidden: events.value.length - list.length,
-  }
+  return map
 })
 
-const badgeText = (event: ActivityEvent): string => {
-  if (event.kind === 'review_card') return event.badge ? ratingLabel(event.badge) : ''
-  if (event.kind === 'document' || event.kind === 'reading_run') return statusLabel(event.badge)
-  return ''
+/** ref 键 → 支线信息；总线上的行不在这张表里。 */
+const branchByKey = computed<Map<string, TimelineBranch>>(() =>
+  new Map(graph.value.branches.map((branch) => [branch.key, branch])),
+)
+/** 一行落在哪条线上：材料 id，或者 `trunk`。 */
+const rowKey = (row: TimelineRow): string => row.graph.commit.refs[0] ?? TIMELINE_TRUNK
+/** 支线徽章的文字：材料标题，后端没给标题时退回该行对象自己的标题。 */
+const branchLabel = (row: TimelineRow): string => {
+  const branch = branchByKey.value.get(rowKey(row))
+  return branch ? branch.title || row.node.title : ''
 }
+/** 悬停或聚焦某行时只亮它所在的那条线，其余降透明：支线从哪分出来、并回哪儿，一眼能追。 */
+const hoverKey = ref('')
 
-const metaText = (event: ActivityEvent): string => {
-  if (event.kind === 'review_card') return ''
-  if (event.kind === 'reading_run') return translate('welcomeHome.drawer.steps', { value: event.count ?? 0 })
-  if (event.kind === 'document') return translate('welcomeHome.drawer.chunks', { value: event.count ?? 0 })
-  return translate('welcomeHome.drawer.questions', { n: event.count ?? 0 })
+const badgeText = (row: TimelineRow): string => {
+  const node = row.node
+  if (node.kind === 'review_card') return node.sub ? ratingLabel(node.sub) : ''
+  return statusLabel(node.status)
 }
+const toneCode = (node: TimelineNode): string | undefined =>
+  node.kind === 'review_card' ? node.sub : node.status
+const toneClass = (code?: string) => `is-${timelineTone(code)}`
 
-/** 状态不只靠颜色：文字已经写了是什么，tone 只是再上一层底色。 */
-const GOOD = new Set(['easy', 'remembered', 'finished', 'completed'])
-const WARN = new Set(['fuzzy', 'stopped', 'abandoned', 'interrupted', 'expired'])
-const BAD = new Set(['forgot', 'failed'])
-const tagTone = (event: ActivityEvent): string => {
-  const code = event.badge ?? ''
-  if (GOOD.has(code)) return 'is-good'
-  if (WARN.has(code)) return 'is-warn'
-  if (BAD.has(code)) return 'is-bad'
-  return 'is-plain'
+const metaText = (node: TimelineNode): string => {
+  if (!node.count) return ''
+  switch (node.kind) {
+    case 'review_session':
+      return translate('welcomeHome.drawer.cards', { n: node.count })
+    case 'reading_run':
+      return translate('welcomeHome.drawer.steps', { value: node.count })
+    case 'document':
+      return translate('welcomeHome.drawer.chunks', { value: node.count })
+    case 'chat_session':
+    case 'agent_session':
+      return translate('welcomeHome.drawer.questions', { n: node.count })
+    default:
+      return ''
+  }
 }
 
 const noteSummary = (event: ActivityEvent): string => {
@@ -208,9 +223,19 @@ const hasDetail = (event: ActivityEvent): boolean => Boolean(
     || noteSummary(event),
 )
 
+/** 批注深链：有知识库 id 时直达那一块，缺知识库 id 时退回这条事件自己的落点。 */
+const annotationPath = (note: DayReadingAnnotation, event: ActivityEvent): string =>
+  note.knowledge_base_id && note.knowledge_id
+    ? `/platform/knowledge-bases/${encodeURIComponent(note.knowledge_base_id)}?knowledge_id=${encodeURIComponent(note.knowledge_id)}${note.chunk_id ? `&chunk_id=${encodeURIComponent(note.chunk_id)}` : ''}`
+    : event.path
+
+/** 智能体会话的落点自带 `?session=`，消息参数不能再拼一个问号。 */
+const messagePath = (event: ActivityEvent, messageID: string): string =>
+  `${event.path}${event.path.includes('?') ? '&' : '?'}message_id=${encodeURIComponent(messageID)}`
+
 /** 整段窗口都没有投入时，曲线只是噪音。 */
 const trendHasData = computed(() => props.trend.some((row) => row.total > 0))
-const hasAnyDetail = computed(() => events.value.length + extras.value.length > 0)
+const hasAnyDetail = computed(() => events.value.length > 0)
 
 const chartEl = ref<HTMLDivElement | null>(null)
 let chart: echarts.ECharts | null = null
@@ -304,6 +329,7 @@ watch(() => [props.visible, props.date, props.state], async () => {
   }
   expanded.value = new Set()
   showAll.value = false
+  hoverKey.value = ''
   await nextTick()
   renderChart()
 })
@@ -355,96 +381,123 @@ onBeforeUnmount(disposeChart)
 
         <p v-if="!hasAnyDetail" class="day__idle">{{ t('welcomeHome.drawer.idle') }}</p>
 
-        <section v-if="graph.rows.length" class="setting-drawer__section">
+        <section v-if="rows.length" class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">
             {{ t('welcomeHome.drawer.flow') }}
             <span class="day__count">{{ events.length }}</span>
           </h4>
-          <div class="flow__lanes">
-            <span v-for="module in graph.lanes" :key="module" class="flow__lane">
-              <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
-                <circle cx="5.5" cy="5.5" r="4.2" :fill="moduleColor(module)" />
-              </svg>
-              <span>{{ moduleLabel(module) }}</span>
+          <div class="flow__legend">
+            <span class="flow__lane">
+              <span class="flow__ldot" :style="{ background: TIMELINE_TRUNK_COLOR }" aria-hidden="true"></span>
+              {{ t('welcomeHome.drawer.trunk') }}
+            </span>
+            <span v-for="branch in graph.branches" :key="branch.key" class="flow__lane flow__lane--branch"
+              :title="branch.title || branch.key">
+              <span class="flow__ldot" :style="{ background: moduleColor(TIMELINE_LANE_KEY[branch.module]) }"
+                aria-hidden="true"></span>
+              <span class="flow__lname">{{ branch.title || branch.key }}</span>
             </span>
           </div>
           <ol class="flow" :style="{ '--flow-w': `${graph.width}px` }">
-            <li v-for="row in graph.rows" :key="row.event.id" class="flow__row">
-              <span class="flow__col">
-                <svg class="flow__g" :width="graph.width" :height="GRAPH_ROW_H" aria-hidden="true">
-                  <path v-for="(seg, s) in row.svg.segments" :key="s" :d="seg.d"
-                    :stroke="seg.color" :stroke-width="seg.width" fill="none" />
-                  <circle v-for="(nd, k) in row.svg.nodes" :key="k" :cx="nd.cx"
-                    :cy="nd.cy" :r="nd.r" :fill="nd.fill" :stroke="nd.stroke" :stroke-width="nd.strokeWidth"
-                    :opacity="nd.opacity" />
-                </svg>
-              </span>
-              <div class="flow__main">
-                <div class="flow__line">
-                  <span class="flow__time">{{ clockTime(row.event.at) }}</span>
-                  <button type="button" class="flow__open" @click="emit('open', row.event.path)">
-                    {{ row.event.title }}
+            <li v-for="row in rows" :key="row.node.id" class="flow__rowwrap">
+              <div
+                class="flow__row"
+                :class="{ 'is-fade': hoverKey !== '' && rowKey(row) !== hoverKey }"
+                @mouseenter="hoverKey = rowKey(row)"
+                @mouseleave="hoverKey = ''"
+                @focusin="hoverKey = rowKey(row)"
+                @focusout="hoverKey = ''"
+              >
+                <span class="flow__col">
+                  <svg class="flow__g" :width="graph.width" :height="GRAPH_ROW_H" aria-hidden="true">
+                    <path v-for="(seg, s) in (rowSvg.get(row.node.id)?.segments ?? [])" :key="s" :d="seg.d"
+                      :stroke="seg.color" :stroke-width="seg.width" fill="none" />
+                    <circle v-for="(nd, k) in (rowSvg.get(row.node.id)?.nodes ?? [])" :key="k" :cx="nd.cx"
+                      :cy="nd.cy" :r="nd.r" :fill="nd.fill" :stroke="nd.stroke" :stroke-width="nd.strokeWidth"
+                      :opacity="nd.opacity" />
+                  </svg>
+                </span>
+                <div class="flow__main">
+                  <span class="flow__time">{{ clockTime(row.node.at) }}</span>
+                  <button type="button" class="flow__title" :title="row.node.title"
+                    @click="emit('open', eventOf(row).path)">
+                    {{ row.node.title }}
                   </button>
-                  <span v-if="badgeText(row.event)" class="flow__tag" :class="tagTone(row.event)">
-                    {{ badgeText(row.event) }}
+                  <span class="flow__badges">
+                    <span v-if="branchLabel(row)" class="flow__badge flow__badge--branch"
+                      :style="{ borderColor: row.graph.color }" :title="branchLabel(row)">
+                      <span class="flow__bdot" :style="{ background: row.graph.color }" aria-hidden="true"></span>
+                      {{ branchLabel(row) }}
+                    </span>
+                    <span v-else class="flow__badge flow__badge--branch"
+                      :style="{ borderColor: moduleColor(TIMELINE_LANE_KEY[row.node.module]) }">
+                      <span class="flow__bdot" :style="{ background: moduleColor(TIMELINE_LANE_KEY[row.node.module]) }"
+                        aria-hidden="true"></span>
+                      {{ laneLabel(row) }}
+                    </span>
+                    <span v-if="badgeText(row)" class="flow__badge" :class="toneClass(toneCode(row.node))">
+                      {{ badgeText(row) }}
+                    </span>
                   </span>
-                  <span v-if="metaText(row.event)" class="flow__meta">{{ metaText(row.event) }}</span>
+                  <span v-if="metaText(row.node)" class="flow__meta">{{ metaText(row.node) }}</span>
                   <button
-                    v-if="hasDetail(row.event)"
+                    v-if="hasDetail(eventOf(row))"
                     type="button"
                     class="flow__toggle"
-                    :aria-expanded="expanded.has(row.event.id)"
+                    :aria-expanded="expanded.has(row.node.id)"
                     :aria-label="t('welcomeHome.drawer.detailToggle')"
-                    @click="toggle(row.event.id)"
+                    @click="toggle(row.node.id)"
                   >
                     <ChevronRightIcon size="13px" aria-hidden="true" />
                   </button>
                 </div>
-                <div v-if="expanded.has(row.event.id)" class="flow__detail">
-                  <p v-if="row.event.error" class="flow__error">{{ row.event.error }}</p>
-                  <p v-if="row.event.sections?.length" class="day__chips">
-                    <span v-for="sec in row.event.sections.slice(0, 8)" :key="sec.section_id" class="day__chip">
-                      {{ sec.section_id }} · {{ sec.actions }}
-                    </span>
-                  </p>
-                  <p v-if="noteSummary(row.event)" class="day__notes">{{ noteSummary(row.event) }}</p>
-                  <ul v-if="row.event.annotations?.length" class="day__quotes">
-                    <li v-for="note in row.event.annotations" :key="note.id">
-                      <button type="button" @click="emit('open', note.knowledge_id
-                        ? `/platform/knowledge-bases/${encodeURIComponent(note.knowledge_id)}?knowledge_id=${encodeURIComponent(note.knowledge_id)}${note.chunk_id ? `&chunk_id=${encodeURIComponent(note.chunk_id)}` : ''}`
-                        : row.event.path)">
-                        「{{ note.quote }}」<span v-if="note.comment"> — {{ note.comment }}</span>
-                      </button>
-                    </li>
-                  </ul>
-                  <ul v-if="row.event.messages?.length" class="day__quotes">
-                    <li v-for="msg in row.event.messages" :key="msg.message_id">
-                      <button type="button" @click="emit('open', `${row.event.path}?message_id=${encodeURIComponent(msg.message_id)}`)">
-                        <span class="day__time">{{ clockTime(msg.created_at) }}</span>{{ msg.excerpt }}
-                      </button>
-                    </li>
-                  </ul>
-                  <p v-if="row.event.truncated" class="flow__more">{{ t('welcomeHome.drawer.truncated') }}</p>
+              </div>
+              <div v-if="expanded.has(row.node.id)" class="flow__detail"
+                :style="{ borderLeftColor: moduleColor(TIMELINE_LANE_KEY[row.node.module]) }">
+                <div class="flow__dhead">
+                  <span class="flow__dtime">{{ clockTime(row.node.at) }}</span>
+                  <button type="button" class="flow__dgo" @click="emit('open', eventOf(row).path)">
+                    {{ t('welcomeHome.drawer.open') }}
+                  </button>
+                  <span class="flow__dmeta">
+                    {{ laneLabel(row) }}<template v-if="metaText(row.node)"> · {{ metaText(row.node) }}</template>
+                  </span>
                 </div>
+                <p v-if="eventOf(row).error" class="flow__error">{{ eventOf(row).error }}</p>
+                <p v-if="eventOf(row).sections?.length" class="flow__chips">
+                  <span v-for="sec in eventOf(row).sections!.slice(0, 8)" :key="sec.section_id" class="flow__chip">
+                    {{ sec.section_id }} · {{ sec.actions }}
+                  </span>
+                </p>
+                <p v-if="noteSummary(eventOf(row))" class="flow__notes">{{ noteSummary(eventOf(row)) }}</p>
+                <ul v-if="eventOf(row).annotations?.length" class="flow__files">
+                  <li v-for="note in eventOf(row).annotations" :key="note.id">
+                    <button type="button" class="flow__file" @click="emit('open', annotationPath(note, eventOf(row)))">
+                      <span class="flow__ftext" :title="note.quote + (note.comment ? ' — ' + note.comment : '')">「{{ note.quote }}」<span v-if="note.comment" class="flow__fsub"> — {{ note.comment }}</span></span>
+                    </button>
+                  </li>
+                </ul>
+                <ul v-if="eventOf(row).messages?.length" class="flow__files">
+                  <li v-for="msg in eventOf(row).messages" :key="msg.message_id">
+                    <button type="button" class="flow__file"
+                      @click="emit('open', messagePath(eventOf(row), msg.message_id))">
+                      <span class="flow__ftime">{{ clockTime(msg.created_at) }}</span>
+                      <span class="flow__ftext" :title="msg.excerpt">{{ msg.excerpt }}</span>
+                    </button>
+                  </li>
+                </ul>
+                <p v-if="eventOf(row).truncated" class="flow__dhint">{{ t('welcomeHome.drawer.truncated') }}</p>
               </div>
             </li>
           </ol>
-          <div v-if="graph.hidden" class="day__more">
+          <div v-if="hidden > 0" class="day__more">
             <button type="button" @click="showAll = true">
-              {{ t('welcomeHome.drawer.more', { n: graph.hidden }) }}
+              {{ t('welcomeHome.drawer.more', { n: hidden }) }}
             </button>
           </div>
           <div v-else-if="events.length > ACTIVITY_LIMIT" class="day__more">
             <button type="button" @click="showAll = false">{{ t('welcomeHome.drawer.less') }}</button>
           </div>
-          <ul v-if="extras.length" class="flow__extras">
-            <li v-for="row in extras" :key="row.key">
-              <button type="button" @click="emit('open', row.path)">
-                <span class="day__dot" :style="{ background: moduleColor(row.module) }" aria-hidden="true"></span>
-                {{ t(`welcomeHome.drawer.${row.key}`, { n: row.count }) }}
-              </button>
-            </li>
-          </ul>
         </section>
       </template>
     </div>
@@ -499,14 +552,15 @@ onBeforeUnmount(disposeChart)
   font-size: 12.5px;
   color: var(--td-text-color-secondary);
   cursor: pointer;
-}
+  transition: transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .day__retry:hover {
   color: var(--td-text-color-primary);
   border-color: var(--td-component-border);
 }
-.day__mods,
-.day__list,
-.day__quotes {
+}
+
+.day__mods {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -514,8 +568,7 @@ onBeforeUnmount(disposeChart)
   flex-direction: column;
   gap: 1px;
 }
-.day__mods button,
-.day__list button {
+.day__mods button {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -528,11 +581,13 @@ onBeforeUnmount(disposeChart)
   cursor: pointer;
   color: var(--td-text-color-primary);
   font-size: 13px;
-}
-.day__mods button:hover,
-.day__list button:hover {
+  transition: transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
+.day__mods button:hover {
   background: var(--td-bg-color-container-hover);
 }
+}
+
 .day__dot {
   width: 7px;
   height: 7px;
@@ -552,104 +607,10 @@ onBeforeUnmount(disposeChart)
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-.day__item-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.day__item-meta {
-  flex: none;
-  font-size: 12px;
-  color: var(--td-text-color-placeholder);
-  font-variant-numeric: tabular-nums;
-}
-.day__time {
-  flex: none;
-  font-size: 12px;
-  color: var(--td-text-color-placeholder);
-  font-variant-numeric: tabular-nums;
-  margin-right: 8px;
-}
 .day__count {
   font-size: 12px;
   font-weight: 500;
   color: var(--td-text-color-placeholder);
-}
-.day__list--cards button {
-  font-size: 12.5px;
-}
-.day__tag {
-  flex: none;
-  font-size: 12px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  border: 1px solid transparent;
-}
-.day__tag.is-easy,
-.day__tag.is-remembered {
-  color: var(--td-success-color, #096d48);
-  background: color-mix(in srgb, var(--td-success-color, #096d48) 10%, transparent);
-}
-.day__tag.is-fuzzy {
-  color: var(--td-warning-color, #895503);
-  background: color-mix(in srgb, var(--td-warning-color, #895503) 12%, transparent);
-}
-.day__tag.is-forgot {
-  color: var(--td-error-color, #b5200d);
-  background: color-mix(in srgb, var(--td-error-color, #b5200d) 10%, transparent);
-}
-.day__group {
-  padding-bottom: 4px;
-}
-.day__chips,
-.day__notes {
-  margin: 0;
-  padding: 0 8px 2px 24px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 12px;
-  color: var(--td-text-color-placeholder);
-}
-.day__chip {
-  border: 1px solid var(--td-component-stroke);
-  border-radius: 3px;
-  padding: 0 5px;
-  font-variant-numeric: tabular-nums;
-}
-.day__quotes {
-  padding-left: 24px;
-}
-.day__quotes button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: none;
-  padding: 3px 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  border-radius: 3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.day__quotes button:hover {
-  color: var(--td-text-color-primary);
-  background: var(--td-bg-color-container-hover);
-}
-.day__error-line {
-  margin: 0;
-  padding: 0 8px 4px 24px;
-  font-size: 12px;
-  color: var(--td-error-color, #b5200d);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .day__more button {
   border: 0;
@@ -659,11 +620,14 @@ onBeforeUnmount(disposeChart)
   color: var(--td-text-color-placeholder);
   cursor: pointer;
   border-radius: 4px;
-}
+  transition: transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .day__more button:hover {
   color: var(--td-text-color-primary);
   background: var(--td-bg-color-container-hover);
 }
+}
+
 .day__chart {
   height: 132px;
   width: 100%;
@@ -674,11 +638,13 @@ onBeforeUnmount(disposeChart)
   font-size: 13px;
   color: var(--td-text-color-placeholder);
 }
-/* git 图谱活动流水：几何与节点样式与活动页同源（composables/gitGraph.ts 复刻原型） */
-.flow__lanes {
+
+/* ---------- git 图谱活动流水：几何与行样式与活动页同源 ---------- */
+.flow__legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  align-items: center;
+  gap: 4px 12px;
   padding: 0 0 6px;
 }
 .flow__lane {
@@ -688,6 +654,20 @@ onBeforeUnmount(disposeChart)
   font-size: 12px;
   color: var(--td-text-color-secondary);
 }
+.flow__lane--branch {
+  max-width: 150px;
+}
+.flow__ldot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.flow__lname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .flow {
   list-style: none;
   margin: 0;
@@ -695,29 +675,38 @@ onBeforeUnmount(disposeChart)
 }
 .flow__row {
   display: grid;
-  grid-template-columns: var(--flow-w, 78px) minmax(0, 1fr);
+  grid-template-columns: var(--flow-w, 68px) minmax(0, 1fr);
+  align-items: stretch;
+  transition: background 0.1s, opacity 0.12s;
+}@media (hover: hover) and (pointer: fine) {
+.flow__row:hover {
+  background: var(--td-bg-color-container-hover);
+}
+}
+
+/* 悬停某行时只有它所在那条线上的行保持全亮。 */
+.flow__row.is-fade {
+  opacity: 0.24;
 }
 .flow__col {
   position: relative;
+  display: block;
 }
 .flow__g {
   display: block;
   overflow: visible;
 }
 .flow__main {
-  min-width: 0;
-  border-bottom: 1px solid var(--td-component-stroke);
-  padding-left: 2px;
-}
-.flow__row:last-child .flow__main {
-  border-bottom: 0;
-}
-.flow__line {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
   min-width: 0;
+  min-height: 30px;
+  padding-right: 8px;
+  border-bottom: 1px solid var(--td-component-stroke);
+}
+.flow__rowwrap:last-child .flow__main {
+  border-bottom: 0;
 }
 .flow__time {
   flex: none;
@@ -725,7 +714,7 @@ onBeforeUnmount(disposeChart)
   color: var(--td-text-color-placeholder);
   font-variant-numeric: tabular-nums;
 }
-.flow__open {
+.flow__title {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -736,37 +725,61 @@ onBeforeUnmount(disposeChart)
   padding: 2px 0;
   font: inherit;
   font-size: 13px;
+  font-weight: 600;
   text-align: left;
   color: var(--td-text-color-primary);
   cursor: pointer;
-}
-.flow__open:hover {
+  transition: transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
+.flow__title:hover {
   color: var(--td-brand-color, #07c05f);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.flow__tag {
-  flex: none;
+}
+
+.flow__badges {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  align-items: center;
+}
+.flow__badge {
   font-size: 12px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  border: 1px solid transparent;
-}
-.flow__tag.is-good {
-  color: var(--td-success-color, #096d48);
-  background: color-mix(in srgb, var(--td-success-color, #096d48) 10%, transparent);
-}
-.flow__tag.is-warn {
-  color: var(--td-warning-color, #895503);
-  background: color-mix(in srgb, var(--td-warning-color, #895503) 12%, transparent);
-}
-.flow__tag.is-bad {
-  color: var(--td-error-color, #b5200d);
-  background: color-mix(in srgb, var(--td-error-color, #b5200d) 10%, transparent);
-}
-.flow__tag.is-plain {
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--td-component-stroke);
   color: var(--td-text-color-secondary);
-  border-color: var(--td-component-stroke);
+}
+.flow__badge--branch {
+  color: var(--td-text-color-primary);
+  /* 支线徽章装的是材料标题，长名字必须截断而不是把行挤没。 */
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow__bdot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.flow__badge.is-good {
+  color: var(--td-success-color, #096d48);
+  border-color: color-mix(in srgb, var(--td-success-color, #096d48) 45%, transparent);
+}
+.flow__badge.is-warn {
+  color: var(--td-warning-color, #895503);
+  border-color: color-mix(in srgb, var(--td-warning-color, #895503) 45%, transparent);
+}
+.flow__badge.is-bad {
+  color: var(--td-error-color, #b5200d);
+  border-color: color-mix(in srgb, var(--td-error-color, #b5200d) 45%, transparent);
 }
 .flow__meta {
   flex: none;
@@ -778,32 +791,73 @@ onBeforeUnmount(disposeChart)
   flex: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   border: 0;
   background: none;
   padding: 2px;
   border-radius: 3px;
   color: var(--td-text-color-placeholder);
   cursor: pointer;
-}
+  transition: transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .flow__toggle:hover {
   color: var(--td-text-color-primary);
   background: var(--td-bg-color-container-hover);
 }
+}
+
 .flow__toggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
+
+/* ---------- 行内明细面板：原型 d-panel ---------- */
 .flow__detail {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 0 0 8px;
+  gap: 4px;
+  background: var(--td-bg-color-container-hover);
+  border: 1px solid var(--td-component-stroke);
+  border-left: 3px solid var(--td-brand-color);
+  border-radius: 3px;
+  margin: 2px 0 4px;
+  padding: 10px 14px;
+  animation: flow-detail-in 0.16s var(--wr-ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
 }
-.flow__detail .day__chips,
-.flow__detail .day__notes,
-.flow__detail .day__quotes,
-.flow__detail .flow__error,
-.flow__detail .flow__more {
-  padding-left: 4px;
+.flow__dhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.flow__dtime {
+  background: var(--td-bg-color-secondarycontainer, var(--td-bg-color-container));
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-family: 'Consolas', 'SF Mono', Menlo, monospace;
+  color: var(--td-text-color-primary);
+}
+.flow__dgo {
+  background: var(--td-brand-color, #07c05f);
+  border: none;
+  color: var(--td-text-color-anti, #fff);
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
+.flow__dgo:hover {
+  filter: brightness(1.08);
+}
+}
+
+.flow__dmeta {
+  color: var(--td-text-color-secondary);
+  font-size: 12px;
 }
 .flow__error {
   margin: 0;
@@ -811,43 +865,119 @@ onBeforeUnmount(disposeChart)
   color: var(--td-error-color, #b5200d);
   overflow-wrap: anywhere;
 }
-.flow__more {
+.flow__chips {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 12px;
+  color: var(--td-text-color-secondary);
+}
+.flow__chip {
+  border: 1px solid var(--td-component-stroke);
+  border-radius: 3px;
+  padding: 1px 6px;
+  font-variant-numeric: tabular-nums;
+}
+.flow__notes {
+  margin: 0;
+  font-size: 12px;
+  color: var(--td-text-color-secondary);
+}
+.flow__files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.flow__file {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px dashed var(--td-component-stroke);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--td-text-color-secondary);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.flow__files li:last-child .flow__file {
+  border-bottom: 0;
+}@media (hover: hover) and (pointer: fine) {
+.flow__file:hover {
+  color: var(--td-text-color-primary);
+}
+}
+
+.flow__ftime {
+  flex: none;
+  color: var(--td-text-color-placeholder);
+  font-variant-numeric: tabular-nums;
+}
+.flow__ftext {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow__fsub {
+  color: var(--td-text-color-placeholder);
+}
+.flow__dhint {
   margin: 0;
   font-size: 12px;
   color: var(--td-text-color-placeholder);
 }
-.flow__extras {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+@keyframes flow-detail-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-.flow__extras button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid var(--td-component-stroke);
-  background: transparent;
-  border-radius: 4px;
-  padding: 4px 9px;
-  font: inherit;
-  font-size: 12.5px;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
+.day__retry:focus-visible,
+.day__mods button:focus-visible,
+.day__more button:focus-visible,
+.flow__title:focus-visible,
+.flow__toggle:focus-visible,
+.flow__dgo:focus-visible,
+.flow__file:focus-visible {
+  outline: 2px solid var(--td-brand-color, #07c05f);
+  outline-offset: 1px;
 }
-.flow__extras button:hover {
-  color: var(--td-text-color-primary);
-  border-color: var(--td-component-border);
+.day__retry:active,
+.day__mods button:active,
+.day__more button:active,
+.flow__title:active,
+.flow__toggle:active,
+.flow__dgo:active,
+.flow__file:active {
+  transform: scale(0.98);
 }
 @media (prefers-reduced-motion: reduce) {
-  .day__sk {
+  .day__sk,
+  .flow__detail {
     animation: none;
   }
-  .flow__link {
-    animation: none;
-    stroke-dashoffset: 0;
+  .day__retry,
+  .day__mods button,
+  .day__more button,
+  .flow__title,
+  .flow__toggle,
+  .flow__dgo,
+  .flow__file {
+    transition: none;
+  }
+  .day__retry:active,
+  .day__mods button:active,
+  .day__more button:active,
+  .flow__title:active,
+  .flow__toggle:active,
+  .flow__dgo:active,
+  .flow__file:active {
+    transform: none;
   }
 }
 </style>

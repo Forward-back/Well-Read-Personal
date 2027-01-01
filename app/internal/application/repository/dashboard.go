@@ -183,7 +183,7 @@ func (r *dashboardRepository) ListReadingStepsByRun(
 ) ([]*types.ReadingStepRow, error) {
 	var rows []*types.ReadingStepRow
 	err := r.db.WithContext(ctx).Table("reading_run_steps AS s").
-		Select("s.run_id AS run_id, s.section_id AS section_id, s.action AS action, s.created_at AS created_at, COALESCE(sess.title, '') AS run_title, r.status AS run_status, r.session_id AS run_session_id").
+		Select("s.run_id AS run_id, s.section_id AS section_id, s.action AS action, s.created_at AS created_at, COALESCE(sess.title, '') AS run_title, r.status AS run_status, r.session_id AS run_session_id, r.document_ids AS document_ids").
 		Joins("JOIN reading_runs r ON r.id = s.run_id").
 		Joins("LEFT JOIN sessions sess ON sess.id = r.session_id").
 		Where("r.tenant_id = ? AND s.run_id = ?", tenantID, runID).
@@ -259,7 +259,7 @@ func (r *dashboardRepository) ListReadingSteps(
 	from, to = utcWindow(from, to)
 	var rows []*types.ReadingStepRow
 	err := r.db.WithContext(ctx).Table("reading_run_steps AS s").
-		Select("s.run_id AS run_id, s.section_id AS section_id, s.action AS action, s.created_at AS created_at, COALESCE(sess.title, '') AS run_title, r.status AS run_status, r.session_id AS run_session_id").
+		Select("s.run_id AS run_id, s.section_id AS section_id, s.action AS action, s.created_at AS created_at, COALESCE(sess.title, '') AS run_title, r.status AS run_status, r.session_id AS run_session_id, r.document_ids AS document_ids").
 		Joins("JOIN reading_runs r ON r.id = s.run_id").
 		Joins("LEFT JOIN sessions sess ON sess.id = r.session_id").
 		Where("r.tenant_id = ? AND s.created_at >= ? AND s.created_at < ?", tenantID, from, to).
@@ -300,16 +300,18 @@ func (r *dashboardRepository) ListReadingNoteCounts(
 }
 
 // ListReadingAnnotations returns the highlights left that day. They are the only
-// reading note that can be deep-linked (knowledge_id + chunk_id address a chunk).
+// reading note that can be deep-linked (knowledge_id + chunk_id address a chunk);
+// the document's knowledge base comes along so the drawer can build the route.
 func (r *dashboardRepository) ListReadingAnnotations(
 	ctx context.Context, tenantID uint64, from, to time.Time,
 ) ([]*types.ReadingAnnotationRow, error) {
 	from, to = utcWindow(from, to)
 	var rows []*types.ReadingAnnotationRow
-	err := r.db.WithContext(ctx).Table("reading_annotations").
-		Select("id, run_id, quote, comment, knowledge_id, chunk_id, created_at").
-		Where("tenant_id = ? AND created_at >= ? AND created_at < ? AND status <> ?", tenantID, from, to, "deleted").
-		Order("created_at ASC").
+	err := r.db.WithContext(ctx).Table("reading_annotations AS a").
+		Select("a.id AS id, a.run_id AS run_id, a.quote AS quote, a.comment AS comment, a.knowledge_id AS knowledge_id, a.chunk_id AS chunk_id, a.created_at AS created_at, COALESCE(k.knowledge_base_id, '') AS knowledge_base_id").
+		Joins("LEFT JOIN knowledges k ON k.id = a.knowledge_id").
+		Where("a.tenant_id = ? AND a.created_at >= ? AND a.created_at < ? AND a.status <> ?", tenantID, from, to, "deleted").
+		Order("a.created_at ASC").
 		Find(&rows).Error
 	return rows, err
 }

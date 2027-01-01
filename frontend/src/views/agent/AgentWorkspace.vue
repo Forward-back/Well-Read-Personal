@@ -1075,6 +1075,7 @@ import {
   createAgentWorkspaceSessionInWorkspace,
   deleteAgentWorkspace,
   deleteAgentWorkspaceSession,
+  getAgentWorkspaceSession,
   listAgentWorkspaceSessions,
   listAgentWorkspaces,
   updateAgentWorkspace,
@@ -2986,6 +2987,27 @@ async function prepareMergeFromRoute() {
   }
 }
 
+/** 活动图谱 / 首页抽屉的 `?session=` 落点：定位到该会话并打开。 */
+async function prepareSessionFromRoute() {
+  const sessionID = String(route.query.session || '')
+  if (!sessionID) return
+  await router.replace({ path: route.path })
+  let session: AgentWorkspaceSession | undefined
+  for (const list of Object.values(workspaceSessions.value)) {
+    session = list.find((item) => item.id === sessionID)
+    if (session) break
+  }
+  if (!session) {
+    try {
+      session = (await getAgentWorkspaceSession(sessionID)).data
+    } catch (error: unknown) {
+      MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.sessionLoadFailed'))
+      return
+    }
+  }
+  await selectSession(session)
+}
+
 async function send(queryOverride?: string, planID?: string, draftKnowledgeID?: string) {
   const session = activeSession.value
   if (!session) {
@@ -3589,6 +3611,7 @@ onMounted(async () => {
   void agentIdentity.load().catch(() => undefined)
   await loadDocuments()
   await prepareMergeFromRoute()
+  await prepareSessionFromRoute()
 })
 
 onUnmounted(() => {

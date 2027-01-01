@@ -9,7 +9,6 @@ import type {
   DailyUsage, DashboardItem, DashboardItemKind, DayDetail, DayQuestion, DayReadingSection,
 } from '@/api/dashboard'
 import type { ReviewCard } from '@/api/review'
-import type { ReadingHistoryItem } from '@/api/reading'
 
 /** 文案注入函数（页面传 `$t` / `translate`），保持本文件无 Vue、无请求。 */
 type Translate = (key: string, params?: Record<string, string | number>) => string
@@ -187,16 +186,15 @@ export function itemRoute(item: DashboardItem): string {
 export const MODULE_ORDER: ModuleKey[] = ['review', 'reading', 'knowledge', 'chat', 'agent', 'skills']
 
 /* ---------------------------------------------------------------------------
- * 决策条三张卡的纯逻辑（遗忘风险 / 待复习队列 / 本周精读）。
+ * 决策条两张卡的纯逻辑（遗忘风险 / 待复习队列）。
  * owner 定稿 2026-12-31：数据全部来自现有接口，前端不重算 FSRS 风险。
  * ------------------------------------------------------------------------- */
 
 /** 一次取回待复习卡供两张卡共用。 */
 export const DUE_CARD_LIMIT = 12
-// 三张卡共用同一套行节奏，行数必须一致，否则卡高不齐。
+// 两张卡共用同一套行节奏，行数必须一致，否则卡高不齐。
 export const RISK_ROW_LIMIT = 4
 export const QUEUE_ROW_LIMIT = 4
-export const RUN_ROW_LIMIT = 4
 
 export interface RiskRow {
   key: string
@@ -213,22 +211,6 @@ export interface QueueRow {
   title: string
   dueAt: string | null
   level: number
-}
-
-export interface WeekReading {
-  runs: number
-  /** 本周读过的章节数（后端只有 read_sections，没有耗时字段，别写成时长）。 */
-  sections: number
-  activeDays: number
-  latestTitle: string
-  latestPath: string
-  /** 最近一次的章节进度，形如 `3/12`；无记录为空串。 */
-  progress: string
-  latestRead: number
-  latestTotal: number
-  /** 本周是否真有记录；false 时上面的 latest* 取的是历史最近一条（卡片要改口径显示）。 */
-  inWeek: boolean
-  lastSeenAt: string | null
 }
 
 function severityRank(card: ReviewCard): number {
@@ -272,87 +254,26 @@ export function buildQueueRows(cards: ReviewCard[], limit = QUEUE_ROW_LIMIT): Qu
     }))
 }
 
-/** 自然周起点（周一 00:00 本地），与日历周口径一致（周日挪到索引 6）。 */
-export function startOfWeekMs(nowMs: number): number {
-  const now = new Date(nowMs)
-  const offset = (now.getDay() + 6) % 7
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset, 0, 0, 0, 0).getTime()
-}
-
-export interface RunRow {
-  key: string
-  title: string
-  path: string
-  /** `updated_at` 的日期部分，交给 `shortDate` 渲染。 */
-  date: string
-  read: number
-  total: number
-  /** 该条不在本周内：卡片仍要显示它（否则空周只剩一行），但行尾要标「上次」。 */
-  stale: boolean
-}
-
-/**
- * 精读卡的行：按更新时间倒序取前几条，本周的排前面；
- * 本周为空时用历史最近几条把卡撑满，`stale` 让视图改口径。
- */
-export function buildRunRows(
-  runs: ReadingHistoryItem[],
-  weekStartMs: number,
-  limit = RUN_ROW_LIMIT,
-): RunRow[] {
-  return [...runs]
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-    .slice(0, limit)
-    .map((run) => ({
-      key: run.id,
-      title: run.title,
-      path: `/platform/reading?run_id=${encodeURIComponent(run.id)}`,
-      date: run.updated_at,
-      read: run.read_sections || 0,
-      total: run.total_sections || 0,
-      stale: new Date(run.updated_at).getTime() < weekStartMs,
-    }))
-}
-
-/** 本周精读进度：只统计自然周内更新过的 run。 */
-export function buildWeekReading(
-  runs: ReadingHistoryItem[],
-  weekStartMs: number,
-  translate: Translate,
-): WeekReading {
-  const inWeek = runs
-    .filter((run) => new Date(run.updated_at).getTime() >= weekStartMs)
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-  const latest = inWeek[0] ?? null
-  // 本周没有记录时，退到「全部 run 里最近的一条」，让卡片仍然指向一个真实任务而不是空话。
-  const lastEver = latest ?? [...runs]
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())[0] ?? null
-  return {
-    runs: inWeek.length,
-    sections: inWeek.reduce((sum, run) => sum + (run.read_sections || 0), 0),
-    activeDays: new Set(inWeek.map((run) => run.updated_at.slice(0, 10))).size,
-    latestTitle: lastEver?.title || translate('welcomeHome.weekReading.none'),
-    latestPath: lastEver ? `/platform/reading?run_id=${encodeURIComponent(lastEver.id)}` : '/platform/reading',
-    progress: lastEver ? `${lastEver.read_sections || 0}/${lastEver.total_sections || 0}` : '',
-    latestRead: lastEver?.read_sections || 0,
-    latestTotal: lastEver?.total_sections || 0,
-    inWeek: Boolean(latest),
-    lastSeenAt: lastEver?.updated_at || null,
-  }
-}
-
 /* ---------------------------------------------------------------------------
  * 抽屉的活动流水（owner 定稿 2026-12-31 A 案：图谱是抽屉里唯一时间线，
- * 明细收进行内展开）。时间线只收有可用时间戳的对象；模块 = 分支，节点 = 事件。
+ * 明细收进行内展开）。节点 = 事件，材料 = 支线：时间走总线，同一件材料的动作
+ * 分出一条支线，读模型与活动页共用（`activityTimeline.ts`）。
  * 泳道几何与绘制在 `gitGraph.ts`（照 `docs/02-需求与设计/05-首页看板/index.html`），
- * 本文件只负责把 `/dashboard/day` 摊平成事件。
- * 复习会话与技能调用后端不给时间，走 buildActivityExtras 汇总，不假装在轴上。
+ * 本文件只负责把 `/dashboard/day` 摊平成事件；每个对象都带真实时间，
+ * 复习会话、技能调用同样进时间线，不再有「无时间汇总」。
  * ------------------------------------------------------------------------- */
 
 /** 一次最多画这么多条，其余走「展开全部」。 */
 export const ACTIVITY_LIMIT = 40
 
-export type ActivityKind = 'review_card' | 'reading_run' | 'document' | 'chat_session' | 'agent_session'
+export type ActivityKind =
+  | 'review_session'
+  | 'review_card'
+  | 'reading_run'
+  | 'document'
+  | 'chat_session'
+  | 'agent_session'
+  | 'skill_usage'
 
 /** 一条时间线事件。`badge`/`count` 是原始码，本地化在组件里做，保持本文件无依赖。 */
 export interface ActivityEvent {
@@ -370,15 +291,9 @@ export interface ActivityEvent {
   annotations?: DayDetail['reading'][number]['annotations']
   messages?: DayQuestion[]
   truncated?: boolean
-}
-
-/** 没有时间的对象：不进时间线，但仍然是当天真实发生的事，给一行可点的汇总。 */
-export interface ActivityExtra {
-  /** 直接就是 i18n 键名（`welcomeHome.drawer.<key>`），视图侧不要再做一次映射。 */
-  key: 'extraSessions' | 'extraSkills'
-  module: ModuleKey
-  count: number
-  path: string
+  /** 这件动作属于哪件材料（文档 id）；空值是「走总线」，不是缺字段。 */
+  threadId?: string
+  threadTitle?: string
 }
 
 const timeOf = (iso?: string): number => {
@@ -386,40 +301,60 @@ const timeOf = (iso?: string): number => {
   return Number.isNaN(ms) ? 0 : ms
 }
 
-/** 精读 run 在当天的时间取最后一个章节动作——后端没有 run 级时间戳。 */
+/** 精读 run 的后端 `at` 缺失时的兜底：取当天最后一个章节动作。 */
 function lastSectionAt(sections: DayReadingSection[]): string {
   let best = ''
   for (const row of sections) if (row.last_at && timeOf(row.last_at) > timeOf(best)) best = row.last_at
   return best
 }
 
+/** 会话 `at` 缺失时的兜底：取当天最后一条提问的时刻。 */
 function lastMessageAt(items: DayQuestion[]): string {
   let best = ''
   for (const row of items) if (row.created_at && timeOf(row.created_at) > timeOf(best)) best = row.created_at
   return best
 }
 
-/** 把 `/dashboard/day` 的五个分组摊平成一条按时间倒序的事件流。 */
+function threadOf(row: { thread_id?: string; thread_title?: string }): Pick<ActivityEvent, 'threadId' | 'threadTitle'> {
+  return row.thread_id ? { threadId: row.thread_id, threadTitle: row.thread_title } : {}
+}
+
+/** 把 `/dashboard/day` 的各分组摊平成一条按时间倒序的事件流。 */
 export function buildActivityEvents(detail: DayDetail | null): ActivityEvent[] {
   if (!detail) return []
   const rows: ActivityEvent[] = []
+  for (const session of detail.review.sessions) {
+    if (!session.at) continue
+    rows.push({
+      id: `review_session:${session.id}`,
+      kind: 'review_session',
+      module: 'review',
+      at: session.at,
+      title: session.title,
+      path: itemRoute(session),
+      badge: session.status,
+      count: session.count,
+      ...threadOf(session),
+    })
+  }
   for (const card of detail.review.cards) {
     if (!card.reviewed_at) continue
     rows.push({
-      id: `rc:${card.card_id}`,
+      id: `review_card:${card.card_id}`,
       kind: 'review_card',
       module: 'review',
       at: card.reviewed_at,
       title: card.question,
       path: `/platform/review?tab=cards&card=${encodeURIComponent(card.card_id)}`,
       badge: card.rating,
+      ...threadOf(card),
     })
   }
   for (const run of detail.reading) {
-    const at = lastSectionAt(run.sections)
+    const at = run.at || lastSectionAt(run.sections)
     if (!at) continue
     rows.push({
-      id: `rd:${run.run_id}`,
+      id: `reading_run:${run.run_id}`,
       kind: 'reading_run',
       module: 'reading',
       at,
@@ -431,12 +366,13 @@ export function buildActivityEvents(detail: DayDetail | null): ActivityEvent[] {
       notes: run.notes,
       annotations: run.annotations,
       truncated: run.annotations_truncated,
+      ...threadOf(run),
     })
   }
   for (const doc of detail.knowledge) {
     if (!doc.created_at) continue
     rows.push({
-      id: `kn:${doc.id}`,
+      id: `document:${doc.id}`,
       kind: 'document',
       module: 'knowledge',
       at: doc.created_at,
@@ -447,34 +383,44 @@ export function buildActivityEvents(detail: DayDetail | null): ActivityEvent[] {
       badge: doc.parse_status,
       count: doc.chunks,
       error: doc.error_message,
+      // 文档就是它自己的材料支线：下游动作挂在这个 thread 上。
+      threadId: doc.thread_id || doc.id,
+      threadTitle: doc.thread_title || doc.title,
     })
   }
   for (const chat of detail.chats) {
-    const at = lastMessageAt(chat.items)
+    const at = chat.at || lastMessageAt(chat.items)
     if (!at) continue
     const agent = chat.surface === 'agent'
+    const kind = agent ? 'agent_session' : 'chat_session'
     rows.push({
-      id: `ch:${chat.session_id}`,
-      kind: agent ? 'agent_session' : 'chat_session',
+      id: `${kind}:${chat.session_id}`,
+      kind,
       module: agent ? 'agent' : 'chat',
       at,
       title: chat.title,
-      path: `/platform/chat/${encodeURIComponent(chat.session_id)}`,
-      badge: agent ? chat.surface : undefined,
+      path: agent
+        ? `/platform/agent?session=${encodeURIComponent(chat.session_id)}`
+        : `/platform/chat/${encodeURIComponent(chat.session_id)}`,
       count: chat.questions,
       messages: chat.items,
       truncated: chat.truncated,
+      ...threadOf(chat),
     })
   }
+  for (const usage of detail.skills) {
+    for (const [index, call] of (usage.calls ?? []).entries()) {
+      if (!call.at) continue
+      rows.push({
+        id: `skill_usage:${usage.skill_name}#${index}`,
+        kind: 'skill_usage',
+        module: 'skills',
+        at: call.at,
+        title: usage.skill_name,
+        path: '/platform/skills',
+        ...threadOf(call),
+      })
+    }
+  }
   return rows.sort((a, b) => timeOf(b.at) - timeOf(a.at))
-}
-
-export function buildActivityExtras(detail: DayDetail | null): ActivityExtra[] {
-  if (!detail) return []
-  const out: ActivityExtra[] = []
-  const sessions = detail.review.sessions.length
-    if (sessions) out.push({ key: 'extraSessions', module: 'review', count: sessions, path: '/platform/review' })
-  const calls = detail.skills.reduce((sum, row) => sum + row.count, 0)
-    if (calls) out.push({ key: 'extraSkills', module: 'skills', count: calls, path: '/platform/skills' })
-  return out
 }

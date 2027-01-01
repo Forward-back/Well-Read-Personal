@@ -3,11 +3,8 @@ import test from 'node:test'
 import {
   buildCells,
   buildActivityEvents,
-  buildActivityExtras,
   buildQueueRows,
   buildRiskRows,
-  buildRunRows,
-  buildWeekReading,
   QUEUE_ROW_LIMIT,
   RISK_ROW_LIMIT,
   dayMarks,
@@ -16,10 +13,8 @@ import {
   itemRoute,
   levelOf,
   moduleColor,
-  startOfWeekMs,
 } from './landingBoard.ts'
 import type { DailyUsage, DashboardItem, DayDetail } from '@/api/dashboard'
-import type { ReadingHistoryItem } from '@/api/reading'
 import type { ReviewCard } from '@/api/review'
 
 function usage(date: string, over: Partial<DailyUsage> = {}): DailyUsage {
@@ -165,74 +160,26 @@ test('queue rows sort by due time and pass the review level through', () => {
   assert.equal(buildQueueRows(Array.from({ length: 8 }, (_, i) => card(`q${i}`)), QUEUE_ROW_LIMIT).length, QUEUE_ROW_LIMIT)
 })
 
-test('week window starts on Monday local time', () => {
-  // 2026-12-31 是周四，本周起点应为 2026-12-28 周一 00:00
-  const weekStart = startOfWeekMs(new Date('2026-12-31T15:30:00').getTime())
-  assert.equal(new Date(weekStart).getDay(), 1)
-  assert.equal(new Date(weekStart).getHours(), 0)
-  assert.equal(weekStart, new Date('2026-12-28T00:00:00').getTime())
-  // 周日归属于上一周（周一制）
-  assert.equal(startOfWeekMs(new Date('2027-01-03T09:00:00').getTime()), new Date('2026-12-28T00:00:00').getTime())
-})
-
-test('week reading ignores runs from earlier weeks', () => {
-  const weekStart = new Date('2026-12-28T00:00:00').getTime()
-  const runs = [
-    { id: 'old', title: '旧', updated_at: '2026-12-27T23:59:59', read_sections: 9, total_sections: 9 },
-    { id: 'mon', title: '周一', updated_at: '2026-12-28T10:00:00', read_sections: 2, total_sections: 5 },
-    { id: 'wed', title: '周三', updated_at: '2026-12-30T10:00:00', read_sections: 3, total_sections: 4 },
-  ] as unknown as ReadingHistoryItem[]
-  const week = buildWeekReading(runs, weekStart, t)
-  assert.deepEqual([week.runs, week.sections, week.activeDays], [2, 5, 2])
-  assert.equal(week.latestTitle, '周三')
-  assert.equal(week.progress, '3/4')
-  assert.equal(week.latestPath, '/platform/reading?run_id=wed')
-  const empty = buildWeekReading([runs[0]], weekStart, t)
-  assert.equal(empty.runs, 0)
-  // A-form：本周无记录但历史有 run 时，卡片退到「上次那条」，不能空着。
-  assert.equal(empty.inWeek, false)
-  assert.equal(empty.latestTitle, '旧')
-  assert.equal(empty.latestPath, '/platform/reading?run_id=old')
-  assert.equal(empty.lastSeenAt, '2026-12-27T23:59:59')
-  assert.equal(empty.progress, '9/9')
-  const none = buildWeekReading([], weekStart, t)
-  assert.equal(none.inWeek, false)
-  assert.equal(none.latestTitle, 'welcomeHome.weekReading.none')
-  assert.equal(none.latestPath, '/platform/reading')
-  assert.equal(none.lastSeenAt, null)
-})
-
-test('run rows fill the card with the newest runs and flag the ones outside this week', () => {
-  const weekStart = new Date('2026-12-28T00:00:00').getTime()
-  const runs = [
-    { id: 'a', title: 'A', updated_at: '2026-12-29T10:00:00', read_sections: 2, total_sections: 8 },
-    { id: 'b', title: 'B', updated_at: '2026-12-30T10:00:00', read_sections: 3, total_sections: 4 },
-    { id: 'c', title: 'C', updated_at: '2026-12-20T10:00:00', read_sections: 1, total_sections: 6 },
-  ] as unknown as ReadingHistoryItem[]
-  const rows = buildRunRows(runs, weekStart, 4)
-  // 新的在前；本周的排完再用历史条补位，补进来的必须标 stale，视图才敢改文案。
-  assert.deepEqual(rows.map((r) => [r.key, r.stale]), [['b', false], ['a', false], ['c', true]])
-  assert.deepEqual([rows[0].read, rows[0].total, rows[0].path], [3, 4, '/platform/reading?run_id=b'])
-  assert.deepEqual(buildRunRows([], weekStart), [])
-  assert.equal(buildRunRows(runs, weekStart, 1)[0].key, 'b')
-})
-
-test('activity events follow time and skip objects the backend gives no clock for', () => {
+test('activity events put every object on the clock and carry its material thread', () => {
   const detail = dayDetail({
     review: {
       cards: [
-        { card_id: 'c1', question: 'Q1', rating: 'fuzzy', reviewed_at: '2026-12-31T09:00:00' },
+        { card_id: 'c1', question: 'Q1', rating: 'fuzzy', reviewed_at: '2026-12-31T09:00:00', thread_id: 'k-1', thread_title: '退款制度' },
         { card_id: 'c2', question: '无时间', rating: 'easy' } as never,
       ],
-      sessions: [{ date: '2026-12-31', kind: 'review_session', id: 's1', title: '会话', count: 4 }],
+      sessions: [
+        {
+          date: '2026-12-31', kind: 'review_session', id: 's1', title: '今日复习', status: 'completed', count: 4,
+          at: '2026-12-31T09:30:00', thread_id: 'k-1', thread_title: '退款制度',
+        },
+        { date: '2026-12-31', kind: 'review_session', id: 's2', title: '无时间会话' },
+      ],
       truncated: false,
     },
     reading: [{
-      run_id: 'r1', title: 'Run', status: 'finished', steps: 3,
-      sections: [
-        { section_id: 's1', actions: 2, last_at: '2026-12-31T10:30:00' },
-        { section_id: 's2', actions: 1, last_at: '2026-12-31T11:00:00' },
-      ],
+      run_id: 'r1', title: 'Run', status: 'finished', steps: 3, at: '2026-12-31T11:00:00',
+      thread_id: 'k-1', thread_title: '退款制度',
+      sections: [{ section_id: 's1', actions: 2, last_at: '2026-12-31T10:30:00' }],
       notes: NOTES, annotations: [], annotations_truncated: false,
     }],
     knowledge: [{
@@ -242,28 +189,74 @@ test('activity events follow time and skip objects the backend gives no clock fo
     chats: [
       {
         session_id: 'h1', title: 'Chat', surface: 'chat', questions: 2, truncated: false,
-        items: [{ message_id: 'm1', excerpt: 'e', created_at: '2026-12-31T13:00:00' }],
+        at: '2026-12-31T13:00:00', thread_id: 'k-1', thread_title: '退款制度',
+        items: [{ message_id: 'm1', excerpt: 'e', created_at: '2026-12-31T12:00:00' }],
       },
       { session_id: 'h2', title: '无消息', surface: 'chat', questions: 0, items: [], truncated: false },
+      { session_id: 'a1', title: 'Agent', surface: 'agent', questions: 1, items: [], truncated: false, at: '2026-12-31T12:30:00' },
     ],
-    skills: [{ skill_name: 'grill', count: 3, sessions: ['h1'] }],
+    skills: [
+      {
+        skill_name: 'grill', count: 2, sessions: ['h1'],
+        calls: [
+          { at: '2026-12-31T09:45:00', session_id: 'h1', thread_id: 'k-1', thread_title: '退款制度' },
+          { at: '2026-12-31T09:50:00', session_id: 'h1' },
+        ],
+      },
+      { skill_name: 'tdd', count: 1, sessions: [], calls: [] },
+    ],
   })
   const events = buildActivityEvents(detail)
   assert.deepEqual(
-    events.map((e) => [e.module, e.kind, e.at]),
+    events.map((e) => [e.kind, e.module, e.at]),
     [
-      ['chat', 'chat_session', '2026-12-31T13:00:00'],
-      ['reading', 'reading_run', '2026-12-31T11:00:00'],
-      ['review', 'review_card', '2026-12-31T09:00:00'],
-      ['knowledge', 'document', '2026-12-31T08:00:00'],
+      ['chat_session', 'chat', '2026-12-31T13:00:00'],
+      ['agent_session', 'agent', '2026-12-31T12:30:00'],
+      ['reading_run', 'reading', '2026-12-31T11:00:00'],
+      ['skill_usage', 'skills', '2026-12-31T09:50:00'],
+      ['skill_usage', 'skills', '2026-12-31T09:45:00'],
+      ['review_session', 'review', '2026-12-31T09:30:00'],
+      ['review_card', 'review', '2026-12-31T09:00:00'],
+      ['document', 'knowledge', '2026-12-31T08:00:00'],
     ],
   )
-  assert.equal(events[2].path, '/platform/review?tab=cards&card=c1')
-  assert.equal(events[1].count, 3)
+  const byKind = (kind: string, index = 0) =>
+    events.filter((e) => e.kind === kind)[index]
+  assert.deepEqual([byKind('review_session').threadId, byKind('review_session').count], ['k-1', 4])
+  assert.equal(byKind('review_session').path, '/platform/review')
+  assert.deepEqual([byKind('skill_usage').threadId, byKind('skill_usage').threadTitle], [undefined, undefined])
+  assert.deepEqual([byKind('skill_usage', 1).threadId, byKind('skill_usage', 1).threadTitle], ['k-1', '退款制度'])
+  assert.equal(byKind('skill_usage', 1).id, 'skill_usage:grill#0')
+  // 文档就是自己的材料：后端没给 thread 时前端也按自身补齐，下游动作才能挂上来。
+  assert.deepEqual([byKind('document').threadId, byKind('document').threadTitle], ['d1', 'Doc'])
+  assert.equal(byKind('agent_session').path, '/platform/agent?session=a1')
+  assert.deepEqual(byKind('review_card').path, '/platform/review?tab=cards&card=c1')
+  // 缺时刻的对象被跳过，不再伪装成汇总项。
+  assert.ok(!events.some((e) => e.id === 'review_session:s2' || e.id === 'review_card:c2' || e.id === 'chat_session:h2' || e.title === 'tdd'))
   assert.deepEqual(buildActivityEvents(null), [])
 })
 
-test('agent-surface conversations get their own lane kind', () => {
+test('reading runs and conversations fall back to their last action when at is missing', () => {
+  const detail = dayDetail({
+    reading: [{
+      run_id: 'r1', title: 'Run', status: 'finished', steps: 3,
+      sections: [
+        { section_id: 's1', actions: 2, last_at: '2026-12-31T10:30:00' },
+        { section_id: 's2', actions: 1, last_at: '2026-12-31T11:00:00' },
+      ],
+      notes: NOTES, annotations: [], annotations_truncated: false,
+    }],
+    chats: [{
+      session_id: 'h1', title: 'Chat', surface: 'chat', questions: 1, truncated: false,
+      items: [{ message_id: 'm1', excerpt: 'e', created_at: '2026-12-31T13:00:00' }],
+    }],
+  })
+  const events = buildActivityEvents(detail)
+  assert.deepEqual(events.map((e) => e.at), ['2026-12-31T13:00:00', '2026-12-31T11:00:00'])
+  assert.equal(events[0].path, '/platform/chat/h1')
+})
+
+test('agent conversations get their own lane kind and route', () => {
   const detail = dayDetail({
     chats: [{
       session_id: 'a1', title: 'Agent', surface: 'agent', questions: 1, truncated: false,
@@ -271,66 +264,5 @@ test('agent-surface conversations get their own lane kind', () => {
     }],
   })
   const [event] = buildActivityEvents(detail)
-  assert.deepEqual([event.module, event.kind], ['agent', 'agent_session'])
-})
-
-test('objects without a timestamp still show up as a summary', () => {
-  const detail = dayDetail({
-    review: {
-      cards: [],
-      sessions: [
-        { date: '2026-12-31', kind: 'review_session', id: 's1', title: 'A' },
-        { date: '2026-12-31', kind: 'review_session', id: 's2', title: 'B' },
-      ],
-      truncated: false,
-    },
-    skills: [{ skill_name: 'grill', count: 3, sessions: [] }, { skill_name: 'tdd', count: 2, sessions: [] }],
-  })
-  assert.deepEqual(buildActivityExtras(detail), [
-    { key: 'extraSessions', module: 'review', count: 2, path: '/platform/review' },
-    { key: 'extraSkills', module: 'skills', count: 5, path: '/platform/skills' },
-  ])
-  assert.deepEqual(buildActivityExtras(dayDetail()), [])
-})
-
-test('activity events come out newest first with module and route mapped', () => {
-  const events = buildActivityEvents(dayDetail({
-    review: {
-      cards: [{ card_id: 'c1', question: 'Q1', rating: 'fuzzy', reviewed_at: '2026-12-31T09:00:00' }],
-      sessions: [],
-      truncated: false,
-    },
-    reading: [{
-      run_id: 'r1', title: 'Run', status: 'finished', steps: 3,
-      sections: [{ section_id: 's1', actions: 1, last_at: '2026-12-31T11:00:00' }],
-      notes: NOTES, annotations: [], annotations_truncated: false,
-    }],
-    knowledge: [{
-      id: 'd1', title: 'Doc', knowledge_base_id: 'k1', parse_status: 'completed', chunks: 12,
-      created_at: '2026-12-31T08:00:00',
-    }],
-    chats: [{
-      session_id: 'h1', title: 'Chat', surface: 'chat', questions: 2, truncated: false,
-      items: [{ message_id: 'm1', excerpt: 'e', created_at: '2026-12-31T13:00:00' }],
-    }],
-  }))
-  assert.deepEqual(events.map((e) => e.at), [
-    '2026-12-31T13:00:00',
-    '2026-12-31T11:00:00',
-    '2026-12-31T09:00:00',
-    '2026-12-31T08:00:00',
-  ])
-  assert.deepEqual(events.map((e) => e.module), ['chat', 'reading', 'review', 'knowledge'])
-  assert.deepEqual(events.map((e) => e.path), [
-    '/platform/chat/h1',
-    '/platform/reading?run_id=r1',
-    '/platform/review?tab=cards&card=c1',
-    '/platform/knowledge-bases/k1?knowledge_id=d1',
-  ])
-  assert.deepEqual(events.map((e) => e.kind), [
-    'chat_session',
-    'reading_run',
-    'review_card',
-    'document',
-  ])
+  assert.deepEqual([event.module, event.kind, event.path], ['agent', 'agent_session', '/platform/agent?session=a1'])
 })

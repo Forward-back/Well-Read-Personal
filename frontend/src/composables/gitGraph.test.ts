@@ -23,6 +23,25 @@ test('同一条分支的连续提交复用同一条泳道', () => {
   assert.equal(rows[0].color, '#07c05f', '分支色取自 refs，不按出现顺序轮转')
 })
 
+test('pinLaneZero 把主分支钉在 0 道，支线从 1 道起', () => {
+  const commits = [
+    commit('b1', ['b0'], ['topic']),
+    commit('t1', ['t0'], ['main']),
+    commit('b0', ['t0'], ['topic']),
+    commit('t0', [], ['main']),
+  ]
+  const colors = { main: '#569cd6', topic: '#ce9178' }
+  const pinned = assignLanes(commits, colors, undefined, { pinLaneZero: 'main' })
+  assert.deepEqual(pinned.rows.map((row) => row.lane), [1, 0, 1, 0])
+  const converge = pinned.rows[3]
+  assert.deepEqual(converge.converging, [1], '支线从右边并回 0 道的总线')
+  const svg = buildRowSvg(converge, pinned.laneCount, OPTS)
+  assert.equal(svg.nodeX, graphLaneX(0), '汇合的总线节点留在 0 道')
+  assert.ok(svg.segments.some((seg) => seg.color === '#ce9178' && seg.d.includes('C')), '支线曲线并回总线')
+  const unpinned = assignLanes(commits, colors)
+  assert.equal(unpinned.rows[0].lane, 0, '不传 pinLaneZero 时保持原型：首行拿 0 道')
+})
+
 test('合并提交另开泳道，两条泳道等同一个父提交时收敛', () => {
   const { rows } = assignLanes(
     [

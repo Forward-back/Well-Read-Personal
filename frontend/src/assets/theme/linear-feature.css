@@ -168,4 +168,6 @@ html[theme-mode="dark"] {
   --wr-st-good: #5aa86c;
   --wr-st-warn: #d7a94f;
   --wr-st-bad: #d9635f;
+  /* 强 ease-out 入场/展开曲线（emil-design-eng 的 UI 常用值；全站公用，抽屉 teleport 也取得到） */
+  --wr-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }

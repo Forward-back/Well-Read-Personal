@@ -7454,6 +7454,7 @@ export default {
       ingestEnter: '看知识库',
       streakLabel: '连续天数',
       streakHint: '卡片总量 {cards} 张',
+      streakHintRetention: '卡片总量 {cards} 张 · 30 天保持率 {rate}%',
       streakEnter: '看趋势',
       unavailable: '暂不可用'
     },
@@ -7484,24 +7485,8 @@ export default {
       retry: '重试',
       aria: '待复习队列前几张，点条目直接打开该卡'
     },
-    weekReading: {
-      title: '本周精读',
-      empty: '本周还没读章节',
-      none: '本周无记录',
-      sections: '章',
-      meta: '{runs} 个任务 · {days} 天有记录',
-      start: '开始精读',
-      barAria: '最近任务已读 {done} 章，共 {total} 章',
-      stale: '本周无记录 · 上次 {date}',
-      lastSections: '已读 {n} 章',
-      aria: '本周精读进度，点开最近一个精读任务',
-      thisWeek: '本周',
-      last: '上次',
-      headCount: '{n} 章',
-      footStale: '本周无记录 · 上次 {date}'
-    },
     band: {
-      aria: '决策条：遗忘风险、待复习队列与本周精读'
+      aria: '决策条：遗忘风险与待复习队列'
     },
     resume: {
       title: '继续',
@@ -7523,7 +7508,8 @@ export default {
       chatFallback: '对话',
       chatMeta: '历史会话',
       kbFallback: '知识库',
-      kbDocs: '{n} 篇文档'
+      kbDocs: '{n} 篇文档',
+      materials: '{n} 份材料'
     },
     forecast: {
       title: '未来 7 天到期',
@@ -7563,10 +7549,10 @@ export default {
       flow: '当天活动流水',
       detailToggle: '展开这条的明细',
       truncated: '明细过长已截断，进页面看全部',
-      extraSessions: '复习会话 {n} 条',
-      extraSkills: '技能调用 {n} 次',
+      trunk: '总线',
+      open: '打开原页面',
+      cards: '{n} 张卡',
       questions: '{n} 次提问',
-      calls: '{n} 次调用',
       noteQuestion: '{n} 个问题',
       noteConclusion: '{n} 条结论',
       noteTerm: '{n} 个术语',
@@ -7589,8 +7575,7 @@ export default {
       knowledge: '知识库列表',
       reading: '创建精读',
       review: '复习队列',
-      skills: '技能管理',
-      apiAccess: '外部接入'
+      skills: '技能管理'
     },
     time: {
       justNow: '刚刚',

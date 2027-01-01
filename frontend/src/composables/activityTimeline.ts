@@ -9,7 +9,7 @@
  * 没有单一材料的动作（跨材料的复习队列、没引用任何文档的会话）留在总线。
  */
 import { assignLanes, buildRowSvg, graphWidth, type GraphCommit, type GraphRow, type RowSvg } from './gitGraph'
-import { moduleColor, type ModuleKey } from './landingBoard'
+import { moduleColor, type ActivityEvent, type ModuleKey } from './landingBoard'
 import type { TimelineModule, TimelineNode } from '@/api/dashboard'
 
 /** 后端模块 → 前端车道色 token 的键（`knowledge` / `skills` 是既有 token 名）。 */
@@ -22,8 +22,18 @@ export const TIMELINE_LANE_KEY: Record<TimelineModule, ModuleKey> = {
   skill: 'skills',
 }
 
+/** 反向映射：抽屉事件按模块色键分组，进图前翻回后端模块名。 */
+const ACTIVITY_MODULE: Record<ModuleKey, TimelineModule> = {
+  review: 'review',
+  reading: 'reading',
+  knowledge: 'ingest',
+  chat: 'chat',
+  agent: 'agent',
+  skills: 'skill',
+}
+
 /** 一屏先给这么多行，剩下的按「展开更多」放开截断（原型没有截断，这是我们的一屏约束）。 */
-export const TIMELINE_ROW_LIMIT = 60
+export const TIMELINE_ROW_LIMIT = 40
 
 /** 时间总线的 ref 键。分支键是材料 id，两者共用原型的泳道分配算法。 */
 export const TIMELINE_TRUNK = 'trunk'
@@ -157,21 +167,15 @@ export function buildTimelineGraph(
   // 泳道色：总线走中性灰，材料支线走该材料来源模块的颜色。
   const colors: Record<string, string> = { [TIMELINE_TRUNK]: TIMELINE_TRUNK_COLOR }
   for (const branch of branches) colors[branch.key] = moduleColor(TIMELINE_LANE_KEY[branch.module])
-  const { rows, laneCount } = assignLanes(
-    timelineCommits(objects, branches),
-    colors,
-  )
-  // 原型里 main 钉在最左道。我们的数据常以一条支线收尾（最新动作是某材料上的问答），
-  // 那样支线会被分到 0 道、把总线挤到右边，所以算完把总线换回 0 道：整列换号不改拓扑。
-  const trunkLane = rows.find((row) => row.commit.refs[0] === TIMELINE_TRUNK)?.lane ?? 0
-  if (trunkLane > 0) {
-    for (const row of rows) {
-      if (row.lane === trunkLane) row.lane = 0
-      else if (row.lane === 0) row.lane = trunkLane
-      row.converging = row.converging.map((lane) =>
-        lane === trunkLane ? 0 : lane === 0 ? trunkLane : lane,
-      )
-    }
+  const commits = timelineCommits(objects, branches)
+  const { rows, laneCount } = assignLanes(commits, colors, undefined, {
+    // 原型里 main 钉在最左道：总线优先占 0 道，支线从 1 道起，分叉/并回自然画在右边。
+    pinLaneZero: commits.some((commit) => commit.refs[0] === TIMELINE_TRUNK) ? TIMELINE_TRUNK : undefined,
+  })
+  // 节点色按提交自己的 ref 取：汇合行此前沿用泳道色，可能是支线色。
+  for (const row of rows) {
+    const color = colors[row.commit.refs[0]]
+    if (color) row.color = color
   }
 
   const days: TimelineDay[] = []
@@ -211,6 +215,38 @@ export function timelineRowSvg(row: TimelineRow, graph: TimelineGraph, nodeStrok
 /** 被 limit 截掉的行数（页面据此决定「展开更多」是否出现）。 */
 export function timelineHidden(nodes: TimelineNode[], limit = TIMELINE_ROW_LIMIT): number {
   return Math.max(0, nodes.filter((node) => !node.parent_id).length - limit)
+}
+
+/**
+ * 抽屉的 `/dashboard/day` 事件 → 活动页同一套对象节点，于是首页抽屉与活动页
+ * 共用「总线 + 材料支线」的读模型：同一件材料的动作在两边走同一条支线，不会各画各的。
+ * 事件 id 本身就是 `kind:rawId`，与后端节点 id 同构，组件按同一把键取事件明细。
+ */
+export function activityTimelineNodes(events: ActivityEvent[]): TimelineNode[] {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return events.map((event) => {
+    const at = new Date(event.at)
+    const date = Number.isNaN(at.getTime())
+      ? ''
+      : `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
+    const node: TimelineNode = {
+      id: event.id,
+      kind: event.kind,
+      module: ACTIVITY_MODULE[event.module],
+      title: event.title,
+      at: event.at,
+      date,
+    }
+    if (event.count) node.count = event.count
+    // 卡片评分是 sub（由前端本地化），其余对象的状态是 status。
+    if (event.kind === 'review_card') node.sub = event.badge
+    else if (event.badge) node.status = event.badge
+    if (event.threadId) {
+      node.thread_id = event.threadId
+      node.thread_title = event.threadTitle ?? ''
+    }
+    return node
+  })
 }
 
 /** 子事件按父节点 id 归档，展开时直接取。 */

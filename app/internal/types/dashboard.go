@@ -73,14 +73,17 @@ const (
 
 // DashboardItem is a jump target: one concrete object created on one day.
 type DashboardItem struct {
-	Date            string `json:"date"`
-	Kind            string `json:"kind"`
-	ID              string `json:"id"`
-	Title           string `json:"title"`
-	Status          string `json:"status,omitempty"`
-	Count           int64  `json:"count,omitempty"`
-	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
-	SessionID       string `json:"session_id,omitempty"`
+	Date            string    `json:"date"`
+	Kind            string    `json:"kind"`
+	ID              string    `json:"id"`
+	Title           string    `json:"title"`
+	Status          string    `json:"status,omitempty"`
+	Count           int64     `json:"count,omitempty"`
+	At              time.Time `json:"at"`
+	KnowledgeBaseID string    `json:"knowledge_base_id,omitempty"`
+	SessionID       string    `json:"session_id,omitempty"`
+	ThreadID        string    `json:"thread_id,omitempty"`
+	ThreadTitle     string    `json:"thread_title,omitempty"`
 }
 
 // DashboardSnapshot is the response of GET /dashboard/daily.
@@ -204,14 +207,17 @@ type DayReviewDetail struct {
 
 // DayReviewCard is one graded card. CardID/GroupID feed /platform/review?card=.
 type DayReviewCard struct {
-	CardID     string    `json:"card_id"`
-	Question   string    `json:"question"`
-	GroupID    string    `json:"group_id"`
-	Rating     string    `json:"rating"`
-	ReviewedAt time.Time `json:"reviewed_at"`
+	CardID      string    `json:"card_id"`
+	Question    string    `json:"question"`
+	GroupID     string    `json:"group_id"`
+	Rating      string    `json:"rating"`
+	ReviewedAt  time.Time `json:"reviewed_at"`
+	ThreadID    string    `json:"thread_id,omitempty"`
+	ThreadTitle string    `json:"thread_title,omitempty"`
 }
 
-// DayDocument is one ingested document, including why it failed.
+// DayDocument is one ingested document, including why it failed. A document is
+// its own material thread, so downstream objects hang off this id.
 type DayDocument struct {
 	ID              string    `json:"id"`
 	Title           string    `json:"title"`
@@ -220,17 +226,24 @@ type DayDocument struct {
 	ErrorMessage    string    `json:"error_message,omitempty"`
 	Chunks          int64     `json:"chunks"`
 	CreatedAt       time.Time `json:"created_at"`
+	ThreadID        string    `json:"thread_id,omitempty"`
+	ThreadTitle     string    `json:"thread_title,omitempty"`
 }
 
 // DayConversation is one chat or Agent session used that day, with the questions
 // asked in it. Surface separates the two so the frontend can colour and route them.
+// At is the first moment the session was used inside the day, even when the session
+// itself was created earlier.
 type DayConversation struct {
-	SessionID string         `json:"session_id"`
-	Title     string         `json:"title"`
-	Surface   string         `json:"surface"`
-	Questions int64          `json:"questions"`
-	Items     []*DayQuestion `json:"items"`
-	Truncated bool           `json:"truncated"`
+	SessionID   string         `json:"session_id"`
+	Title       string         `json:"title"`
+	Surface     string         `json:"surface"`
+	At          time.Time      `json:"at"`
+	Questions   int64          `json:"questions"`
+	Items       []*DayQuestion `json:"items"`
+	Truncated   bool           `json:"truncated"`
+	ThreadID    string         `json:"thread_id,omitempty"`
+	ThreadTitle string         `json:"thread_title,omitempty"`
 }
 
 // DayQuestion is one user message. MessageID feeds /platform/chat/:id?message_id=.
@@ -241,17 +254,21 @@ type DayQuestion struct {
 }
 
 // DayReadingRun is one deep-reading run touched that day: how far it got, which
-// sections were worked, how many notes each kind produced.
+// sections were worked, how many notes each kind produced. At is when the run last
+// moved that day (creation or latest step), so the drawer can place it on the graph.
 type DayReadingRun struct {
 	RunID                string                  `json:"run_id"`
 	Title                string                  `json:"title"`
 	Status               string                  `json:"status"`
 	SessionID            string                  `json:"session_id"`
+	At                   time.Time               `json:"at"`
 	Steps                int64                   `json:"steps"`
 	Sections             []*DayReadingSection    `json:"sections"`
 	Notes                DayReadingNotes         `json:"notes"`
 	Annotations          []*DayReadingAnnotation `json:"annotations"`
 	AnnotationsTruncated bool                    `json:"annotations_truncated"`
+	ThreadID             string                  `json:"thread_id,omitempty"`
+	ThreadTitle          string                  `json:"thread_title,omitempty"`
 }
 
 // DayReadingSection is a section touched by run steps. SectionID has no title in
@@ -274,21 +291,34 @@ type DayReadingNotes struct {
 }
 
 // DayReadingAnnotation is a highlight worth jumping back to: KnowledgeID/ChunkID
-// address the chunk in the knowledge base page.
+// address the chunk in the knowledge base page, and KnowledgeBaseID gives the
+// drawer the route the page actually reads.
 type DayReadingAnnotation struct {
-	ID          string `json:"id"`
-	RunID       string `json:"run_id"`
-	Quote       string `json:"quote"`
-	Comment     string `json:"comment,omitempty"`
-	KnowledgeID string `json:"knowledge_id,omitempty"`
-	ChunkID     string `json:"chunk_id,omitempty"`
+	ID              string `json:"id"`
+	RunID           string `json:"run_id"`
+	Quote           string `json:"quote"`
+	Comment         string `json:"comment,omitempty"`
+	KnowledgeID     string `json:"knowledge_id,omitempty"`
+	ChunkID         string `json:"chunk_id,omitempty"`
+	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
 }
 
 // DaySkillUsage is one skill's usage count that day, with the sessions involved.
+// Calls carries every usage instant so the activity graph can place the call at its
+// real time instead of collapsing a skill into a timeless count.
 type DaySkillUsage struct {
-	SkillName string   `json:"skill_name"`
-	Count     int64    `json:"count"`
-	Sessions  []string `json:"sessions,omitempty"`
+	SkillName string          `json:"skill_name"`
+	Count     int64           `json:"count"`
+	Sessions  []string        `json:"sessions,omitempty"`
+	Calls     []*DaySkillCall `json:"calls,omitempty"`
+}
+
+// DaySkillCall is one skill usage inside the day.
+type DaySkillCall struct {
+	At          time.Time `json:"at"`
+	SessionID   string    `json:"session_id,omitempty"`
+	ThreadID    string    `json:"thread_id,omitempty"`
+	ThreadTitle string    `json:"thread_title,omitempty"`
 }
 
 // Row shapes returned by DashboardRepository. They stay narrow on purpose: the
@@ -351,6 +381,8 @@ type ReadingStepRow struct {
 	RunTitle     string
 	RunStatus    string
 	RunSessionID string
+	// DocumentIDs is the run's raw `document_ids` array, the thread the run hangs off.
+	DocumentIDs []byte `gorm:"column:document_ids"`
 }
 
 // ReadingNoteRow is a per-run count of one note kind created inside the window.
@@ -362,13 +394,14 @@ type ReadingNoteRow struct {
 
 // ReadingAnnotationRow is one highlight left inside the window.
 type ReadingAnnotationRow struct {
-	ID          string
-	RunID       string
-	Quote       string
-	Comment     string
-	KnowledgeID string
-	ChunkID     string
-	CreatedAt   time.Time
+	ID              string
+	RunID           string
+	Quote           string
+	Comment         string
+	KnowledgeID     string
+	ChunkID         string
+	KnowledgeBaseID string
+	CreatedAt       time.Time
 }
 
 // SkillUsageRow is one skill injection inside the window.

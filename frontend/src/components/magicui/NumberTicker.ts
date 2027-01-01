@@ -33,19 +33,22 @@ export function NumberTicker({
   const motionValue = useMotionValue(initialValue)
   const springValue = useSpring(motionValue, { damping: 60, stiffness: 100 })
   const isInView = useInView(ref, { once: true, margin: '0px' })
+  const hasPlayed = useRef(false)
 
   useEffect(() => {
-    if (reduceMotion) return
-    let timer: ReturnType<typeof setTimeout> | null = null
-    if (isInView) {
-      timer = setTimeout(() => {
-        motionValue.set(direction === 'down' ? startValue : value)
-      }, delay * 1000)
+    if (reduceMotion || !isInView) return
+    const target = direction === 'down' ? startValue : value
+    if (hasPlayed.current) {
+      // Only the first in-view update animates; later data refreshes snap to the new value.
+      motionValue.jump(target)
+      springValue.jump(target)
+      if (ref.current) ref.current.textContent = formatNumber(target, decimalPlaces)
+      return
     }
-    return () => {
-      if (timer !== null) clearTimeout(timer)
-    }
-  }, [motionValue, isInView, delay, value, direction, startValue, reduceMotion])
+    hasPlayed.current = true
+    const timer = setTimeout(() => motionValue.set(target), delay * 1000)
+    return () => clearTimeout(timer)
+  }, [motionValue, springValue, isInView, delay, value, direction, startValue, reduceMotion, decimalPlaces])
 
   useEffect(() => {
     if (reduceMotion) return

@@ -45,6 +45,7 @@
                 :key="option"
                 class="range__item"
                 :class="{ 'is-on': option === rangeDays }"
+                :aria-pressed="option === rangeDays"
                 type="button"
                 @click="setRange(option)"
               >
@@ -82,7 +83,7 @@
             </span>
             <span class="kpi__value">
               <template v-if="kpi.value !== null">
-                <MagicNumberTicker :value="kpi.value" :duration="0.9" :color="kpiColor(kpi.tone)" />
+                <MagicNumberTicker :value="kpi.value" :color="kpiColor(kpi.tone)" />
               </template>
               <span v-else class="sk sk--value" aria-hidden="true"></span>
             </span>
@@ -104,8 +105,9 @@
                 <ChevronRightIcon size="13px" aria-hidden="true" />
               </button>
             </header>
-            <div v-if="cardsState === 'loading'" class="panel__body">
-              <div v-for="n in 3" :key="n" class="sk sk--row" aria-hidden="true"></div>
+            <div v-if="cardsState === 'loading'" class="panel__body band__sk" aria-hidden="true">
+              <span v-for="n in 4" :key="n" class="sk sk--bandrow"></span>
+              <span class="sk sk--bandfoot"></span>
             </div>
             <div v-else-if="cardsState === 'error'" class="panel__body">
               <p class="state state--error">{{ $t('welcomeHome.risk.error') }}</p>
@@ -119,7 +121,7 @@
                 <span class="row__lead">{{ row.severe ? $t('welcomeHome.risk.severe') : $t('welcomeHome.risk.warning') }}</span>
                 <button class="row__main" type="button" @click="go(row.path)">
                   <span class="row__title" :title="row.title">{{ row.title }}</span>
-                  <span class="row__sub">{{ row.reason }}</span>
+                  <span class="row__sub" :title="row.reason">{{ row.reason }}</span>
                 </button>
                 <span class="row__meta">{{ row.dueAt ? shortDate(row.dueAt) : '—' }}</span>
               </li>
@@ -139,8 +141,9 @@
                 <ChevronRightIcon size="13px" aria-hidden="true" />
               </button>
             </header>
-            <div v-if="cardsState === 'loading'" class="panel__body">
-              <div v-for="n in 4" :key="n" class="sk sk--row" aria-hidden="true"></div>
+            <div v-if="cardsState === 'loading'" class="panel__body band__sk" aria-hidden="true">
+              <span v-for="n in 4" :key="n" class="sk sk--bandrow"></span>
+              <span class="sk sk--bandfoot"></span>
             </div>
             <div v-else-if="!queueRows.length" class="panel__body">
               <p class="state">{{ $t('welcomeHome.queue.empty') }}</p>
@@ -168,7 +171,7 @@
           <section class="panel panel--cal">
             <header class="panel__head">
               <h2 class="panel__title">
-                <MagicBlurFade :text="calTitle" direction="up" :duration="0.4" :offset="6" />
+                <MagicBlurFade :text="calTitle" direction="up" :duration="0.25" :offset="6" />
               </h2>
               <button class="panel__more" type="button" @click="go('/platform/activity')">
                 {{ $t('welcomeHome.cal.activity') }}
@@ -176,9 +179,20 @@
               </button>
             </header>
 
-            <div v-if="calState === 'loading'" class="panel__body">
-              <div v-for="n in 4" :key="n" class="sk sk--cal" aria-hidden="true"></div>
-            </div>
+            <template v-if="calState === 'loading'">
+              <div class="cal__legend" aria-hidden="true">
+                <span v-for="n in 5" :key="n" class="sk sk--legend"></span>
+              </div>
+              <div class="cal__week" aria-hidden="true">
+                <span v-for="n in 7" :key="n" class="sk sk--weekcell"></span>
+              </div>
+              <div class="cal__grid" :class="`is-${rangeDays}`" aria-hidden="true">
+                <span v-for="(pad, i) in calSkeleton" :key="i" class="cal__cell" :class="pad ? 'is-pad' : 'sk sk--calcell'"></span>
+              </div>
+              <footer class="panel__foot cal__foot" aria-hidden="true">
+                <span class="sk sk--footline"></span>
+              </footer>
+            </template>
             <div v-else-if="calState === 'error'" class="panel__body">
               <p class="state state--error">{{ $t('welcomeHome.cal.error') }}</p>
               <button class="link-btn" type="button" @click="loadBoard">{{ $t('welcomeHome.resume.retry') }}</button>
@@ -222,6 +236,7 @@
                     :style="cellStyle(cell)"
                     :data-date="cell.date"
                     role="gridcell"
+                    :aria-selected="cell.date === selectedDate"
                     :tabindex="cell.date === rovingDate ? 0 : -1"
                     :aria-label="cellAria(cell)"
                     @click="pickCell(cell)"
@@ -254,8 +269,9 @@
               <header class="panel__head">
                 <h2 class="panel__title">{{ $t('welcomeHome.forecast.title') }}</h2>
               </header>
-              <div v-if="reviewState === 'loading'" class="panel__body">
-                <div v-for="n in 3" :key="n" class="sk sk--bar" aria-hidden="true"></div>
+              <div v-if="reviewState === 'loading'" class="panel__body sk-bars" aria-hidden="true">
+                <span v-for="n in 7" :key="n" class="sk sk--barrow"></span>
+                <span class="sk sk--barfoot"></span>
               </div>
               <div v-else-if="reviewState === 'error'" class="panel__body">
                 <p class="state state--error">{{ $t('welcomeHome.forecast.error') }}</p>
@@ -268,7 +284,7 @@
                 <li v-for="bar in forecast" :key="bar.date" class="bars__row" :class="{ 'is-today': bar.today }">
                   <span class="bars__day">{{ bar.dayLabel }}</span>
                   <span class="bars__track">
-                    <span class="bars__fill" :style="{ width: `${bar.pct}%` }"></span>
+                    <span class="bars__fill" :style="{ transform: `scaleX(${bar.pct / 100})` }"></span>
                   </span>
                   <span class="bars__num">{{ bar.count }}</span>
                 </li>
@@ -283,9 +299,11 @@
               <header class="panel__head">
                 <h2 class="panel__title">{{ $t('welcomeHome.resume.title') }}</h2>
               </header>
-              <div v-if="resumeState === 'loading'" class="panel__body">
-                <div v-for="n in 3" :key="n" class="sk sk--row" aria-hidden="true"></div>
-              </div>
+              <ul v-if="resumeState === 'loading'" class="resume" aria-hidden="true">
+                <li v-for="n in 5" :key="n" class="resume__row">
+                  <span class="sk sk--resumerow"></span>
+                </li>
+              </ul>
               <div v-else-if="resumeState === 'error'" class="panel__body">
                 <p class="state state--error">{{ $t('welcomeHome.resume.error') }}</p>
                 <button class="link-btn" type="button" @click="doRefresh">{{ $t('welcomeHome.resume.retry') }}</button>
@@ -306,8 +324,8 @@
                   <span class="resume__dot" :style="{ background: rowColor(row.kind) }" aria-hidden="true"></span>
                   <span class="resume__kind">{{ kindLabel(row.kind) }}</span>
                   <button class="resume__main" type="button" @click="go(row.path)">
-                    <span class="resume__title">{{ row.title }}</span>
-                    <span class="resume__meta">{{ row.meta }}</span>
+                    <span class="resume__title" :title="row.title">{{ row.title }}</span>
+                    <span class="resume__meta" :title="row.meta">{{ row.meta }}</span>
                   </button>
                   <span class="resume__time">{{ relativeTime(row.at) }}</span>
                 </li>
@@ -362,7 +380,6 @@ import {
   FileAddIcon,
   FlagIcon,
   FolderIcon,
-  LinkIcon,
   RefreshIcon,
   SearchIcon,
   StarIcon,
@@ -499,7 +516,14 @@ const kpis = computed<KpiCard[]>(() => {
       key: 'streak',
       label: translate('welcomeHome.kpi.streakLabel'),
       value: r ? r.streak : null,
-      hint: r ? translate('welcomeHome.kpi.streakHint', { cards: r.totalCards }) : '',
+      hint: r
+        ? (r.reviewed30d > 0
+            ? translate('welcomeHome.kpi.streakHintRetention', {
+                cards: r.totalCards,
+                rate: Math.round(r.retention30d * 100),
+              })
+            : translate('welcomeHome.kpi.streakHint', { cards: r.totalCards }))
+        : '',
       tone: toneForStreak(),
       enter: translate('welcomeHome.kpi.streakEnter'),
       path: '/platform/review',
@@ -553,14 +577,15 @@ const queueRest = computed(() => Math.max(0, (review.value?.due ?? 0) - riskRows
 const nowTick = ref(Date.now())
 const relativeTime = (iso: string | null) => formatRelative(iso, nowTick.value, translate)
 
-/** 抽屉/卡片里显示「上次记录 3月18日」这类短日期，不带年份除非跨年。 */
+/** 决策条行尾的短日期：同年用「11月30日」，跨年用紧凑的「26-11-30」（56px 列宽装得下）。 */
 const shortDate = (iso: string) => {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
-  const sameYear = date.getFullYear() === new Date(nowTick.value).getFullYear()
-  return new Intl.DateTimeFormat(undefined, sameYear
-    ? { month: 'short', day: 'numeric' }
-    : { year: 'numeric', month: 'short', day: 'numeric' }).format(date)
+  if (date.getFullYear() !== new Date(nowTick.value).getFullYear()) {
+    const pad = (value: number) => String(value).padStart(2, '0')
+    return `${pad(date.getFullYear() % 100)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  }
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date)
 }
 
 // ── 日历板 ────────────────────────────────────────────────────────────────
@@ -627,6 +652,17 @@ const weekLabels = computed(() => {
 })
 
 const cells = computed(() => buildCells(snapshot.value?.days ?? [], todayIso()))
+
+/** 加载态的日历骨架：与 loaded grid 用同一组 pad + 格子数，只是格子换成 shimmer。 */
+const calSkeleton = computed(() => {
+  const start = new Date(`${todayIso()}T00:00:00`)
+  start.setDate(start.getDate() - (rangeDays.value - 1))
+  const lead = (start.getDay() + 6) % 7
+  return [
+    ...Array.from({ length: lead }, () => true),
+    ...Array.from({ length: rangeDays.value }, () => false),
+  ]
+})
 
 const legend = computed(() => (
   (['review', 'reading', 'knowledge', 'chat', 'agent'] as ModuleKey[]).map((key) => ({
@@ -749,7 +785,6 @@ const jumps = computed(() => [
   { path: '/platform/reading', label: translate('welcomeHome.jumps.reading'), icon: BookOpenIcon },
   { path: '/platform/review', label: translate('welcomeHome.jumps.review'), icon: ChartIcon },
   { path: '/platform/skills', label: translate('welcomeHome.jumps.skills'), icon: StarIcon },
-  { path: '/platform/settings?section=integrations', label: translate('welcomeHome.jumps.apiAccess'), icon: LinkIcon },
 ])
 
 const go = (path: string) => {
@@ -903,10 +938,13 @@ watch(locale, () => void loadBoard())
   padding: 4px 9px;
   border-radius: 3px;
   cursor: pointer;
-}
+  transition: transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .range__item:hover {
   color: var(--kb-ink);
 }
+}
+
 .range__item.is-on {
   background: var(--kb-surface-1);
   color: var(--kb-ink);
@@ -924,12 +962,14 @@ watch(locale, () => void loadBoard())
   color: var(--kb-ink-muted);
   font-size: 12.5px;
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
+  transition: border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .tool:hover:not(:disabled) {
   border-color: var(--kb-hairline-strong);
   color: var(--kb-ink);
 }
+}
+
 .tool:disabled {
   opacity: 0.6;
   cursor: default;
@@ -997,12 +1037,14 @@ watch(locale, () => void loadBoard())
   background: var(--kb-surface-2);
   color: var(--kb-ink-muted);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .ask__send:hover:not(:disabled) {
   background: var(--landing-accent-ink);
   color: #fff;
 }
+}
+
 .ask__send:disabled {
   opacity: 0.5;
   cursor: default;
@@ -1029,12 +1071,14 @@ watch(locale, () => void loadBoard())
   color: inherit;
   font: inherit;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .kpi:hover {
   background: var(--kb-surface-2);
   border-color: var(--kb-hairline-strong);
 }
+}
+
 .kpi:focus-visible {
   outline: 2px solid var(--landing-accent-ink);
   outline-offset: 1px;
@@ -1116,10 +1160,13 @@ watch(locale, () => void loadBoard())
   font-size: 12px;
   color: var(--kb-ink-subtle);
   cursor: pointer;
-}
+  transition: transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .panel__more:hover {
   color: var(--landing-accent-ink);
 }
+}
+
 /* 决策条三张卡共用一套行解剖：定高 44px、两行文字、右栏等宽，
    卡高与底部说明线由 flex + margin-top:auto 对齐，不靠内容碰巧等高。 */
 .band {
@@ -1174,6 +1221,7 @@ watch(locale, () => void loadBoard())
   text-align: left;
   cursor: pointer;
   color: inherit;
+  transition: transform 0.12s ease;
 }
 .band .row__title {
   font-size: 14px;
@@ -1188,17 +1236,22 @@ watch(locale, () => void loadBoard())
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
+}@media (hover: hover) and (pointer: fine) {
 .band .row__main:hover .row__title {
   color: var(--landing-accent-ink);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+}
+
 .band .row__meta {
+  min-width: 0;
   font-size: 12px;
   color: var(--kb-ink-subtle);
   text-align: right;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 .band .panel__foot {
@@ -1310,11 +1363,14 @@ watch(locale, () => void loadBoard())
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
-}
+  transition: transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .btn:hover {
   border-color: var(--kb-hairline-strong);
   color: var(--kb-ink);
 }
+}
+
 .btn--primary {
   background: var(--landing-accent-ink);
   border-color: var(--landing-accent-ink);
@@ -1388,11 +1444,13 @@ watch(locale, () => void loadBoard())
   background: var(--kb-surface-3);
   background-color: var(--cal-tint, transparent);
   cursor: pointer;
-  transition: border-color 0.14s ease;
-}
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .cal__cell:hover {
   border-color: var(--kb-hairline-strong);
 }
+}
+
 .cal__cell:focus-visible {
   outline: 2px solid var(--landing-accent-ink);
   outline-offset: 1px;
@@ -1508,6 +1566,7 @@ watch(locale, () => void loadBoard())
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: transform 0.12s ease;
 }
 .resume__title {
   font-size: 13px;
@@ -1515,11 +1574,14 @@ watch(locale, () => void loadBoard())
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
+}@media (hover: hover) and (pointer: fine) {
 .resume__main:hover .resume__title {
   color: var(--landing-accent-ink);
 }
+}
+
 .resume__meta {
+  flex-shrink: 0;
   font-size: 12px;
   color: var(--kb-ink-subtle);
   white-space: nowrap;
@@ -1564,11 +1626,13 @@ watch(locale, () => void loadBoard())
 }
 .bars__fill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: 2px;
   background: var(--wr-mod-review, #b76e00);
   opacity: 0.8;
-  transition: width 0.3s ease;
+  transform-origin: left center;
+  transition: transform 0.3s ease;
 }
 .bars__row.is-today .bars__fill {
   opacity: 1;
@@ -1599,13 +1663,15 @@ watch(locale, () => void loadBoard())
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}@media (hover: hover) and (pointer: fine) {
 .jumpbar__item:hover {
   background: var(--kb-surface-2);
   border-color: var(--kb-hairline-strong);
   color: var(--kb-ink);
 }
+}
+
 .jumpbar__item:focus-visible {
   outline: 2px solid var(--landing-accent-ink);
   outline-offset: 1px;
@@ -1624,22 +1690,56 @@ watch(locale, () => void loadBoard())
 }
 .sk--value {
   width: 44px;
-  height: 26px;
+  height: 34px;
 }
 .sk--line {
   width: 70%;
-  height: 12px;
+  height: 17px;
 }
-.sk--row {
-  height: 18px;
-  margin: 8px 0;
+.sk--bandrow {
+  height: 44px;
+  margin: 0;
+  border-radius: 0;
 }
-.sk--bar {
-  height: 8px;
-  margin: 9px 0;
+.band__sk {
+  gap: 0;
 }
-.sk--cal {
-  height: 96px;
+.sk--bandfoot {
+  height: 17px;
+  width: 40%;
+  margin-top: 19px;
+}
+.sk--legend {
+  width: 42px;
+  height: 14px;
+}
+.sk--weekcell {
+  height: 14px;
+}
+.cal__cell.sk--calcell {
+  border: 0;
+  border-radius: 8px;
+  cursor: default;
+}
+.sk--footline {
+  display: block;
+  width: 60%;
+  height: 14px;
+}
+.sk-bars {
+  gap: 6px;
+}
+.sk--barrow {
+  height: 14px;
+}
+.sk--barfoot {
+  height: 17px;
+  width: 50%;
+  margin-top: 16px;
+}
+.sk--resumerow {
+  grid-column: 1 / -1;
+  height: 17px;
 }
 @keyframes sk-shimmer {
   from {
@@ -1694,6 +1794,30 @@ watch(locale, () => void loadBoard())
   }
 }
 
+.range__item:focus-visible,
+.tool:focus-visible,
+.ask__send:focus-visible,
+.ask__input:focus-visible,
+.panel__more:focus-visible,
+.band .row__main:focus-visible,
+.btn:focus-visible,
+.link-btn:focus-visible,
+.resume__main:focus-visible {
+  outline: 2px solid var(--landing-accent-ink);
+  outline-offset: 1px;
+}
+.range__item:active,
+.tool:active:not(:disabled),
+.ask__send:active:not(:disabled),
+.kpi:active,
+.panel__more:active,
+.band .row__main:active,
+.btn:active,
+.cal__cell:active:not(.is-pad),
+.resume__main:active,
+.jumpbar__item:active {
+  transform: scale(0.98);
+}
 @media (prefers-reduced-motion: reduce) {
   .sk,
   .tool__icon.is-spin {
@@ -1702,6 +1826,30 @@ watch(locale, () => void loadBoard())
   .bars__fill,
   .cal__cell {
     transition: none;
+  }
+  .range__item,
+  .tool,
+  .ask__send,
+  .kpi,
+  .panel__more,
+  .band .row__main,
+  .btn,
+  .cal__cell,
+  .resume__main,
+  .jumpbar__item {
+    transition: none;
+  }
+  .range__item:active,
+  .tool:active:not(:disabled),
+  .ask__send:active:not(:disabled),
+  .kpi:active,
+  .panel__more:active,
+  .band .row__main:active,
+  .btn:active,
+  .cal__cell:active:not(.is-pad),
+  .resume__main:active,
+  .jumpbar__item:active {
+    transform: none;
   }
 }
 </style>

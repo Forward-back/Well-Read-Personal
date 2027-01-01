@@ -63,6 +63,12 @@ export type DashboardItemKind =
   | 'chat_session'
   | 'agent_session'
 
+/** 对象归属的材料（文档 id 与标题）。空 `thread_id` 表示这件动作不针对单一材料。 */
+export interface ThreadRef {
+  thread_id?: string
+  thread_title?: string
+}
+
 export interface DashboardItem {
   date: string
   kind: DashboardItemKind
@@ -70,8 +76,12 @@ export interface DashboardItem {
   title: string
   status?: string
   count?: number
+  /** 对象在当天的真实时间：复习会话是创建时刻，抽屉据此把它排进时间线。 */
+  at?: string
   knowledge_base_id?: string
   session_id?: string
+  thread_id?: string
+  thread_title?: string
 }
 
 export interface DashboardSnapshot {
@@ -101,7 +111,7 @@ export function getDashboardDaily(query: DashboardQuery = {}) {
 }
 
 /** 当天被评分的卡片，可直接跳复习页定位。 */
-export interface DayReviewCard {
+export interface DayReviewCard extends ThreadRef {
   card_id: string
   question: string
   group_id?: string
@@ -139,13 +149,17 @@ export interface DayReadingAnnotation {
   comment: string
   knowledge_id?: string
   chunk_id?: string
+  /** 文档所在知识库，批注跳转用它拼 `/platform/knowledge-bases/:kbId`。 */
+  knowledge_base_id?: string
 }
 
-export interface DayReadingRun {
+export interface DayReadingRun extends ThreadRef {
   run_id: string
   title: string
   status: string
   session_id?: string
+  /** 当天最后一次动作的时刻（创建或最后一个步骤），抽屉按它把 run 放进时间线。 */
+  at?: string
   steps: number
   sections: DayReadingSection[]
   notes: DayReadingNotes
@@ -153,7 +167,7 @@ export interface DayReadingRun {
   annotations_truncated: boolean
 }
 
-export interface DayDocument {
+export interface DayDocument extends ThreadRef {
   id: string
   title: string
   knowledge_base_id: string
@@ -169,19 +183,28 @@ export interface DayQuestion {
   created_at: string
 }
 
-export interface DayConversation {
+export interface DayConversation extends ThreadRef {
   session_id: string
   title: string
   surface: string
+  /** 当天第一次使用该会话的时刻；会话早于当天创建时也按这个时间落进时间线。 */
+  at?: string
   questions: number
   items: DayQuestion[]
   truncated: boolean
+}
+
+/** 一次技能调用：技能调用本身没有独立对象，逐次时间才是它在时间线上的位置。 */
+export interface DaySkillCall extends ThreadRef {
+  at: string
+  session_id?: string
 }
 
 export interface DaySkillUsage {
   skill_name: string
   count: number
   sessions: string[]
+  calls?: DaySkillCall[]
 }
 
 export interface DayDetail {
