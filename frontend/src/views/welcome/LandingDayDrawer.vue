@@ -465,8 +465,9 @@ onBeforeUnmount(disposeChart)
                 </div>
                 <p v-if="eventOf(row).error" class="flow__error">{{ eventOf(row).error }}</p>
                 <p v-if="eventOf(row).sections?.length" class="flow__chips">
-                  <span v-for="sec in eventOf(row).sections!.slice(0, 8)" :key="sec.section_id" class="flow__chip">
-                    {{ sec.section_id }} · {{ sec.actions }}
+                  <span v-for="sec in eventOf(row).sections!.slice(0, 8)" :key="sec.section_id" class="flow__chip"
+                    :title="sec.title ? sec.section_id : undefined">
+                    {{ sec.title || sec.section_id }} · {{ sec.actions }}
                   </span>
                 </p>
                 <p v-if="noteSummary(eventOf(row))" class="flow__notes">{{ noteSummary(eventOf(row)) }}</p>

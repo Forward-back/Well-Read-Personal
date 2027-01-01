@@ -125,9 +125,11 @@ export interface DayReviewDetail {
   truncated: boolean
 }
 
-/** 章节标题由前端从精读大纲解析，后端只给当天动过的 section 与动作数。 */
+/** 当天动过的旧章节；`title` 由后端从 run 的 plan sections 解析，旧 run 没有时退回 section_id。 */
 export interface DayReadingSection {
   section_id: string
+  /** 章节标题：后端从 run 的 plan sections 解析；旧 run 可能没有，退回显示 id。 */
+  title?: string
   actions: number
   last_at: string
 }

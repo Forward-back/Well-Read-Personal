@@ -274,9 +274,11 @@ type DayReadingRun struct {
 // DayReadingSection is a section touched by run steps. SectionID has no title in
 // the database — the reading workbench resolves it from the document outline.
 type DayReadingSection struct {
-	SectionID string    `json:"section_id"`
-	Actions   int64     `json:"actions"`
-	LastAt    time.Time `json:"last_at"`
+	SectionID string `json:"section_id"`
+	// Title is resolved from the run's reading plan when available; old runs may have none.
+	Title   string    `json:"title,omitempty"`
+	Actions int64     `json:"actions"`
+	LastAt  time.Time `json:"last_at"`
 }
 
 // DayReadingNotes counts notes left that day, per kind.
@@ -383,6 +385,8 @@ type ReadingStepRow struct {
 	RunSessionID string
 	// DocumentIDs is the run's raw `document_ids` array, the thread the run hangs off.
 	DocumentIDs []byte `gorm:"column:document_ids"`
+	// Plan is the run's raw plan JSON; its sections carry the human titles.
+	Plan []byte `gorm:"column:plan"`
 }
 
 // ReadingNoteRow is a per-run count of one note kind created inside the window.

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strings"
 	"time"
@@ -505,6 +506,7 @@ func dayReadingRuns(
 
 	sectionOrder := make([]string, 0, 16)
 	sections := make(map[string]map[string]*types.DayReadingSection, len(runs)+len(steps))
+	titlesByRun := make(map[string]map[string]string, len(runs)+len(steps))
 	touched := make(map[string]int64, len(steps))
 	for _, row := range steps {
 		run := touch(row.RunID, row.RunTitle, row.RunStatus, row.RunSessionID, row.DocumentIDs, row.CreatedAt)
@@ -519,7 +521,12 @@ func dayReadingRuns(
 		}
 		slot, ok := bySection[row.SectionID]
 		if !ok {
-			slot = &types.DayReadingSection{SectionID: row.SectionID, LastAt: row.CreatedAt}
+			titles, loaded := titlesByRun[row.RunID]
+			if !loaded {
+				titles = readingSectionTitles(row.Plan)
+				titlesByRun[row.RunID] = titles
+			}
+			slot = &types.DayReadingSection{SectionID: row.SectionID, Title: titles[row.SectionID], LastAt: row.CreatedAt}
 			bySection[row.SectionID] = slot
 			sectionOrder = append(sectionOrder, row.RunID+"\x00"+row.SectionID)
 		}
@@ -594,6 +601,30 @@ func dayReadingRuns(
 		return out[i].Title < out[j].Title
 	})
 	return out
+}
+
+// readingSectionTitles maps plan section ids to their human titles. Old runs
+// whose plan is empty or malformed simply keep the id in the drawer.
+func readingSectionTitles(raw []byte) map[string]string {
+	if len(raw) == 0 {
+		return nil
+	}
+	var plan struct {
+		Sections []struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"sections"`
+	}
+	if err := json.Unmarshal(raw, &plan); err != nil {
+		return nil
+	}
+	titles := make(map[string]string, len(plan.Sections))
+	for _, section := range plan.Sections {
+		if section.ID != "" && strings.TrimSpace(section.Title) != "" {
+			titles[section.ID] = dashboardTitle(section.Title)
+		}
+	}
+	return titles
 }
 
 func daySkillUsages(rows []*types.SkillUsageRow, threads *dayThreadResolver) []*types.DaySkillUsage {

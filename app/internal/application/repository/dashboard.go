@@ -183,7 +183,7 @@ func (r *dashboardRepository) ListReadingStepsByRun(
 ) ([]*types.ReadingStepRow, error) {
 	var rows []*types.ReadingStepRow
 	err := r.db.WithContext(ctx).Table("reading_run_steps AS s").
-		Select("s.run_id AS run_id, s.section_id AS section_id, s.action AS action, s.created_at AS created_at, COALESCE(sess.title, '') AS run_title, r.status AS run_status, r.session_id AS run_session_id, r.document_ids AS document_ids").
+		Select("s.run_id AS run_id, s.section_id AS section_id, s.action AS action, s.created_at AS created_at, COALESCE(sess.title, '') AS run_title, r.status AS run_status, r.session_id AS run_session_id, r.document_ids AS document_ids, r.plan AS plan").
 		Joins("JOIN reading_runs r ON r.id = s.run_id").
 		Joins("LEFT JOIN sessions sess ON sess.id = r.session_id").
 		Where("r.tenant_id = ? AND s.run_id = ?", tenantID, runID).
@@ -259,7 +259,7 @@ func (r *dashboardRepository) ListReadingSteps(
 	from, to = utcWindow(from, to)
 	var rows []*types.ReadingStepRow
 	err := r.db.WithContext(ctx).Table("reading_run_steps AS s").
-		Select("s.run_id AS run_id, s.section_id AS section_id, s.action AS action, s.created_at AS created_at, COALESCE(sess.title, '') AS run_title, r.status AS run_status, r.session_id AS run_session_id, r.document_ids AS document_ids").
+		Select("s.run_id AS run_id, s.section_id AS section_id, s.action AS action, s.created_at AS created_at, COALESCE(sess.title, '') AS run_title, r.status AS run_status, r.session_id AS run_session_id, r.document_ids AS document_ids, r.plan AS plan").
 		Joins("JOIN reading_runs r ON r.id = s.run_id").
 		Joins("LEFT JOIN sessions sess ON sess.id = r.session_id").
 		Where("r.tenant_id = ? AND s.created_at >= ? AND s.created_at < ?", tenantID, from, to).

@@ -136,8 +136,9 @@ func seedChatDay(t *testing.T, db *gorm.DB) string {
 	require.NoError(t, db.Create(&olderRun).Error)
 	require.NoError(t, db.Create(&types.ReadingRun{
 		ID: "run-1", TenantID: 1, SessionID: chatSession.ID, Status: types.ReadingRunFinished,
-		DocumentIDs: types.JSON(`["k-1"]`), Plan: types.JSON(`{}`),
-		Notes: types.JSON(`{}`), Final: types.JSON(`{}`),
+		DocumentIDs: types.JSON(`["k-1"]`),
+		Plan:        types.JSON(`{"sections":[{"id":"sec-a","title":"退款窗口"},{"id":"sec-b","title":"争议处理长标题测试长标题测试长标题"}]}`),
+		Notes:       types.JSON(`{}`), Final: types.JSON(`{}`),
 		StepCount: 7, CreatedAt: day(t, "2026-12-27T12:00:00Z"),
 	}).Error)
 	for _, step := range []*types.ReadingRunStep{
@@ -312,6 +313,8 @@ func TestDayDetailReturnsJumpableObjects(t *testing.T) {
 	assert.Equal(t, "退款制度", run1.ThreadTitle)
 	require.Len(t, run1.Sections, 2)
 	assert.Equal(t, "sec-a", run1.Sections[0].SectionID)
+	assert.Equal(t, "退款窗口", run1.Sections[0].Title)
+	assert.Equal(t, "争议处理长标题测试长标题测试长标题", run1.Sections[1].Title)
 	assert.Equal(t, int64(2), run1.Sections[0].Actions)
 	assert.Equal(t, int64(1), run1.Notes.Questions)
 	assert.Equal(t, int64(1), run1.Notes.Conclusions)
