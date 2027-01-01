@@ -32,9 +32,10 @@ export interface ReviewSnapshot {
   completedToday: number
   streak: number
   totalCards: number
-  /** 近 30 天评分过的卡片数与保持率（0-1）；没有评分时为 0，首页据此决定要不要显示。 */
-  reviewed30d: number
-  retention30d: number
+  /** 统计窗口（90 天）内评分次数、保持率（0-1）与四档评分分布；没有评分时首页退回卡片总量。 */
+  reviewed: number
+  retention: number
+  ratingDistribution: { easy: number; remembered: number; fuzzy: number; forgot: number }
   dueForecast: ReviewDueForecast[]
 }
 
@@ -245,7 +246,7 @@ export function useLandingSnapshot(translate: Translate) {
     const startedAt = Date.now()
 
     const queueCall = getReviewQueue()
-    const statsCall = getReviewStats(30)
+    const statsCall = getReviewStats(90)
     const cardsCall = listReviewCards({ due_only: true, limit: DUE_CARD_LIMIT })
     const basesCall = listKnowledgeBases()
     const readingCall = listReadingHistory(20)
@@ -270,8 +271,14 @@ export function useLandingSnapshot(translate: Translate) {
         completedToday: queue ? num(queue.completed_today) : 0,
         streak: num(stats?.streak_days ?? queue?.streak_days),
         totalCards: num(stats?.total_cards),
-        reviewed30d: num(stats?.reviewed_30d),
-        retention30d: num(stats?.retention_30d),
+        reviewed: num(stats?.reviewed),
+        retention: num(stats?.retention),
+        ratingDistribution: {
+          easy: num(stats?.rating_distribution?.easy),
+          remembered: num(stats?.rating_distribution?.remembered),
+          fuzzy: num(stats?.rating_distribution?.fuzzy),
+          forgot: num(stats?.rating_distribution?.forgot),
+        },
         dueForecast: asArray<ReviewDueForecast>(stats?.due_forecast),
       }
       reviewState.value = queueRes.status === 'fulfilled' ? 'ready' : 'error'

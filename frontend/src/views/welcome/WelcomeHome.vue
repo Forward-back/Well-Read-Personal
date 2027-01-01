@@ -87,7 +87,7 @@
               </template>
               <span v-else class="sk sk--value" aria-hidden="true"></span>
             </span>
-            <span class="kpi__hint">
+            <span class="kpi__hint" :title="kpi.hintTitle || undefined">
               <template v-if="kpi.hint">{{ kpi.hint }}</template>
               <span v-else class="sk sk--line" aria-hidden="true"></span>
             </span>
@@ -460,6 +460,7 @@ interface KpiCard {
   label: string
   value: number | null
   hint: string
+  hintTitle?: string
   tone: 'neutral' | 'warn' | 'danger'
   enter: string
   path: string
@@ -517,12 +518,20 @@ const kpis = computed<KpiCard[]>(() => {
       label: translate('welcomeHome.kpi.streakLabel'),
       value: r ? r.streak : null,
       hint: r
-        ? (r.reviewed30d > 0
-            ? translate('welcomeHome.kpi.streakHintRetention', {
-                cards: r.totalCards,
-                rate: Math.round(r.retention30d * 100),
+        ? (r.reviewed > 0
+            ? translate('welcomeHome.kpi.streakHintReviewed', {
+                n: r.reviewed,
+                rate: Math.round(r.retention * 100),
               })
             : translate('welcomeHome.kpi.streakHint', { cards: r.totalCards }))
+        : '',
+      hintTitle: r && r.reviewed > 0
+        ? translate('welcomeHome.kpi.streakRatingBreakdown', {
+            easy: r.ratingDistribution.easy,
+            remembered: r.ratingDistribution.remembered,
+            fuzzy: r.ratingDistribution.fuzzy,
+            forgot: r.ratingDistribution.forgot,
+          })
         : '',
       tone: toneForStreak(),
       enter: translate('welcomeHome.kpi.streakEnter'),

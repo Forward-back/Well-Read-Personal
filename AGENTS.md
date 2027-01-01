@@ -58,7 +58,7 @@ make migrate-up / migrate-down / health
 ```
 
 - **镜像只在必要时重建**：能在 5173 + 6152 热挂载验收的不重建；前端逐页重构未完成不重建，全部页面签收后统一重建一次；后端仅在签收后或有必须部署的改动时重建。
-- 前端（在 `frontend/` 下）：`npm run type-check`、`npm test`、`npm run check-i18n`、`node scripts/ui-visual-audit.mjs`（需 `WR_EMAIL`/`WR_PASS` 与 5173 热挂载）。
+- 前端：`npm run type-check` / `test` / `check-i18n`; `scripts/ui-visual-audit.mjs`
 - RAG 语法检查 `cd rag && python -m compileall -q src`；MCP 测试与 Swagger 生成见各自子项目 README。
 - 后端测试在 Linux 容器内跑 `go test ./internal/... ./docs/... -count=1`；Windows 本机可能因 duckdb/gojieba CGO 失败，记为环境限制，不为此改业务代码。
 

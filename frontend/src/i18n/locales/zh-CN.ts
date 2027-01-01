@@ -7454,7 +7454,8 @@ export default {
       ingestEnter: '看知识库',
       streakLabel: '连续天数',
       streakHint: '卡片总量 {cards} 张',
-      streakHintRetention: '卡片总量 {cards} 张 · 30 天保持率 {rate}%',
+      streakHintReviewed: '近 90 天评分 {n} 次 · 保持率 {rate}%',
+      streakRatingBreakdown: '近 90 天评分：秒答 {easy} · 记得 {remembered} · 想得慢 {fuzzy} · 忘记 {forgot}',
       streakEnter: '看趋势',
       unavailable: '暂不可用'
     },
