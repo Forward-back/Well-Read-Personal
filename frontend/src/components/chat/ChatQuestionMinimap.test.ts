@@ -9,34 +9,87 @@ test('does not render the rail until the thread overflows', () => {
   assert.match(component, /v-if="visible"/)
 })
 
-test('opens a following preview card to the right of the left-side rail', () => {
-  assert.match(component, /question-minimap__panel/)
-  assert.match(component, /question-minimap__bridge/)
+test('draws a vertical toolbar rail with one button per sampled tick', () => {
+  assert.match(component, /role="toolbar"/)
+  assert.match(component, /aria-orientation="vertical"/)
+  assert.match(component, /v-for="\(tick, slot\) in ticks"/)
+  assert.match(component, /class="question-minimap__tick"/)
+})
+
+test('lists only user prompts and samples long threads to the tick capacity', () => {
+  assert.match(composable, /collectPromptOutline/)
+  assert.doesNotMatch(composable, /collectOutlineMessages/)
+  assert.match(component, /railTickCapacity\(/)
+  assert.match(component, /selectRailTicks\(/)
+})
+
+test('docks the rail in the right padding gutter and floats the panel left of it', () => {
+  assert.match(component, /right: -30px/)
+  assert.match(component, /\.question-minimap__panel\s*\{[^}]*position:\s*absolute/)
+  assert.match(component, /\.question-minimap__panel\s*\{[^}]*right:\s*100%/)
+  assert.match(component, /placement === 'inside'/)
+})
+
+test('grows ticks on a cylinder so the open rail reads like a lens', () => {
+  assert.match(component, /railWheelDepth\(/)
+  assert.match(component, /railWheelY\(/)
+  assert.match(component, /scaleX\(/)
+  assert.match(component, /is-expanded/)
+  assert.match(component, /width: 20px/)
+})
+
+test('shows counts above and below the rail plus a search button', () => {
+  assert.match(component, /Math\.max\(0, previewIndex\)/)
+  assert.match(component, /results\.length - previewIndex - 1/)
+  assert.match(component, /chat\.questionMinimapSearch/)
+})
+
+test('opens the preview as soon as the pointer reaches a tick and closes on pointer leave', () => {
+  assert.doesNotMatch(component, /HOVER_OPEN_DELAY_MS|scheduleHoverOpen/)
+  assert.match(component, /handleRailPointerMove/)
+  assert.match(component, /railPointerScale\(/)
+  assert.match(component, /handlePointerLeave/)
+  assert.match(component, /relatedTarget/)
+})
+
+test('paints the rail in the feature page accent and keeps the search button reachable', () => {
+  assert.match(component, /--w-page-accent/)
+  assert.match(component, /\.question-minimap__controls-top\s*\{[^}]*pointer-events:\s*auto/)
+  assert.match(component, /right: -30px/)
+})
+
+test('steps through prompts with the wheel and arrow keys', () => {
+  assert.match(component, /railWheelSteps\(/)
+  assert.match(component, /const browse = /)
+  assert.match(component, /stepPreview\(/)
+  assert.match(component, /event\.altKey && event\.key === 'ArrowDown'/)
+  assert.match(component, /event\.key === 'Escape'/)
+})
+
+test('reel preview shows the question, its reply and neighbours on both sides', () => {
   assert.match(component, /question-minimap__question/)
   assert.match(component, /question-minimap__answer/)
-  assert.doesNotMatch(component, /question-minimap__kicker/)
-  assert.match(component, /CLOSE_DELAY_MS = 150/)
-  assert.match(component, /max\(0px, calc\(\(100% - 960px\) \/ 4\)\)/)
-  assert.match(component, /top: `\$\{peakYPx\}px`/)
-  assert.doesNotMatch(component, /flex-direction: row-reverse/)
-  assert.doesNotMatch(component, /right: `\$\{scrollbarGutterPx \+ RAIL_INSET_PX\}px`/)
+  assert.match(component, /RAIL_NEIGHBORS/)
+  assert.match(component, /aboveNeighbors/)
+  assert.match(component, /belowNeighbors/)
+  assert.match(component, /question-minimap__neighbor/)
 })
 
-test('grows nearby ticks into a mountain under the pointer', () => {
-  assert.match(component, /tickDisplayScale/)
-  assert.match(component, /nearestTickId/)
-  assert.match(component, /scaleX\(/)
-  assert.match(component, /handleRailPointerMove/)
+test('search filters prompts, marks matches and keeps the active result in view', () => {
+  assert.match(component, /filterPromptOutline\(/)
+  assert.match(component, /searchRowDisplay\(/)
+  assert.match(component, /highlightSegments\(/)
+  assert.match(component, /RAIL_SEARCH_NEIGHBORS/)
+  assert.match(component, /role="listbox"/)
+  assert.match(component, /role="option"/)
+  assert.match(component, /role="combobox"/)
 })
 
-test('centers the rail in the thread instead of stretching top to bottom', () => {
-  assert.match(component, /top: 50%/)
-  assert.match(component, /transform: translateY\(-50%\)/)
-  assert.match(component, /max\(0px, calc\(\(100% - 960px\) \/ 4\)\)/)
-  assert.match(component, /height: `\$\{trackHeight\}px`/)
-  assert.doesNotMatch(component, /inset-block: 0/)
-  assert.doesNotMatch(component, /align-self: flex-start/)
-  assert.match(composable, /questionMinimapTrackHeight\(measured\.length, el\.clientHeight\)/)
+test('preview position follows the previewed tick and stays inside the pane', () => {
+  assert.match(component, /panelTopPx/)
+  assert.match(component, /cardCenterOffset/)
+  assert.match(component, /railWheelHeight\(count\)/)
+  assert.match(component, /PANEL_MARGIN_PX/)
 })
 
 test('jumps through data-message-id via the jump event', () => {
@@ -48,39 +101,23 @@ test('uses chat question minimap i18n keys', () => {
   assert.match(component, /chat\.questionMinimapTitle/)
   assert.match(component, /chat\.questionMinimapAriaLabel/)
   assert.match(component, /chat\.questionMinimapAttachmentPlaceholder/)
-  assert.doesNotMatch(component, /questionMinimapQuestionLabel/)
-  assert.doesNotMatch(component, /questionMinimapAnswerLabel/)
-  assert.doesNotMatch(component, /questionMinimapAnswerPending/)
+  assert.match(component, /chat\.questionMinimapTickLabel/)
+  assert.match(component, /chat\.questionMinimapSearch/)
+  assert.match(component, /chat\.questionMinimapPrevMatch/)
+  assert.match(component, /chat\.questionMinimapNextMatch/)
+  assert.match(component, /chat\.questionMinimapCloseSearch/)
+  assert.match(component, /chat\.questionMinimapNoMatches/)
+  assert.match(component, /chat\.questionMinimapMatchCount/)
 })
 
-test('wraps the overlay in navigation without overriding the rail button role', () => {
-  assert.match(component, /<nav[\s\S]*:aria-label="t\('chat\.questionMinimapAriaLabel'\)"/)
-  assert.doesNotMatch(component, /class="question-minimap__rail"[\s\S]{0,160}role="navigation"/)
-  assert.match(component, /aria-haspopup="dialog"/)
-  assert.match(component, /:aria-expanded="panelOpen"/)
-})
-
-test('keeps scroll-driven active question changes from clobbering keyboard navigation', () => {
+test('keeps scroll-driven active prompt changes from clobbering keyboard navigation', () => {
   assert.doesNotMatch(component, /watch\(activeId/)
+  assert.match(composable, /activeQuestionId\(/)
 })
 
-test('does not draw a second scrollbar thumb next to the native scrollbar', () => {
+test('does not paint a second scrollbar thumb next to the native scrollbar', () => {
   assert.doesNotMatch(component, /question-minimap__viewport/)
-  assert.match(component, /max\(0px, calc\(\(100% - 960px\) \/ 4\)\)/)
-  assert.match(component, /scrollbar-width: none/)
-})
-
-test('does not paint the first question green on hover-open', () => {
-  assert.match(component, /keyboardIndex\.value = -1/)
-  assert.doesNotMatch(component, /question-minimap__row--active/)
-  assert.doesNotMatch(component, /question-minimap__row:hover,\s*\.question-minimap__row--active/)
-})
-
-test('highlights visible messages without losing them when previewing another tick', () => {
-  assert.match(component, /peakId/)
-  assert.match(component, /highlightedIds\.has\(tick\.id\)/)
-  assert.match(component, /new Set\(visibleIds\.value\)/)
-  assert.match(composable, /visibleMessageIds\(measured, el\.scrollTop, el\.clientHeight\)/)
+  assert.match(component, /scrollbar-width: none|overflow: hidden/)
 })
 
 test('keeps the preview card at 13px instead of inheriting the chat 20px type', () => {
@@ -93,4 +130,13 @@ test('uses only approved TDesign tokens in minimap styles', () => {
   assert.doesNotMatch(component, /--td-brand-color-light/)
   assert.doesNotMatch(component, /--td-border-level-2-color/)
   assert.doesNotMatch(component, /--td-shadow-2/)
+})
+
+test('keeps hover styles behind pointer media queries and honours reduced motion', () => {
+  assert.match(component, /@media \(hover: hover\) and \(pointer: fine\)/)
+  assert.match(component, /@media \(prefers-reduced-motion: reduce\)/)
+})
+
+test('never renders sub-12px text in the minimap', () => {
+  assert.doesNotMatch(component, /font-size:\s*(?:9|10|11)px/)
 })

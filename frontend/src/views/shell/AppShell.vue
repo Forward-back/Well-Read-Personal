@@ -9,6 +9,8 @@
       'app-shell--agent': isAgentRoute,
       'app-shell--graph': isGraphRoute,
       'app-shell--fullscreen': fullscreenEligible && fullscreen,
+      'app-shell--compact': shellLayout === 'compact',
+      'app-shell--rail-collapsed': railCollapsed,
       'app-shell--window-hidden': windowHidden,
     }"
     :data-feature="featureKey || undefined"
@@ -22,6 +24,15 @@
     <header class="app-topbar">
       <div class="app-topbar__inner">
         <div class="app-topbar__left">
+          <button
+            type="button"
+            class="app-topbar__rail-toggle"
+            :aria-label="railCollapsed ? $t('shell.expandRail') : $t('shell.collapseRail')"
+            :title="railCollapsed ? $t('shell.expandRail') : $t('shell.collapseRail')"
+            @click="toggleRail"
+          >
+            <t-icon :name="railCollapsed ? 'chevron-right' : 'chevron-left'" size="18px" />
+          </button>
           <button
             type="button"
             class="app-topbar__menu"
@@ -52,7 +63,18 @@
               </svg>
             </button>
           </t-tooltip>
-          <t-tooltip :content="$t('shell.personalSettings')" placement="bottom">
+          <t-dropdown
+            v-if="shellLayout === 'compact'"
+            :options="accountMenuOptions"
+            placement="bottom-right"
+            @click="onAccountMenuAction"
+          >
+            <button type="button" class="app-profile-btn" :aria-label="$t('shell.accountMenu')">
+              <img v-if="profileAvatar" class="app-profile-btn__img" :src="profileAvatar" alt="" />
+              <span v-else class="app-profile-btn__initial">{{ profileInitial }}</span>
+            </button>
+          </t-dropdown>
+          <t-tooltip v-else :content="$t('shell.personalSettings')" placement="bottom">
             <button type="button" class="app-profile-btn"  :aria-label="$t('shell.personalSettings')" @click="goSettings">
               <img v-if="profileAvatar" class="app-profile-btn__img" :src="profileAvatar" alt="" />
               <span v-else class="app-profile-btn__initial">{{ profileInitial }}</span>
@@ -175,6 +197,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useBackgroundStore } from '@/stores/background'
 import { useShellUiStore } from '@/stores/shellUi'
 import { useTheme } from '@/composables/useTheme'
+import { useShellLayout } from '@/composables/useShellLayout'
 import { getKnowledgeBaseById } from '@/api/knowledge-base/index'
 import { logout as logoutApi } from '@/api/auth'
 import { useI18n } from 'vue-i18n'
@@ -214,6 +237,7 @@ const shellUi = useShellUiStore()
 const chatLayout = useChatLayoutStore()
 const referencesStore = useChatReferencesStore()
 const { currentTheme, setTheme } = useTheme()
+const { currentLayout: shellLayout, railCollapsed, toggleRail } = useShellLayout()
 
 const contentEl = ref<HTMLElement | null>(null)
 const helpVisible = ref(false)
@@ -294,6 +318,15 @@ const rightRail = computed(() => [
     action: handleLogout,
   },
 ])
+
+const accountMenuOptions = computed(() =>
+  rightRail.value.map((item) => ({ content: item.label, value: item.key })),
+)
+
+function onAccountMenuAction(item: { value?: string }) {
+  const hit = rightRail.value.find((entry) => entry.key === item?.value)
+  hit?.action()
+}
 
 function toggleTheme() {
   setTheme(effectiveDark.value ? 'light' : 'dark')
@@ -616,6 +649,7 @@ onUnmounted(() => {
   --w-page-accent-line: color-mix(in srgb, var(--w-page-accent) 36%, white);
   --w-page-accent-focus: color-mix(in srgb, var(--w-page-accent) 24%, transparent);
   --w-page-accent-ink: #ffffff;
+  --w-page-accent-text: color-mix(in srgb, var(--w-page-accent) 55%, black);
   --w-green: #07c05f;
   --w-green-dark: #07c05f;
   --w-green-deep: #06b04d;
@@ -685,6 +719,7 @@ html[theme-mode="dark"] .app-shell {
   --w-green-dark: #5edb95;
   --w-green-deep: #8be8b3;
   --w-green-soft: #1e3a2b;
+  --w-page-accent-text: var(--w-page-accent);
   --w-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
   --w-window-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.6);
   --td-bg-color-container: #16171a;
@@ -745,6 +780,7 @@ html[theme-mode="dark"] .app-shell[data-feature] {
   --w-page-accent-line: color-mix(in srgb, var(--w-page-accent-source) 42%, var(--w-window));
   --w-page-accent-focus: color-mix(in srgb, var(--w-page-accent-source) 35%, transparent);
   --w-page-accent-ink: #0e130f;
+  --w-page-accent-text: var(--w-page-accent);
   --td-brand-color: var(--w-page-accent);
   --td-brand-color-hover: var(--w-page-accent-hover);
   --td-brand-color-active: var(--w-page-accent-active);
@@ -824,6 +860,34 @@ html[theme-mode="dark"] .app-shell__bg {
   background: transparent;
   color: var(--w-ink);
   cursor: pointer;
+}
+
+.app-topbar__rail-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--w-ink);
+  cursor: pointer;
+}
+
+.app-topbar__rail-toggle:focus-visible {
+  outline: 2px solid var(--w-page-accent);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-topbar__rail-toggle:hover {
+    background: rgba(31, 35, 40, 0.07);
+  }
+
+  html[theme-mode="dark"] .app-topbar__rail-toggle:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
 }
 
 .app-brand {
@@ -1158,6 +1222,10 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
   display: none;
 }
 
+.app-shell--fullscreen .app-topbar__rail-toggle {
+  display: none;
+}
+
 .app-mobile-nav {
   position: fixed;
   top: 56px;
@@ -1271,6 +1339,114 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
   transform: translateY(8px);
 }
 
+/* Compact (full-width) shell: left rail stays, the right rail folds into the
+   account menu, and content fills the viewport instead of floating. */
+.app-shell--compact {
+  background: var(--w-detail-bg, #f5f6f7);
+}
+
+.app-shell--compact .app-shell__bg {
+  display: none;
+}
+
+.app-shell--compact .app-topbar {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
+  border-radius: 0;
+  background: var(--w-surface);
+  border-bottom-color: var(--w-hairline);
+}
+
+.app-shell--compact .app-rail--right {
+  display: none;
+}
+
+.app-shell--compact .app-rail--left {
+  top: 48px;
+  bottom: 0;
+  left: 0;
+  padding-top: 4px;
+  background: var(--w-surface);
+  border-right: 1px solid var(--w-hairline);
+}
+
+.app-shell--compact .app-rail__item {
+  width: 104px;
+  margin: 2px auto;
+  border-radius: 4px;
+  color: var(--w-body);
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &::before {
+    opacity: 0;
+  }
+
+  &:hover {
+    top: 0;
+    background: var(--w-surface-hover);
+    color: var(--w-ink);
+  }
+
+  &.is-active {
+    background: var(--w-page-accent-soft);
+    color: var(--w-page-accent);
+  }
+}
+
+.app-shell--compact .app-rail__icon {
+  filter: none;
+}
+
+.app-shell--compact .app-rail__label {
+  color: inherit;
+  text-shadow: none;
+}
+
+.app-shell--compact .app-stage {
+  top: 48px;
+  left: 112px;
+  right: 0;
+  bottom: 0;
+}
+
+.app-shell--rail-collapsed .app-rail--left {
+  display: none;
+}
+
+.app-shell--compact.app-shell--rail-collapsed .app-stage {
+  left: 0;
+}
+
+.app-shell--compact .app-window {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--w-detail-bg, #f5f6f7);
+}
+
+.app-shell--compact.app-shell--fullscreen .app-stage {
+  top: 48px;
+  left: 0;
+  right: 0;
+}
+
+html[theme-mode="dark"] .app-shell--compact {
+  background: var(--w-window);
+}
+
+html[theme-mode="dark"] .app-shell--compact .app-topbar,
+html[theme-mode="dark"] .app-shell--compact .app-rail--left {
+  background: var(--w-window);
+}
+
+html[theme-mode="dark"] .app-shell--compact .app-window {
+  background: var(--w-window);
+}
+
 @media (max-width: 1100px) {
   .app-window {
     width: 88%;
@@ -1292,6 +1468,14 @@ html[theme-mode="dark"] .app-shell--detail .app-window__content > * {
 
   .app-window {
     width: 94%;
+  }
+
+  .app-shell--compact .app-stage {
+    left: 0;
+  }
+
+  .app-topbar__rail-toggle {
+    display: none;
   }
 }
 

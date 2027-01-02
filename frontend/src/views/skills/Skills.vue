@@ -153,14 +153,14 @@ onMounted(load)
   --skp-accent-line: var(--w-page-accent-line, color-mix(in srgb, var(--w-page-accent, #07c05f) 36%, white));
   --skp-accent-focus: var(--w-page-accent-focus, color-mix(in srgb, var(--w-page-accent, #07c05f) 24%, transparent));
   --skp-accent-ink: var(--w-page-accent-ink, #ffffff);
-  --skp-danger: #a2685c;
+  --skp-danger: var(--td-error-color-7, #c9353f);
   --skp-surface: var(--w-surface, #ffffff);
   --skp-surface-tint: var(--w-surface-raised, #f8f6f1);
   --skp-surface-hover: var(--w-surface-hover, #f1efea);
   --skp-input: var(--skp-surface);
   --skp-preview: var(--skp-surface);
   --skp-hover: var(--skp-surface-hover);
-  --skp-radius-card: 8px;
+  --skp-radius-card: 4px;
   --skp-radius-control: 4px;
   --skp-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", "PingFang SC", monospace;
   --skp-serif: "Noto Serif SC", "Source Han Serif SC", Georgia, "Songti SC", serif;
@@ -201,14 +201,19 @@ onMounted(load)
   border-radius: var(--skp-radius-card);
   cursor: pointer;
   font-family: inherit;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .12s ease;
 
-  &:hover { background: var(--skp-surface-tint); color: var(--skp-ink); border-color: var(--skp-line); }
   &.sm { padding: 0 10px; font-size: 12px; }
   &.pri { background: var(--skp-accent); border-color: var(--skp-accent); color: var(--skp-accent-ink); }
-  &.pri:hover { background: var(--skp-accent-hover); border-color: var(--skp-accent-hover); color: var(--skp-accent-ink); }
   &.danger { color: var(--skp-danger); }
-  &.danger:hover { background: color-mix(in srgb, var(--skp-danger) 10%, var(--skp-surface)); border-color: var(--skp-danger); color: var(--skp-danger); }
   &:disabled { opacity: 0.5; cursor: not-allowed; }
+  &:not(:disabled):active { transform: scale(0.98); }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover { background: var(--skp-surface-tint); color: var(--skp-ink); border-color: var(--skp-line); }
+    &.pri:hover { background: var(--skp-accent-hover); border-color: var(--skp-accent-hover); color: var(--skp-accent-ink); }
+    &.danger:hover { background: color-mix(in srgb, var(--skp-danger) 10%, var(--skp-surface)); border-color: var(--skp-danger); color: var(--skp-danger); }
+  }
 }
 
 .skp-toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
@@ -237,8 +242,11 @@ onMounted(load)
 .skp-skill-row {
   display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px;
   background: var(--skp-surface); border: 1px solid var(--skp-line);
-  border-radius: var(--skp-radius-card); margin-bottom: 12px; transition: background .15s, border-color .15s;
-  &:hover { background: var(--skp-hover); border-color: var(--skp-line); }
+  border-radius: var(--skp-radius-card); margin-bottom: 12px; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+  @media (hover: hover) and (pointer: fine) {
+    &:hover { background: var(--skp-hover); border-color: var(--skp-line); }
+  }
   &.is-off { opacity: 0.66; }
 }
 .skp-monogram {
@@ -268,8 +276,11 @@ onMounted(load)
 .skp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .skp-skill-cell {
   background: var(--skp-surface); border: 1px solid var(--skp-line); border-radius: var(--skp-radius-card);
-  padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; transition: background .15s, border-color .15s;
-  &:hover { background: var(--skp-hover); border-color: var(--skp-line); }
+  padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+  @media (hover: hover) and (pointer: fine) {
+    &:hover { background: var(--skp-hover); border-color: var(--skp-line); }
+  }
   &.is-off { opacity: 0.66; }
   .skp-skill-desc { -webkit-line-clamp: 3; flex: 1; }
   .skp-skill-actions { justify-content: flex-start; margin-top: 4px; }
@@ -406,8 +417,11 @@ onMounted(load)
   background: var(--skp-surface);
   color: var(--skp-ink-2);
   cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
 
-  &:hover { background: var(--skp-surface-tint); color: var(--skp-ink); }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover { background: var(--skp-surface-tint); color: var(--skp-ink); }
+  }
 }
 
 .skp-markdown.is-fullscreen {
@@ -467,11 +481,11 @@ onMounted(load)
 .skp-pv-pane table { width: 100%; border-collapse: collapse; margin: 12px 0; font-family: var(--skp-serif); font-size: 14px; }
 .skp-pv-pane th, .skp-pv-pane td { border: 1px solid var(--skp-line); padding: 6px 12px; text-align: left; }
 .skp-pv-pane th { background: var(--skp-surface-tint); font-weight: 600; }
-.skp-pv-pane pre { margin: 12px 0; padding: 14px; background: var(--skp-surface-tint); border-radius: 8px; overflow: auto; scrollbar-width: none; }
+.skp-pv-pane pre { margin: 12px 0; padding: 14px; background: var(--skp-surface-tint); border-radius: 4px; overflow: auto; scrollbar-width: none; }
 .skp-pv-pane pre::-webkit-scrollbar { display: none; }
 .skp-pv-pane pre code { background: transparent; padding: 0; font-family: var(--skp-mono); font-size: 13px; line-height: 1.6; }
 .skp-pv-pane code { background: var(--skp-surface-tint); padding: 2px 6px; border-radius: 3px; font-family: var(--skp-mono); font-size: 0.9em; }
-.skp-pv-pane img { max-width: 100%; border-radius: 6px; }
+.skp-pv-pane img { max-width: 100%; border-radius: 4px; }
 .skp-pv-pane hr { border: 0; border-top: 1px solid var(--skp-line); margin: 20px 0; }
 .skp-pv-pane a { color: var(--skp-accent-deep); text-decoration: none; }
 .skp-pv-pane a:hover { text-decoration: underline; }
@@ -486,10 +500,10 @@ onMounted(load)
 .skp-detail-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .skp-detail-scope-note { margin: 8px 0 0; color: var(--skp-ink-3); font-size: 12px; }
 .skp-switch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; cursor: pointer; font-family: inherit; padding: 0; }
-.skp-switch-track { width: 36px; height: 20px; background: var(--skp-surface-tint); border: 1px solid var(--skp-line); border-radius: 10px; position: relative; transition: 0.2s; }
-.skp-switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; background: var(--skp-ink-3); border-radius: 50%; transition: 0.2s; }
+.skp-switch-track { width: 36px; height: 20px; background: var(--skp-surface-tint); border: 1px solid var(--skp-line); border-radius: 10px; position: relative; transition: background-color .2s ease, border-color .2s ease; }
+.skp-switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; background: var(--skp-ink-3); border-radius: 50%; transform: translateX(0); transition: transform .2s ease, background-color .2s ease; }
 .skp-switch.on .skp-switch-track { background: var(--skp-accent-bg); border-color: var(--skp-accent); }
-.skp-switch.on .skp-switch-track::after { left: 17px; background: var(--skp-accent-deep); }
+.skp-switch.on .skp-switch-track::after { transform: translateX(15px); background: var(--skp-accent-deep); }
 .skp-switch-label { color: var(--skp-ink-2); font-size: 12px; }
 .skp-detail-desc { margin: 12px 0 0; max-width: 760px; color: var(--skp-ink-2); font-size: 14px; line-height: 1.7; }
 .skp-chip { display: inline-flex; align-items: center; font-size: 12px; color: var(--skp-ink-2); border: 1px solid var(--skp-line); padding: 2px 10px; border-radius: var(--skp-radius-card); background: var(--skp-surface); }
@@ -650,5 +664,20 @@ html[theme-mode="dark"] .skills-page {
   .skp-pv-pane { position: static; width: auto; height: 100%; border-left: 0; }
   .skp-markdown-body.is-split { grid-template-rows: 1fr 1fr; }
   .skp-pv-pane { border-left: 0; border-top: 1px dashed var(--skp-line); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skp-btn,
+  .skp-skill-row,
+  .skp-skill-cell,
+  .skp-fullscreen-btn,
+  .skp-switch-track,
+  .skp-switch-track::after {
+    transition: none;
+  }
+
+  .skp-btn:not(:disabled):active {
+    transform: none;
+  }
 }
 </style>

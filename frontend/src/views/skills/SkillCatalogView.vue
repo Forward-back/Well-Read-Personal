@@ -4,18 +4,34 @@
       :title="$t('skillCatalog.pageTitle')"
       :meta="$t('skillCatalog.pageSubtitle')"
     >
+      <template #title>
+        <MagicBlurFade :text="$t('skillCatalog.pageTitle')" :duration="0.25" :offset="6" />
+      </template>
       <template #actions>
-        <button type="button" class="skp-btn pri" @click="$emit('create')">
-          <t-icon name="add" />
-          {{ $t('skillCatalog.add') }}
-        </button>
+        <span class="magic-beam-target">
+          <button type="button" class="skp-btn pri" @click="$emit('create')">
+            <t-icon name="add" />
+            {{ $t('skillCatalog.add') }}
+          </button>
+          <MagicBorderBeam
+            :size="34"
+            :duration="6"
+            :border-width="1"
+            color-from="var(--skp-accent)"
+            color-to="var(--skp-accent-deep)"
+          />
+        </span>
       </template>
     </PageTopbar>
 
     <div class="skp-toolbar">
       <label class="skp-search">
         <t-icon name="search" />
-        <input v-model="keyword" :placeholder="$t('skillCatalog.searchPlaceholder')" />
+        <input
+          v-model="keyword"
+          :placeholder="$t('skillCatalog.searchPlaceholder')"
+          :aria-label="$t('skillCatalog.searchPlaceholder')"
+        />
       </label>
       <div class="skp-filters">
         <button
@@ -23,6 +39,7 @@
           :key="filter.value"
           type="button"
           :class="{ active: status === filter.value }"
+          :aria-pressed="status === filter.value"
           @click="status = filter.value"
         >
           {{ filter.label }}
@@ -30,10 +47,24 @@
       </div>
       <div class="skp-spacer" />
       <div class="skp-viewtoggle">
-        <button type="button" :class="{ active: view === 'list' }" :title="$t('skillCatalog.viewList')" @click="view = 'list'">
+        <button
+          type="button"
+          :class="{ active: view === 'list' }"
+          :title="$t('skillCatalog.viewList')"
+          :aria-label="$t('skillCatalog.viewList')"
+          :aria-pressed="view === 'list'"
+          @click="view = 'list'"
+        >
           <t-icon name="view-list" />
         </button>
-        <button type="button" :class="{ active: view === 'grid' }" :title="$t('skillCatalog.viewGrid')" @click="view = 'grid'">
+        <button
+          type="button"
+          :class="{ active: view === 'grid' }"
+          :title="$t('skillCatalog.viewGrid')"
+          :aria-label="$t('skillCatalog.viewGrid')"
+          :aria-pressed="view === 'grid'"
+          @click="view = 'grid'"
+        >
           <t-icon name="view-module" />
         </button>
       </div>
@@ -52,6 +83,7 @@
           :key="item.id"
           class="skp-skill-row"
           :class="{ 'is-off': item.enabled === false }"
+          @click="$emit('detail', item)"
         >
           <div class="skp-monogram">{{ monogram(item.name) }}</div>
           <div class="skp-skill-main">
@@ -64,11 +96,10 @@
             </div>
             <p class="skp-skill-desc">{{ item.description || '—' }}</p>
             <div class="skp-skill-meta">
-              <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeAll') }) }}</span>
               <span>{{ $t('skillCatalog.updatedAt', { date: formatDate(item.updated_at) }) }}</span>
             </div>
           </div>
-          <div class="skp-skill-actions">
+          <div class="skp-skill-actions" @click.stop>
             <button type="button" class="skp-btn sm" @click="$emit('detail', item)">{{ $t('skillCatalog.detail') }}</button>
             <button type="button" class="skp-btn sm" @click="$emit('edit', item)">{{ $t('common.edit') }}</button>
           </div>
@@ -81,6 +112,7 @@
           :key="item.id"
           class="skp-skill-cell"
           :class="{ 'is-off': item.enabled === false }"
+          @click="$emit('detail', item)"
         >
           <div class="skp-cell-top">
             <div class="skp-monogram">{{ monogram(item.name) }}</div>
@@ -92,10 +124,9 @@
           <div class="skp-name">{{ item.name }}</div>
           <p class="skp-skill-desc">{{ item.description || '—' }}</p>
           <div class="skp-skill-meta">
-            <span>{{ $t('skillCatalog.scope', { scope: $t('skillCatalog.scopeAll') }) }}</span>
             <span>{{ $t('skillCatalog.updatedAt', { date: formatDate(item.updated_at) }) }}</span>
           </div>
-          <div class="skp-skill-actions">
+          <div class="skp-skill-actions" @click.stop>
             <button type="button" class="skp-btn sm" @click="$emit('detail', item)">{{ $t('skillCatalog.detail') }}</button>
             <button type="button" class="skp-btn sm" @click="$emit('edit', item)">{{ $t('common.edit') }}</button>
           </div>
@@ -110,6 +141,8 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SkillCatalogItem } from '@/api/skill'
 import PageTopbar from '@/components/layout/PageTopbar.vue'
+import MagicBlurFade from '@/components/magicui/MagicBlurFade.vue'
+import MagicBorderBeam from '@/components/magicui/MagicBorderBeam.vue'
 
 const props = defineProps<{
   catalog: SkillCatalogItem[]

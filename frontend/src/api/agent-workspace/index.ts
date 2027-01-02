@@ -34,6 +34,7 @@ export interface AgentWorkspaceMessage {
   role: 'user' | 'assistant' | 'system'
   content: string
   agent_steps?: unknown[]
+  agent_duration_ms?: number
   is_completed?: boolean
   model_id?: string
   created_at: string

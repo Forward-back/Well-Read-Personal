@@ -952,7 +952,7 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   border-top: 1px solid var(--md-ed-soft-line);
   color: var(--md-ed-muted);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .md-editor__status-space {

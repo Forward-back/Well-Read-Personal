@@ -996,12 +996,10 @@ watch(
             <div class="perf-kpi">
               <div class="perf-kpi__label">{{ t('review.v3.cardsPage.currentInterval') }}</div>
               <div class="perf-kpi__value">{{ t('review.v3.cardsPage.holdDays', { count: holdDays(performance.card.stability) }) }}</div>
-              <div class="perf-kpi__hint">{{ t('review.v3.cardsPage.intervalHint') }}</div>
             </div>
             <div class="perf-kpi">
               <div class="perf-kpi__label">{{ t('review.forgetStreak') }}</div>
               <div class="perf-kpi__value">{{ performance.forget_streak }}</div>
-              <div class="perf-kpi__hint">{{ t('review.v3.cardsPage.streakHint') }}</div>
             </div>
           </div>
 

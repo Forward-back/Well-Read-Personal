@@ -45,6 +45,23 @@
         </div>
       </div>
 
+      <!-- 壳层布局 -->
+      <div class="setting-row">
+        <div class="setting-info">
+          <label>{{ $t('shellLayout.title') }}</label>
+          <p class="desc">{{ $t('shellLayout.description') }}</p>
+        </div>
+        <div class="setting-control">
+          <t-radio-group
+            v-model="localShellLayout"
+            @change="handleShellLayoutChange"
+          >
+            <t-radio-button value="desktop">{{ $t('shellLayout.desktop') }}</t-radio-button>
+            <t-radio-button value="compact">{{ $t('shellLayout.compact') }}</t-radio-button>
+          </t-radio-group>
+        </div>
+      </div>
+
       <!-- 界面字体 -->
       <div class="setting-row">
         <div class="setting-info">
@@ -142,6 +159,7 @@ import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings'
 import { useAuthStore } from '@/stores/auth'
 import { useTheme, type ThemeMode } from '@/composables/useTheme'
+import { useShellLayout, type ShellLayout } from '@/composables/useShellLayout'
 import {
   useFont,
   SANS_STACKS,
@@ -157,6 +175,7 @@ const { t, locale } = useI18n()
 const settingsStore = useSettingsStore()
 const authStore = useAuthStore()
 const { currentTheme, setTheme } = useTheme()
+const { currentLayout, setShellLayout } = useShellLayout()
 const {
   currentSans,
   currentMono,
@@ -169,12 +188,14 @@ const {
 // 本地状态
 const localLanguage = ref('zh-CN')
 const localTheme = ref<ThemeMode>(currentTheme.value)
+const localShellLayout = ref<ShellLayout>(currentLayout.value)
 const localSansFont = ref<FontKey>(currentSans.value)
 const localMonoFont = ref<MonoFontKey>(currentMono.value)
 const localFontSize = ref<FontSizeKey>(currentSize.value)
 
 // Keep the form in sync if preferences change externally (e.g. on user switch).
 watch(currentTheme, (val) => { localTheme.value = val })
+watch(currentLayout, (val) => { localShellLayout.value = val })
 watch(currentSans, (val) => { localSansFont.value = val })
 watch(currentMono, (val) => { localMonoFont.value = val })
 watch(currentSize, (val) => { localFontSize.value = val })
@@ -241,6 +262,14 @@ const handleThemeChange = (val: ThemeMode) => {
     // Setter rejected the value (validation guard); roll the form back to
     // the canonical state so the UI doesn't drift.
     localTheme.value = currentTheme.value
+    return
+  }
+  MessagePlugin.success(t('common.success'))
+}
+
+const handleShellLayoutChange = (val: ShellLayout) => {
+  if (!setShellLayout(val)) {
+    localShellLayout.value = currentLayout.value
     return
   }
   MessagePlugin.success(t('common.success'))

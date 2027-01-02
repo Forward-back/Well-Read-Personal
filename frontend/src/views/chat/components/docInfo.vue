@@ -465,7 +465,7 @@ const getWebSearchDisplayText = (item) => {
 
         .doc-group-number {
             color: var(--td-brand-color);
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 600;
             margin-right: 4px;
             flex-shrink: 0;
@@ -473,7 +473,7 @@ const getWebSearchDisplayText = (item) => {
 
         .doc-group-count {
             color: var(--td-text-color-placeholder);
-            font-size: 11px;
+            font-size: 12px;
             margin-left: 6px;
             white-space: nowrap;
             flex-shrink: 0;
@@ -537,7 +537,7 @@ const getWebSearchDisplayText = (item) => {
 
         .doc-chunk-index {
             color: var(--td-text-color-placeholder);
-            font-size: 11px;
+            font-size: 12px;
             margin-right: 4px;
         }
     }
@@ -590,7 +590,7 @@ const getWebSearchDisplayText = (item) => {
         padding: 0 6px;
         border-radius: 4px;
         background: var(--td-brand-color-light);
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 600;
         line-height: 1.7;
         color: var(--td-brand-color);

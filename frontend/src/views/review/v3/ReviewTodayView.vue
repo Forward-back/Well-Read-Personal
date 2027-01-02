@@ -6,6 +6,8 @@ import ReviewGroupRail from './ReviewGroupRail.vue'
 import ReviewHeatmapPanel from './ReviewHeatmap.vue'
 import ReviewPriorities from './ReviewPriorities.vue'
 import ReviewIcon from './ReviewIcon.vue'
+import MagicBorderBeam from '@/components/magicui/MagicBorderBeam.vue'
+import MagicNumberTicker from '@/components/magicui/MagicNumberTicker.vue'
 import type { ReviewFlatGroup } from './types'
 
 const props = defineProps<{
@@ -148,17 +150,26 @@ function onGroupChange(value: string | number | Array<string | number>) {
             <strong>{{ taskTitle }}</strong>
             <p>{{ taskHint }}</p>
           </div>
-          <button
-            v-if="!ctaDisabled"
-            type="button"
-            class="rv-btn rv-btn--primary today-review__cta"
-            :disabled="loading"
-            data-testid="review-v3-start"
-            @click="emit('start')"
-          >
-            {{ ctaLabel }}
-            <ReviewIcon name="arrow-right" :size="13" />
-          </button>
+          <span v-if="!ctaDisabled" class="magic-beam-target today-review__cta-wrap">
+            <button
+              type="button"
+              class="rv-btn rv-btn--primary today-review__cta"
+              :disabled="loading"
+              data-testid="review-v3-start"
+              @click="emit('start')"
+            >
+              {{ ctaLabel }}
+              <ReviewIcon name="arrow-right" :size="13" />
+            </button>
+            <MagicBorderBeam
+              v-if="!loading"
+              :size="34"
+              :duration="6"
+              :border-width="1"
+              color-from="var(--rvn-primary)"
+              color-to="var(--rvn-primary-ink)"
+            />
+          </span>
         </section>
       </div>
 
@@ -197,7 +208,7 @@ function onGroupChange(value: string | number | Array<string | number>) {
           </div>
           <div class="progressline">
             <div class="progressline__bar"><i :style="{ width: `${completionRate}%` }" /></div>
-            <b>{{ completedToday }} / {{ taskTotal }}</b>
+            <b><MagicNumberTicker :value="completedToday" color="var(--rvn-ink)" /> / {{ taskTotal }}</b>
             <span class="rv-note">{{ t('review.v3.completedLabel') }}</span>
           </div>
           <p class="rv-note today-view__estimate">
@@ -324,9 +335,14 @@ function onGroupChange(value: string | number | Array<string | number>) {
   }
 }
 
-.today-review__cta {
+.today-review__cta-wrap {
   flex: none;
   margin-left: auto;
+  border-radius: 6px;
+}
+
+.today-review__cta {
+  flex: none;
 }
 
 .today-view__callout-copy {

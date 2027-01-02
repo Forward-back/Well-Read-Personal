@@ -70,14 +70,6 @@ const distributionRows = computed(() => {
   ].map(row => ({ ...row, percent: Math.round((row.count / total) * 100) }))
 })
 
-const distributionSummary = computed(() => {
-  if (!distributionRows.value.length) return ''
-  const good = distributionRows.value
-    .filter(row => row.key === 'remembered' || row.key === 'easy')
-    .reduce((total, row) => total + row.percent, 0)
-  return t('review.v3.statsPage.distributionSummary', { count: good })
-})
-
 const dueForecast = computed(() =>
   (stats.value?.due_forecast ?? []).map((point, index) => ({
     ...point,
@@ -371,7 +363,6 @@ onBeforeUnmount(() => {
               <span class="dist-row__track"><i :class="`is-${row.tone}`" :style="{ width: `${row.percent}%` }" /></span>
               <span class="dist-row__value">{{ row.percent }}%</span>
             </div>
-            <p class="stat-note">{{ distributionSummary }}</p>
           </div>
           <p v-else class="stat-empty">{{ t('review.v3.statsPage.emptyDistribution') }}</p>
         </div>
@@ -431,7 +422,6 @@ onBeforeUnmount(() => {
               <b>{{ formatCalendarDate(activeCalendarCell.date) }}</b>
               <span>{{ t('review.v3.statsPage.calendarReviews', { count: activeCalendarCell.total }) }}</span>
             </template>
-            <template v-else>{{ t('review.v3.statsPage.calendarHint') }}</template>
           </div>
           <div class="cal-legend">
             <span>{{ t('review.v3.statsPage.less') }}</span>

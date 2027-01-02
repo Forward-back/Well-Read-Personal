@@ -335,7 +335,7 @@ function useOriginal() {
 }
 
 .query-rewrite-subtitle {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--td-text-color-placeholder);
   white-space: nowrap;
 }
@@ -352,7 +352,7 @@ function useOriginal() {
 
 .query-rewrite-label {
   margin-bottom: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--td-text-color-placeholder);
 }
 
@@ -375,7 +375,7 @@ function useOriginal() {
   align-items: center;
   gap: 10px;
   margin: 10px 0 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--td-text-color-placeholder);
 }
 
@@ -473,7 +473,7 @@ function useOriginal() {
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--td-bg-color-secondarycontainer);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--td-text-color-placeholder);
 }
@@ -524,7 +524,7 @@ function useOriginal() {
 
 .query-rewrite-hint {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--td-text-color-placeholder);
 }
 </style>

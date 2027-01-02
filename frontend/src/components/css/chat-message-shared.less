@@ -69,13 +69,15 @@
       display: none;
     }
 
-    &:hover:not(:disabled) {
-      background: var(--td-bg-color-container-hover);
-      color: var(--td-text-color-primary);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover:not(:disabled) {
+        background: var(--td-bg-color-container-hover);
+        color: var(--td-text-color-primary);
 
-      .t-icon {
-        opacity: 1;
-        color: inherit;
+        .t-icon {
+          opacity: 1;
+          color: inherit;
+        }
       }
     }
 

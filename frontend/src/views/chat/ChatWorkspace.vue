@@ -9,8 +9,8 @@
         v-if="!narrow && !referencesStore.visible"
         type="button"
         class="chat-workspace__toggle"
-        :aria-label="layout.railVisible ? '收起会话栏' : '展开会话栏'"
-        :title="layout.railVisible ? '收起会话栏' : '展开会话栏'"
+        :aria-label="layout.railVisible ? $t('chat.collapseSessionRail') : $t('chat.expandSessionRail')"
+        :title="layout.railVisible ? $t('chat.collapseSessionRail') : $t('chat.expandSessionRail')"
         @click="layout.toggleRail()"
       >
         <t-icon :name="layout.railVisible ? 'chevron-left' : 'chevron-right'" size="18px" />
@@ -109,7 +109,22 @@ onUnmounted(() => {
   padding-left: 0;
 }
 
+/* New-chat topbar matches the 960px content column in both rail states. */
+.chat-workspace__main :deep(.dialogue-wrap .page-topbar) {
+  width: 100%;
+  max-width: 960px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 0;
+  padding-right: 0;
+}
+
 :global(.app-shell:not(.app-shell--fullscreen) .chat-workspace__main .chat:not(.has-sandbox-panel)) {
+  padding-left: 32px;
+  padding-right: 32px;
+}
+
+:global(.app-shell--fullscreen .chat-workspace__main .chat:not(.has-sandbox-panel)) {
   padding-left: 32px;
   padding-right: 32px;
 }
@@ -121,13 +136,13 @@ onUnmounted(() => {
 
 .chat-workspace__toggle {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: 8px;
+  left: 0;
   z-index: 7;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: 4px;
@@ -135,9 +150,16 @@ onUnmounted(() => {
   color: var(--w-muted);
   cursor: pointer;
 
-  &:hover {
-    color: var(--w-ink);
-    background: var(--w-accent);
+  &:focus-visible {
+    outline: 2px solid var(--w-page-accent, var(--w-accent, #07c05f));
+    outline-offset: 1px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: var(--w-ink);
+      background: var(--w-accent);
+    }
   }
 }
 </style>

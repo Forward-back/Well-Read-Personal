@@ -306,7 +306,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           {{ t('review.v3.modeProgress', { current: progressCurrent, total }) }}
         </span>
         <div class="review-mode__bar">
-          <i :style="{ width: `${total ? Math.min(100, Math.round((ratedCount / total) * 100)) : 0}%` }" />
+          <i :style="{ transform: `scaleX(${total ? Math.min(100, Math.round((ratedCount / total) * 100)) / 100 : 0})` }" />
         </div>
         <span v-if="streakDays > 0" class="rv-note">{{ t('review.v3.streakDays', { count: streakDays }) }}</span>
         <button type="button" class="rv-btn rv-btn--ghost rv-btn--sm" data-testid="review-v3-suspend" @click="suspend">
@@ -917,10 +917,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
   i {
     display: block;
+    width: 100%;
     height: 100%;
     background: var(--rvn-primary);
     border-radius: 999px;
-    transition: width 0.25s ease;
+    transform-origin: left center;
+    transition: transform 0.25s ease;
   }
 }
 

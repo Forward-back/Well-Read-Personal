@@ -9,6 +9,9 @@
     }"
   >
     <PageTopbar :title="$t('agentWorkspace.title')">
+      <template #title>
+        <MagicBlurFade :text="$t('agentWorkspace.title')" :duration="0.25" :offset="6" />
+      </template>
       <template #actions>
         <t-tooltip :content="editorCollapsed ? $t('agentWorkspace.expandEditor') : $t('agentWorkspace.collapseEditor')" placement="bottom">
           <button
@@ -46,6 +49,7 @@
             type="search"
             class="agent-tree__search"
             :placeholder="$t('agentWorkspace.searchDocs')"
+            :aria-label="$t('agentWorkspace.searchDocs')"
           />
         </div>
 
@@ -297,6 +301,7 @@
                 {{ planStatusLabel(activePlan.status) }}
               </span>
               <span class="agent-plan-pane__rev">v{{ activePlan.revision }}</span>
+              <span class="agent-plan-pane__progress">{{ planDoneCount }}/{{ activePlan.steps.length }}</span>
             </div>
             <div class="agent-plan-pane__actions">
               <template v-if="activePlan.status === 'draft'">
@@ -327,14 +332,24 @@
           <div v-if="activePlan.stale_documents?.length" class="agent-plan-pane__stale">
             {{ $t('agentWorkspace.planStale', { count: activePlan.stale_documents.length }) }}
           </div>
-          <div v-if="activePlan.steps.length" class="agent-plan-steps">
-            <div v-for="step in activePlan.steps" :key="step.index" class="agent-plan-step" :class="`is-${step.status}`">
-              <span class="agent-plan-step__mark">{{ step.status === 'done' ? '✓' : step.status === 'blocked' ? '!' : step.status === 'waiting_confirm' ? '…' : String(step.index + 1) }}</span>
-              <span class="agent-plan-step__title">{{ cleanPlanStepTitle(step.title) }}</span>
-              <span v-if="step.status === 'waiting_confirm'" class="agent-plan-step__hint">{{ $t('agentWorkspace.planStepWaiting') }}</span>
-              <span v-else-if="step.status === 'blocked'" class="agent-plan-step__hint">{{ $t('agentWorkspace.planStepBlocked') }}</span>
+          <details v-if="activePlan.steps.length" class="agent-plan-steps" open>
+            <summary class="agent-plan-steps__summary">
+              <span>{{ $t('agentWorkspace.planStepsTitle') }}</span>
+              <span class="agent-plan-steps__progress">{{ planDoneCount }}/{{ activePlan.steps.length }}</span>
+            </summary>
+            <div class="agent-plan-steps__list">
+              <div
+                v-for="step in activePlan.steps"
+                :key="step.index"
+                class="agent-plan-step"
+                :class="[`is-${step.status}`, { 'is-current': planCurrentStepIndex === step.index }]"
+              >
+                <span class="agent-plan-step__mark">{{ planStepMark(step) }}</span>
+                <span class="agent-plan-step__title">{{ cleanPlanStepTitle(step.title) }}</span>
+                <span v-if="planStepHint(step)" class="agent-plan-step__hint">{{ planStepHint(step) }}</span>
+              </div>
             </div>
-          </div>
+          </details>
           <MarkdownEditorAsync
             class="agent-plan-pane__editor"
             :model-value="planContent"
@@ -392,9 +407,18 @@
           </div>
           <div class="agent-chat__actions">
             <t-tooltip :content="$t('agentWorkspace.newSession')" placement="bottom">
-              <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.newSession')" @click="openNewSessionFromTopbar">
-                <AddIcon />
-              </button>
+              <span class="magic-beam-target agent-new-session-beam">
+                <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.newSession')" @click="openNewSessionFromTopbar">
+                  <AddIcon />
+                </button>
+                <MagicBorderBeam
+                  :size="24"
+                  :duration="5"
+                  :border-width="1"
+                  color-from="var(--ag-accent)"
+                  color-to="var(--ag-accent-emphasis)"
+                />
+              </span>
             </t-tooltip>
             <t-tooltip :content="$t('agentWorkspace.history')" placement="bottom">
               <button type="button" class="agent-icon-btn" :aria-label="$t('agentWorkspace.history')" @click="historyDialogVisible = true">
@@ -404,6 +428,7 @@
           </div>
         </header>
 
+        <div class="agent-chat__stage">
         <div ref="chatBodyRef" class="agent-chat__body">
           <div v-if="!activeSession" class="agent-chat__empty">
             <span class="agent-chat__empty-icon"><ChatIcon /></span>
@@ -412,7 +437,7 @@
           </div>
           <div v-else class="agent-timeline">
             <template v-for="message in visibleHistoryMessages" :key="message.id">
-              <section v-if="message.role === 'user'" class="agent-turn is-user">
+              <section v-if="message.role === 'user'" class="agent-turn is-user" :data-message-id="message.id">
                 <span class="agent-node is-user" aria-hidden="true" />
                 <div class="agent-turn__content">
                   <div class="agent-turn__meta">{{ $t('agentWorkspace.you') }} · {{ formatTime(message.created_at) }}</div>
@@ -421,40 +446,20 @@
               </section>
               <section v-else-if="message.role === 'system'" class="agent-system-line">
                 <span class="agent-node is-agent" aria-hidden="true" />
-                <span>{{ message.content }}</span>
+                <span>{{ humanizeSystemLine(message.content) }}</span>
               </section>
               <template v-else>
-                <section v-if="assistantEvents(message).length" class="agent-turn">
+                <section v-if="assistantEvents(message).length || message.content" class="agent-turn">
                   <span class="agent-node is-agent" aria-hidden="true" />
                   <div class="agent-turn__content">
-                    <template v-for="(item, index) in displayEvents(message)" :key="`${message.id}-ev-${index}`">
-                      <details v-if="item.type === 'thinking'" class="agent-thinking">
-                        <summary>{{ $t('agentWorkspace.thinking') }}</summary>
-                        <pre>{{ (item as any).content }}</pre>
-                      </details>
-                      <div v-else-if="item.type === 'tool_group'" class="agent-tool-line">
-                        <div class="agent-tool-head">
-                          <strong>
-                            {{ toolLabel(item.tool_name) }}
-                            <span v-if="item.events.length > 1" class="agent-tool-count">×{{ item.events.length }}</span>
-                          </strong>
-                          <span class="agent-state" :class="toolGroupStateClass(item)">
-                            {{ toolGroupStateLabel(item) }}
-                          </span>
-                        </div>
-                        <template v-if="item.events.length === 1">
-                          <p v-if="item.events[0].output" class="agent-tool-output">{{ toolOutputPreview(item.events[0].tool_name, item.events[0].output) }}</p>
-                          <p v-if="item.events[0].error" class="agent-tool-error">{{ item.events[0].error }}</p>
-                        </template>
-                        <details v-else class="agent-tool-group__outputs">
-                          <summary>{{ $t('agentWorkspace.toolOutputs', { count: item.events.length }) }}</summary>
-                          <template v-for="(toolEvent, toolIndex) in item.events" :key="`${message.id}-ev-${index}-tool-${toolIndex}`">
-                            <p v-if="toolEvent.output" class="agent-tool-output">{{ toolOutputPreview(toolEvent.tool_name, toolEvent.output) }}</p>
-                            <p v-if="toolEvent.error" class="agent-tool-error">{{ toolEvent.error }}</p>
-                          </template>
-                        </details>
+                    <div v-if="!assistantEvents(message).length && message.content" class="agent-turn__meta">{{ agentName }}</div>
+                    <details v-if="showFoldedActivity(message)" class="agent-activity">
+                      <summary class="agent-activity__summary">{{ activitySummary(message) }}</summary>
+                      <div class="agent-activity__body">
+                        <AgentActivityList :items="displayEvents(message)" :id-prefix="message.id" />
                       </div>
-                    </template>
+                    </details>
+                    <AgentActivityList v-else :items="displayEvents(message)" :id-prefix="message.id" />
                     <div v-if="message.content" class="agent-answer" v-html="assistantHtml(message)" />
                     <template v-for="pending in pendingCardsFor(message)" :key="pending.id">
                       <article class="agent-pending-box" :class="{ 'is-confirmed': pending.status === 'applied' }">
@@ -469,7 +474,7 @@
                         <div class="agent-pending__meta">
                           <p>{{ pendingExpiresLabel(pending.expires_at) }}</p>
                         </div>
-                        <p v-if="pending.error" class="agent-tool-error">{{ pending.error }}</p>
+                        <p v-if="pending.error" class="agent-tool-error">{{ humanizeToolError(pending.error) }}</p>
                         <div v-if="pending.status === 'pending'" class="agent-pending__actions">
                           <button
                             v-if="pending.diffLines?.length"
@@ -502,20 +507,22 @@
                         <span class="agent-state" :class="{ 'is-done': activePlan.status === 'executed', 'is-warn': ['rejected', 'failed'].includes(activePlan.status) }">
                           {{ planStatusLabel(activePlan.status) }}
                         </span>
-                        <span class="agent-plan-card__progress">{{ planDoneCount }}/{{ activePlan.steps.length }}</span>
+                        <span class="agent-plan-card__progress"><MagicNumberTicker :value="planDoneCount" color="var(--ag-muted)" />/{{ activePlan.steps.length }}</span>
                       </header>
+                      <div
+                        v-if="planCurrentStep"
+                        class="agent-plan-step agent-plan-card__current"
+                        :class="[`is-${planCurrentStep.status}`, { 'is-current': true }]"
+                      >
+                        <span class="agent-plan-step__mark">{{ planStepMark(planCurrentStep) }}</span>
+                        <span class="agent-plan-step__title">{{ cleanPlanStepTitle(planCurrentStep.title) }}</span>
+                        <span v-if="planStepHint(planCurrentStep)" class="agent-plan-step__hint">{{ planStepHint(planCurrentStep) }}</span>
+                      </div>
                       <p class="agent-plan-card__hint">{{ $t('agentWorkspace.planCardHint') }}</p>
                       <button type="button" class="agent-btn" @click="openPlanTab()">
                         {{ $t('agentWorkspace.planOpen') }}
                       </button>
                     </article>
-                  </div>
-                </section>
-                <section v-else-if="message.content" class="agent-turn is-agent">
-                  <span class="agent-node is-agent" aria-hidden="true" />
-                  <div class="agent-turn__content">
-                    <div class="agent-turn__meta">{{ agentName }}</div>
-                    <div class="agent-answer" v-html="assistantHtml(message)" />
                   </div>
                 </section>
                 <section v-if="assistantEdits(message).length" class="agent-turn">
@@ -547,7 +554,6 @@
                 </section>
               </template>
             </template>
-
             <section v-if="liveTurn" class="agent-turn">
               <span class="agent-node is-agent" aria-hidden="true" />
               <div class="agent-turn__content">
@@ -556,28 +562,7 @@
                   <summary>{{ $t('agentWorkspace.thinking') }}</summary>
                   <pre>{{ liveThinking }}</pre>
                 </details>
-                <div v-for="(item, index) in liveDisplayEvents" :key="`live-${index}`" class="agent-tool-line">
-                  <div class="agent-tool-head">
-                    <strong>
-                      {{ toolLabel(item.tool_name) }}
-                      <span v-if="item.events.length > 1" class="agent-tool-count">×{{ item.events.length }}</span>
-                    </strong>
-                    <span class="agent-state" :class="toolGroupStateClass(item)">
-                      {{ toolGroupStateLabel(item) }}
-                    </span>
-                  </div>
-                  <template v-if="item.events.length === 1">
-                    <p v-if="item.events[0].output" class="agent-tool-output">{{ toolOutputPreview(item.events[0].tool_name, item.events[0].output) }}</p>
-                    <p v-if="item.events[0].error" class="agent-tool-error">{{ item.events[0].error }}</p>
-                  </template>
-                  <details v-else class="agent-tool-group__outputs">
-                    <summary>{{ $t('agentWorkspace.toolOutputs', { count: item.events.length }) }}</summary>
-                    <template v-for="(toolEvent, toolIndex) in item.events" :key="`live-${index}-tool-${toolIndex}`">
-                      <p v-if="toolEvent.output" class="agent-tool-output">{{ toolOutputPreview(toolEvent.tool_name, toolEvent.output) }}</p>
-                      <p v-if="toolEvent.error" class="agent-tool-error">{{ toolEvent.error }}</p>
-                    </template>
-                  </details>
-                </div>
+                <AgentActivityList :items="liveDisplayEvents" id-prefix="live" />
                 <article
                   v-for="pending in livePendingCards"
                   :key="pending.id"
@@ -595,7 +580,7 @@
                   <div class="agent-pending__meta">
                     <p>{{ pendingExpiresLabel(pending.expires_at) }}</p>
                   </div>
-                  <p v-if="pending.error" class="agent-tool-error">{{ pending.error }}</p>
+                  <p v-if="pending.error" class="agent-tool-error">{{ humanizeToolError(pending.error) }}</p>
                   <div v-if="pending.status === 'pending'" class="agent-pending__actions">
                     <button
                       v-if="pending.diffLines?.length"
@@ -627,8 +612,17 @@
                     <span class="agent-state" :class="{ 'is-done': activePlan.status === 'executed', 'is-warn': ['rejected', 'failed'].includes(activePlan.status) }">
                       {{ planStatusLabel(activePlan.status) }}
                     </span>
-                    <span class="agent-plan-card__progress">{{ planDoneCount }}/{{ activePlan.steps.length }}</span>
+                    <span class="agent-plan-card__progress"><MagicNumberTicker :value="planDoneCount" color="var(--ag-muted)" />/{{ activePlan.steps.length }}</span>
                   </header>
+                  <div
+                    v-if="planCurrentStep"
+                    class="agent-plan-step agent-plan-card__current"
+                    :class="[`is-${planCurrentStep.status}`, { 'is-current': true }]"
+                  >
+                    <span class="agent-plan-step__mark">{{ planStepMark(planCurrentStep) }}</span>
+                    <span class="agent-plan-step__title">{{ cleanPlanStepTitle(planCurrentStep.title) }}</span>
+                    <span v-if="planStepHint(planCurrentStep)" class="agent-plan-step__hint">{{ planStepHint(planCurrentStep) }}</span>
+                  </div>
                   <p class="agent-plan-card__hint">{{ $t('agentWorkspace.planCardHint') }}</p>
                   <button type="button" class="agent-btn" @click="openPlanTab()">
                     {{ $t('agentWorkspace.planOpen') }}
@@ -638,6 +632,13 @@
               </div>
             </section>
           </div>
+        </div>
+          <ChatQuestionMinimap
+            :scroll-container="chatBodyRef"
+            :messages="visibleHistoryMessages"
+            placement="inside"
+            @jump="jumpToAgentPrompt"
+          />
         </div>
 
         <div class="agent-composer">
@@ -653,6 +654,7 @@
               ref="composerInputRef"
               v-model="draft"
               :placeholder="composerPlaceholder"
+              :aria-label="composerPlaceholder"
               :disabled="!activeSession"
               @focus="closeSkillMenu()"
               @keydown="onComposerKeydown"
@@ -687,13 +689,15 @@
                   type="button"
                   class="agent-mode-trigger"
                   :disabled="streaming || !activeSession"
+                  aria-haspopup="menu"
+                  :aria-expanded="modeMenuOpen"
                   @click="toggleModeMenu"
                 >
                   <component :is="currentModeOption.icon" class="agent-mode-trigger__icon" />
                   <span>{{ currentModeOption.title }}</span>
                   <ChevronDownIcon class="agent-mode-trigger__caret" />
                 </button>
-                <div v-if="modeMenuOpen" class="agent-mode-popover" role="menu">
+                <div v-if="modeMenuOpen" class="agent-mode-popover" role="menu" :aria-label="$t('agentWorkspace.modeMenuTitle')">
                   <header class="agent-mode-popover__head">
                     <span>{{ $t('agentWorkspace.modeMenuTitle') }}</span>
                   </header>
@@ -702,6 +706,8 @@
                     :key="option.value"
                     type="button"
                     class="agent-mode-item"
+                    role="menuitemradio"
+                    :aria-checked="option.value === effectiveWriteMode"
                     :class="{ 'is-active': option.value === effectiveWriteMode }"
                     @click="selectWriteMode(option.value)"
                   >
@@ -1060,6 +1066,11 @@ import {
   TaskIcon,
 } from 'tdesign-icons-vue-next'
 import PageTopbar from '@/components/layout/PageTopbar.vue'
+import MagicBlurFade from '@/components/magicui/MagicBlurFade.vue'
+import MagicBorderBeam from '@/components/magicui/MagicBorderBeam.vue'
+import MagicNumberTicker from '@/components/magicui/MagicNumberTicker.vue'
+import AgentActivityList from '@/views/agent/AgentActivityList.vue'
+import ChatQuestionMinimap from '@/components/chat/ChatQuestionMinimap.vue'
 import { useAgentIdentityStore } from '@/stores/agentIdentity'
 import MarkdownEditorAsync from '@/components/markdown/MarkdownEditorAsync'
 import TraceSourceIcon from '@/views/chat/components/TraceSourceIcon.vue'
@@ -1070,6 +1081,7 @@ import SkillCommandMenu from '@/components/SkillCommandMenu.vue'
 import { loadPreference, savePreference } from '@/composables/preferenceStorage'
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
 import { renderMermaidInContainer } from '@/utils/mermaidShared'
+import { AGENT_TOOL_LABEL_KEYS, humanizeToolError } from '@/utils/agentActivityDisplay'
 import {
   createAgentWorkspace,
   createAgentWorkspaceSessionInWorkspace,
@@ -1096,6 +1108,7 @@ import {
   updateAgentPlan,
   type AgentPendingView,
   type AgentPlan,
+  type AgentPlanStep,
   type AgentWorkspace,
   type AgentWorkspaceMessage,
   type AgentWorkspaceSession,
@@ -1388,11 +1401,6 @@ watch(
     }
   },
 )
-function toolOutputPreview(toolName: string, output: unknown): string {
-  const text = String(output || '')
-  if (toolName === 'get_document') return text.split(String.fromCharCode(10))[0] || ''
-  return text.slice(0, 600)
-}
 function syncStatusLabel(status: string): string {
   if (status === 'pending') return t('agentWorkspace.syncPending')
   if (status === 'failed') return t('agentWorkspace.syncFailed')
@@ -1949,7 +1957,7 @@ async function loadMessages() {
     }
     messageEvents.value = map
     await nextTick()
-    scrollChatToBottom()
+    scrollChatToBottom(true)
     maybeResumeTurn()
   } catch (error: unknown) {
     MessagePlugin.error(error instanceof Error ? error.message : t('agentWorkspace.sessionLoadFailed'))
@@ -2365,6 +2373,28 @@ const planReadOnly = computed(() => {
 const planDoneCount = computed(
   () => activePlan.value?.steps.filter((step) => step.status === 'done').length || 0,
 )
+const planCurrentStepIndex = computed(() => {
+  const steps = activePlan.value?.steps || []
+  const active = steps.find((step) => step.status === 'in_progress')
+  if (active) return active.index
+  const next = steps.find((step) => step.status !== 'done')
+  return next ? next.index : -1
+})
+const planCurrentStep = computed(
+  () => activePlan.value?.steps.find((step) => step.index === planCurrentStepIndex.value) || null,
+)
+function planStepMark(step: AgentPlanStep): string {
+  if (step.status === 'done') return '✓'
+  if (step.status === 'blocked') return '!'
+  if (step.status === 'waiting_confirm') return '…'
+  return String(step.index + 1)
+}
+function planStepHint(step: AgentPlanStep): string {
+  if (step.status === 'waiting_confirm') return t('agentWorkspace.planStepWaiting')
+  if (step.status === 'blocked') return t('agentWorkspace.planStepBlocked')
+  if (step.status === 'in_progress') return t('agentWorkspace.planStepInProgress')
+  return ''
+}
 
 function applyPlan(view: AgentPlan | undefined | null) {
   if (!view) return
@@ -2857,7 +2887,8 @@ function riskLabel(level: string): string {
 
 function pendingStateClass(status: string): string {
   if (status === 'applied') return 'is-done'
-  if (status === 'failed' || status === 'expired' || status === 'rejected') return 'is-warn'
+  if (status === 'failed') return 'is-danger'
+  if (status === 'expired' || status === 'rejected') return 'is-warn'
   return ''
 }
 
@@ -3194,6 +3225,15 @@ function scrollChatToBottom(force = false) {
   })
 }
 
+function jumpToAgentPrompt(messageId: string) {
+  const root = chatBodyRef.value
+  if (!root || !messageId) return
+  const el = root.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`)
+  if (!el) return
+  const offset = el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop
+  root.scrollTo({ top: Math.max(0, offset - 12), behavior: 'smooth' })
+}
+
 function openPlanTab() {
   editorCollapsed.value = false
   mergeMode.value = false
@@ -3309,6 +3349,50 @@ function displayEvents(message: AgentWorkspaceMessage): WorkspaceDisplayItem[] {
   return groupWorkspaceEvents(assistantEvents(message))
 }
 
+function messageHasUnfoldableActivity(message: AgentWorkspaceMessage): boolean {
+  return assistantEvents(message).some(
+    (event) => event.type === 'tool_call' && (event.pending || event.success === false),
+  )
+}
+
+function showFoldedActivity(message: AgentWorkspaceMessage): boolean {
+  if (!message.content || message.is_completed === false) return false
+  if (!assistantEvents(message).length) return false
+  if (messageHasUnfoldableActivity(message)) return false
+  if (pendingCardsFor(message).length) return false
+  return true
+}
+
+function formatDurationText(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000))
+  if (seconds < 60) return t('agentWorkspace.durationSeconds', { count: seconds })
+  return t('agentWorkspace.durationMinutes', {
+    minutes: Math.floor(seconds / 60),
+    seconds: seconds % 60,
+  })
+}
+
+function activitySummary(message: AgentWorkspaceMessage): string {
+  const events = assistantEvents(message)
+  const toolCount = events.filter((event) => event.type === 'tool_call').length
+  const parts: string[] = []
+  const duration = Number(message.agent_duration_ms || 0)
+  if (Number.isFinite(duration) && duration > 0) {
+    parts.push(t('agentWorkspace.workedFor', { duration: formatDurationText(duration) }))
+  }
+  if (toolCount > 0) parts.push(t('agentWorkspace.toolSteps', { count: toolCount }))
+  if (!parts.length) parts.push(t('agentWorkspace.activityProcess'))
+  return parts.join(' · ')
+}
+
+function humanizeSystemLine(value: string): string {
+  let text = humanizeToolError(value)
+  for (const [name, key] of Object.entries(AGENT_TOOL_LABEL_KEYS)) {
+    if (text.includes(name)) text = text.split(name).join(t(key))
+  }
+  return text
+}
+
 function assistantEdits(message: AgentWorkspaceMessage) {
   return editResultsFromEvents(assistantEvents(message))
 }
@@ -3354,39 +3438,8 @@ function cleanPlanStepTitle(title: string): string {
 }
 
 function toolLabel(name: string): string {
-  const map: Record<string, string> = {
-    use_skill: t('agentWorkspace.toolUseSkill'),
-    submit_plan: t('agentWorkspace.toolSubmitPlan'),
-    update_plan_progress: t('agentWorkspace.toolUpdatePlanProgress'),
-    list_documents: t('agentWorkspace.toolListDocuments'),
-    list_folders: t('agentWorkspace.toolListFolders'),
-    get_document: t('agentWorkspace.toolGetDocument'),
-    search_documents: t('agentWorkspace.toolSearchDocuments'),
-    web_search: t('agentWorkspace.toolWebSearch'),
-    web_fetch: t('agentWorkspace.toolWebFetch'),
-    extract_knowledge_points: t('agentWorkspace.toolExtractPoints'),
-    edit_document_section: t('agentWorkspace.toolEditSection'),
-    create_document: t('agentWorkspace.toolCreateDocument'),
-    split_document: t('agentWorkspace.toolSplitDocument'),
-    merge_documents: t('agentWorkspace.toolMergeDocuments'),
-    delete_document: t('agentWorkspace.toolDeleteDocument'),
-    restore_document: t('agentWorkspace.toolRestoreDocument'),
-    overwrite_document: t('agentWorkspace.toolOverwriteDocument'),
-    revert_document: t('agentWorkspace.toolRevertDocument'),
-  }
-  return map[name] || name
-}
-
-function toolGroupStateLabel(group: WorkspaceToolGroup): string {
-  if (group.events.some((event) => event.pending)) return t('agentWorkspace.toolPending')
-  if (group.events.some((event) => event.success === false)) return t('agentWorkspace.toolFailed')
-  return t('agentWorkspace.toolDone')
-}
-
-function toolGroupStateClass(group: WorkspaceToolGroup): string {
-  if (group.events.some((event) => event.pending)) return ''
-  if (group.events.some((event) => event.success === false)) return 'is-warn'
-  return 'is-done'
+  const key = AGENT_TOOL_LABEL_KEYS[name]
+  return key ? t(key) : name
 }
 
 function versionSourceLabel(version: DocVersion): string {
@@ -3728,9 +3781,11 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-bar-btn:hover {
-  background: var(--ag-selection);
-  color: var(--ag-accent);
+@media (hover: hover) and (pointer: fine) {
+  .agent-bar-btn:hover {
+    background: var(--ag-selection);
+    color: var(--ag-accent);
+  }
 }
 
 .agent-bar-btn.is-on {
@@ -3750,10 +3805,12 @@ html[theme-mode="dark"] .agent-page {
   color: var(--ag-accent-ink);
 }
 
-.agent-bar-btn.is-primary:hover {
-  border-color: var(--ag-accent-emphasis);
-  background: color-mix(in srgb, var(--ag-accent-emphasis) 88%, var(--ag-ink));
-  color: var(--ag-accent-ink);
+@media (hover: hover) and (pointer: fine) {
+  .agent-bar-btn.is-primary:hover {
+    border-color: var(--ag-accent-emphasis);
+    background: color-mix(in srgb, var(--ag-accent-emphasis) 88%, var(--ag-ink));
+    color: var(--ag-accent-ink);
+  }
 }
 
 .agent-bar-sep {
@@ -3806,9 +3863,11 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-icon-btn:hover {
-  background: var(--ag-selection);
-  color: var(--ag-accent);
+@media (hover: hover) and (pointer: fine) {
+  .agent-icon-btn:hover {
+    background: var(--ag-selection);
+    color: var(--ag-accent);
+  }
 }
 
 /* document tree */
@@ -3844,9 +3903,14 @@ html[theme-mode="dark"] .agent-page {
   background: var(--ag-border-soft);
 }
 
-.agent-tree__split:hover::after,
 .agent-tree__split:focus-visible::after {
   background: var(--ag-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-tree__split:hover::after {
+    background: var(--ag-accent);
+  }
 }
 
 .agent-workspaces {
@@ -3912,9 +3976,14 @@ html[theme-mode="dark"] .agent-page {
   opacity: 0;
 }
 
-.agent-workspace__row:hover > .agent-icon-btn,
 .agent-workspace__row:focus-within > .agent-icon-btn {
   opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-workspace__row:hover > .agent-icon-btn {
+    opacity: 1;
+  }
 }
 
 .agent-session-item {
@@ -3957,9 +4026,14 @@ html[theme-mode="dark"] .agent-page {
   opacity: 0;
 }
 
-.agent-session-item:hover .agent-session-item__more,
 .agent-session-item:focus-within .agent-session-item__more {
   opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-session-item:hover .agent-session-item__more {
+    opacity: 1;
+  }
 }
 
 @media (hover: none) {
@@ -4004,9 +4078,11 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-kb-option:hover {
-  border-color: var(--ag-accent);
-  color: var(--ag-accent);
+@media (hover: hover) and (pointer: fine) {
+  .agent-kb-option:hover {
+    border-color: var(--ag-accent);
+    color: var(--ag-accent);
+  }
 }
 
 .agent-kb-option.is-selected {
@@ -4060,9 +4136,11 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-tree__row:hover {
-  background: var(--ag-hover);
-  color: var(--ag-ink);
+@media (hover: hover) and (pointer: fine) {
+  .agent-tree__row:hover {
+    background: var(--ag-hover);
+    color: var(--ag-ink);
+  }
 }
 
 .agent-tree__row.is-folder {
@@ -4178,17 +4256,23 @@ html[theme-mode="dark"] .agent-page {
 }
 
 /* Slider stays hidden until the pointer is over the tab strip. */
-.agent-tabs:hover .agent-tabs__scroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ag-border-soft) transparent;
+@media (hover: hover) and (pointer: fine) {
+  .agent-tabs:hover .agent-tabs__scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ag-border-soft) transparent;
+  }
 }
 
-.agent-tabs:hover .agent-tabs__scroll::-webkit-scrollbar-thumb {
-  background: var(--ag-border-soft);
+@media (hover: hover) and (pointer: fine) {
+  .agent-tabs:hover .agent-tabs__scroll::-webkit-scrollbar-thumb {
+    background: var(--ag-border-soft);
+  }
 }
 
-.agent-tabs:hover .agent-tabs__scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--ag-accent);
+@media (hover: hover) and (pointer: fine) {
+  .agent-tabs:hover .agent-tabs__scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--ag-accent);
+  }
 }
 
 .agent-tab {
@@ -4253,15 +4337,22 @@ html[theme-mode="dark"] .agent-page {
   transition: opacity 0.1s ease, background 0.1s ease;
 }
 
-.agent-tab:hover .agent-tab__close,
 .agent-tab.is-active .agent-tab__close {
   opacity: 0.75;
 }
 
-.agent-tab__close:hover {
-  background: var(--ag-selection);
-  color: var(--ag-ink);
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .agent-tab:hover .agent-tab__close {
+    opacity: 0.75;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-tab__close:hover {
+    background: var(--ag-selection);
+    color: var(--ag-ink);
+    opacity: 1;
+  }
 }
 
 .agent-tab__dirty {
@@ -4430,11 +4521,18 @@ html[theme-mode="dark"] .agent-page {
   background: var(--ag-border-soft);
 }
 
-.agent-divider:hover::after,
 .agent-divider:focus-visible::after {
   left: -1px;
   width: 3px;
   background: var(--ag-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-divider:hover::after {
+    left: -1px;
+    width: 3px;
+    background: var(--ag-accent);
+  }
 }
 
 /* agent chat */
@@ -4496,9 +4594,18 @@ html[theme-mode="dark"] .agent-page {
   gap: 2px;
 }
 
+.agent-chat__stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .agent-chat__body {
   flex: 1;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 0;
 }
@@ -4508,7 +4615,7 @@ html[theme-mode="dark"] .agent-page {
   display: flex;
   flex-direction: column;
   gap: 19px;
-  padding: 18px 16px 24px 42px;
+  padding: 18px 36px 24px 42px;
 }
 
 .agent-timeline::before {
@@ -4528,6 +4635,20 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-turn {
   position: relative;
+}
+
+.agent-activity {
+  margin: 0 0 4px;
+}
+
+.agent-activity__summary {
+  color: var(--ag-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.agent-activity__body {
+  margin-top: 8px;
 }
 
 .agent-node {
@@ -4602,6 +4723,7 @@ html[theme-mode="dark"] .agent-page {
   color: var(--ag-ink);
   font-size: 14px;
   line-height: 1.65;
+  overflow-wrap: anywhere;
 }
 
 .agent-node__head {
@@ -4783,8 +4905,10 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-btn:hover {
-  background: var(--ag-selection);
+@media (hover: hover) and (pointer: fine) {
+  .agent-btn:hover {
+    background: var(--ag-selection);
+  }
 }
 
 .agent-btn.is-primary {
@@ -4794,8 +4918,10 @@ html[theme-mode="dark"] .agent-page {
   font-weight: 600;
 }
 
-.agent-btn.is-primary:hover {
-  background: color-mix(in srgb, var(--ag-accent-emphasis) 88%, var(--ag-ink));
+@media (hover: hover) and (pointer: fine) {
+  .agent-btn.is-primary:hover {
+    background: color-mix(in srgb, var(--ag-accent-emphasis) 88%, var(--ag-ink));
+  }
 }
 
 .agent-btn.is-danger {
@@ -4803,9 +4929,11 @@ html[theme-mode="dark"] .agent-page {
   color: var(--ag-danger);
 }
 
-.agent-btn.is-danger:hover {
-  border-color: var(--ag-danger);
-  background: var(--ag-danger-soft);
+@media (hover: hover) and (pointer: fine) {
+  .agent-btn.is-danger:hover {
+    border-color: var(--ag-danger);
+    background: var(--ag-danger-soft);
+  }
 }
 
 .agent-composer {
@@ -4817,7 +4945,7 @@ html[theme-mode="dark"] .agent-page {
 .agent-composer__box {
   position: relative;
   border: 1px solid var(--ag-border);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--ag-paper);
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
@@ -4851,7 +4979,7 @@ html[theme-mode="dark"] .agent-page {
   height: 64px;
   padding: 10px 12px 4px;
   border: 0;
-  border-radius: 6px 6px 0 0;
+  border-radius: 4px 4px 0 0;
   outline: 0;
   resize: none;
   background: transparent;
@@ -4899,9 +5027,11 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-composer__skill:hover {
-  color: var(--ag-ink);
-  background: var(--ag-selection);
+@media (hover: hover) and (pointer: fine) {
+  .agent-composer__skill:hover {
+    color: var(--ag-ink);
+    background: var(--ag-selection);
+  }
 }
 
 .agent-composer__skill.is-on {
@@ -4953,9 +5083,11 @@ html[theme-mode="dark"] .agent-page {
   min-width: 0;
 }
 
-.agent-mode-trigger:hover {
-  color: var(--ag-ink);
-  background: var(--ag-selection);
+@media (hover: hover) and (pointer: fine) {
+  .agent-mode-trigger:hover {
+    color: var(--ag-ink);
+    background: var(--ag-selection);
+  }
 }
 
 .agent-mode-trigger:disabled {
@@ -4980,7 +5112,7 @@ html[theme-mode="dark"] .agent-page {
   padding: 6px;
   background: var(--ag-raised);
   border: 1px solid var(--ag-border);
-  border-radius: 6px;
+  border-radius: 4px;
   box-shadow: 0 14px 34px rgb(0 0 0 / 22%);
 }
 
@@ -5009,9 +5141,14 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-mode-item:hover,
 .agent-mode-item.is-active {
   background: var(--ag-selection);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-mode-item:hover {
+    background: var(--ag-selection);
+  }
 }
 
 .agent-mode-item__icon {
@@ -5050,7 +5187,7 @@ html[theme-mode="dark"] .agent-page {
 .agent-foot-model {
   flex: 1 1 0;
   min-width: 80px;
-  max-width: 220px;
+  max-width: 240px;
 }
 
 .agent-foot-model :deep(.selected-model__raw) {
@@ -5172,7 +5309,7 @@ html[theme-mode="dark"] .agent-page {
 
 .agent-plan-card {
   border: 1px solid var(--ag-border-soft);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -5232,11 +5369,22 @@ html[theme-mode="dark"] .agent-page {
   font-size: 12px;
 }
 
+.agent-plan-pane__progress {
+  color: var(--ag-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .agent-plan-pane__actions {
+  flex: none;
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.agent-plan-pane__actions .agent-btn {
+  white-space: nowrap;
 }
 
 .agent-plan-pane__stale {
@@ -5246,25 +5394,52 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-plan-steps {
+  padding: 6px 12px 8px;
+  border-bottom: 1px solid var(--ag-border-soft);
+}
+
+.agent-plan-steps__summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ag-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.agent-plan-steps__progress {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-plan-steps__list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--ag-border-soft);
-  max-height: 160px;
-  overflow: auto;
+  gap: 2px;
+  margin-top: 6px;
 }
 
 .agent-plan-step {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
+  padding: 2px 6px;
+  border-radius: 3px;
   font-size: 13px;
+  line-height: 1.5;
+}
+
+.agent-plan-step.is-current {
+  background: var(--ag-selection);
+  color: var(--ag-ink);
+  font-weight: 600;
 }
 
 .agent-plan-step__mark {
+  flex: none;
   width: 18px;
   height: 18px;
+  margin-top: 1px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5284,20 +5459,36 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-plan-step.is-waiting_confirm .agent-plan-step__mark {
-  color: var(--ag-warn);
-  border-color: var(--ag-warn);
+  color: var(--ag-warning);
+  border-color: var(--ag-warning);
+}
+
+.agent-plan-step.is-in_progress .agent-plan-step__mark {
+  color: var(--ag-accent);
+  border-color: var(--ag-accent);
 }
 
 .agent-plan-step__title {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .agent-plan-step__hint {
-  margin-left: auto;
+  flex: none;
   color: var(--ag-muted);
   font-size: 12px;
+  white-space: nowrap;
+}
+
+.agent-plan-card__current {
+  margin: 0;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .agent-plan-pane__editor {
@@ -5350,9 +5541,11 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-diff-pane__close:hover {
-  background: var(--ag-selection);
-  color: var(--ag-ink);
+@media (hover: hover) and (pointer: fine) {
+  .agent-diff-pane__close:hover {
+    background: var(--ag-selection);
+    color: var(--ag-ink);
+  }
 }
 
 .agent-diff-pane__body {
@@ -5377,12 +5570,16 @@ html[theme-mode="dark"] .agent-page {
   color: var(--ag-danger);
 }
 
-.agent-send.is-stop:hover {
-  background: var(--ag-danger-soft);
+@media (hover: hover) and (pointer: fine) {
+  .agent-send.is-stop:hover {
+    background: var(--ag-danger-soft);
+  }
 }
 
-.agent-send:hover {
-  background: color-mix(in srgb, var(--ag-accent-emphasis) 88%, var(--ag-ink));
+@media (hover: hover) and (pointer: fine) {
+  .agent-send:hover {
+    background: color-mix(in srgb, var(--ag-accent-emphasis) 88%, var(--ag-ink));
+  }
 }
 
 .agent-restore {
@@ -5476,7 +5673,7 @@ html[theme-mode="dark"] .agent-page {
   display: grid;
   place-items: center;
   border: 1px solid var(--ag-border-soft);
-  border-radius: 8px;
+  border-radius: 4px;
   color: var(--ag-accent);
 }
 
@@ -5486,7 +5683,7 @@ html[theme-mode="dark"] .agent-page {
 }
 
 .agent-chat__empty p {
-  max-width: 260px;
+  max-width: 340px;
   margin: 0;
   line-height: 1.6;
 }
@@ -5526,36 +5723,6 @@ html[theme-mode="dark"] .agent-page {
   border-radius: 0;
 }
 
-.agent-tool-line {
-  max-width: 70%;
-  padding: 8px 10px;
-  margin: 0 auto 10px 0;
-  background: var(--ag-paper);
-  border: 1px solid var(--ag-border-soft);
-  border-radius: 3px;
-}
-
-.agent-tool-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-}
-
-.agent-tool-head strong {
-  color: var(--ag-ink);
-}
-
-.agent-tool-output {
-  max-height: 180px;
-  margin: 6px 0 0;
-  overflow: auto;
-  color: var(--ag-body);
-  font-size: 13px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .agent-tool-error {
   margin: 6px 0 0;
   color: var(--ag-danger);
@@ -5563,25 +5730,14 @@ html[theme-mode="dark"] .agent-page {
   white-space: pre-wrap;
 }
 
-.agent-tool-count {
-  margin-left: 4px;
-  color: var(--ag-body);
-  font-size: 12px;
-}
-
-.agent-tool-group__outputs {
-  margin-top: 6px;
-  color: var(--ag-body);
-  font-size: 13px;
-}
-
-.agent-tool-group__outputs summary {
-  cursor: pointer;
-}
-
 .agent-state.is-warn {
   background: var(--ag-warning-soft);
   color: var(--ag-warning);
+}
+
+.agent-state.is-danger {
+  background: var(--ag-danger-soft);
+  color: var(--ag-danger);
 }
 
 .agent-answer {
@@ -5704,12 +5860,20 @@ html[theme-mode="dark"] .agent-page {
 }
 
 :global(.t-select__dropdown.agent-model-popup) {
+  background: transparent;
+  border: 0;
+}
+
+:global(.t-select__dropdown.agent-model-popup .t-popup__content) {
+  box-sizing: border-box;
   background: var(--w-agent-surface, #ffffff);
   border: 1px solid var(--w-agent-border, var(--w-accent-agent, #0f4a85));
 }
 
-:global(.agent-model-popup .t-select-option:hover) {
-  background: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 7%, var(--w-agent-surface, #ffffff));
+@media (hover: hover) and (pointer: fine) {
+  :global(.agent-model-popup .t-select-option:hover) {
+    background: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 7%, var(--w-agent-surface, #ffffff));
+  }
 }
 
 :global(.agent-model-popup .t-select-option.t-is-selected) {
@@ -5729,13 +5893,15 @@ html[theme-mode="dark"] .agent-page {
   --td-brand-color-light: #194fb1;
 }
 
-:global(html[theme-mode="dark"] .t-select__dropdown.agent-model-popup) {
+:global(html[theme-mode="dark"] .t-select__dropdown.agent-model-popup .t-popup__content) {
   background: #151b23;
   border-color: #b7bdc8;
 }
 
-:global(html[theme-mode="dark"] .agent-model-popup .t-select-option:hover) {
-  background: #212830;
+@media (hover: hover) and (pointer: fine) {
+  :global(html[theme-mode="dark"] .agent-model-popup .t-select-option:hover) {
+    background: #212830;
+  }
 }
 
 :global(html[theme-mode="dark"] .agent-model-popup .t-select-option.t-is-selected) {
@@ -6185,14 +6351,18 @@ html[theme-mode="dark"] .agent-page {
   cursor: pointer;
 }
 
-.agent-session-menu button:hover {
-  background: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 10%, var(--w-agent-surface, #ffffff));
-  color: var(--w-accent-agent, #0f4a85);
+@media (hover: hover) and (pointer: fine) {
+  .agent-session-menu button:hover {
+    background: color-mix(in srgb, var(--w-accent-agent, #0f4a85) 10%, var(--w-agent-surface, #ffffff));
+    color: var(--w-accent-agent, #0f4a85);
+  }
 }
 
-.agent-session-menu button.is-danger:hover {
-  background: rgba(181, 32, 13, 0.08);
-  color: #b5200d;
+@media (hover: hover) and (pointer: fine) {
+  .agent-session-menu button.is-danger:hover {
+    background: rgba(181, 32, 13, 0.08);
+    color: #b5200d;
+  }
 }
 
 :global(html[theme-mode="dark"] .agent-session-menu) {
@@ -6205,8 +6375,54 @@ html[theme-mode="dark"] .agent-page {
   color: #ffffff;
 }
 
-:global(html[theme-mode="dark"] .agent-session-menu button:hover) {
-  background: rgba(116, 185, 255, 0.16);
-  color: #74b9ff;
+@media (hover: hover) and (pointer: fine) {
+  :global(html[theme-mode="dark"] .agent-session-menu button:hover) {
+    background: rgba(116, 185, 255, 0.16);
+    color: #74b9ff;
+  }
+}
+
+.agent-btn,
+.agent-icon-btn,
+.agent-bar-btn,
+.agent-send,
+.agent-mode-trigger,
+.agent-composer__skill {
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.agent-btn:not(:disabled):active,
+.agent-icon-btn:not(:disabled):active,
+.agent-bar-btn:not(:disabled):active,
+.agent-send:not(:disabled):active,
+.agent-mode-trigger:not(:disabled):active,
+.agent-composer__skill:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.agent-new-session-beam {
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-btn,
+  .agent-icon-btn,
+  .agent-bar-btn,
+  .agent-send,
+  .agent-mode-trigger,
+  .agent-composer__skill,
+  .agent-tab__close,
+  .agent-composer__box {
+    transition: none;
+  }
+
+  .agent-btn:not(:disabled):active,
+  .agent-icon-btn:not(:disabled):active,
+  .agent-bar-btn:not(:disabled):active,
+  .agent-send:not(:disabled):active,
+  .agent-mode-trigger:not(:disabled):active,
+  .agent-composer__skill:not(:disabled):active {
+    transform: none;
+  }
 }
 </style>

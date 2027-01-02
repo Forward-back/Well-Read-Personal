@@ -590,15 +590,17 @@ async function importSelected() {
 .gen-layout {
   display: grid;
   grid-template-columns: 38% minmax(0, 1fr);
-  gap: 24px;
+  grid-template-rows: auto auto auto;
+  column-gap: 24px;
   align-items: stretch;
   margin-top: 20px;
 }
 
 .gen-select,
 .gen-result {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: 1 / span 3;
+  grid-template-rows: subgrid;
   min-width: 0;
   min-height: 0;
 }
@@ -615,6 +617,7 @@ async function importSelected() {
   display: flex;
   flex: 1;
   flex-direction: column;
+  grid-row: 3;
 }
 
 .gen-doclist {
@@ -819,6 +822,16 @@ async function importSelected() {
 @media (max-width: 960px) {
   .gen-layout {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    row-gap: 16px;
+  }
+
+  .gen-select,
+  .gen-result {
+    display: flex;
+    flex-direction: column;
+    grid-row: auto;
+    grid-template-rows: none;
   }
 
   .gen-toolbar {

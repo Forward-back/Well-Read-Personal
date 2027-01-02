@@ -50,15 +50,15 @@
             <!-- 复制和添加到知识库按钮 - 非 Agent 模式下显示 -->
             <div v-if="answerFullyRendered && (content || session.content)" class="answer-toolbar">
                 <t-button size="small" variant="outline" shape="round" @click.stop="handleCopyAnswer"
-                    :title="$t('agent.copy')">
+                    :title="$t('agent.copy')" :aria-label="$t('agent.copy')">
                     <t-icon name="copy" />
                 </t-button>
                 <t-button size="small" variant="outline" shape="round" @click.stop="handleAddToKnowledge"
-                    :title="$t('agent.addToKnowledgeBase')">
+                    :title="$t('agent.addToKnowledgeBase')" :aria-label="$t('agent.addToKnowledgeBase')">
                     <t-icon name="bookmark-add" />
                 </t-button>
                 <t-button v-if="reviewCandidates.length" size="small" variant="outline" shape="round"
-                    @click.stop="openReviewSave" :title="$t('review.saveFromAnswer')">
+                    @click.stop="openReviewSave" :title="$t('review.saveFromAnswer')" :aria-label="$t('review.saveFromAnswer')">
                     <t-icon name="star" />
                 </t-button>
                 <!-- Fallback 提示图标 -->
@@ -530,8 +530,16 @@ onBeforeUnmount(() => {
     border: 0.5px solid var(--td-component-stroke);
     transition: transform 0.2s ease;
 
-    &:hover {
-        transform: scale(1.02);
+    @media (hover: hover) and (pointer: fine) {
+        &:hover {
+            transform: scale(1.02);
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ai-markdown-img {
+        transition: none;
     }
 }
 

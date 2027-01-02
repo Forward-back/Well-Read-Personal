@@ -417,15 +417,16 @@
               </div>
               <div v-if="answerFullyRendered && event.done" class="answer-toolbar">
                 <t-button size="small" variant="outline" shape="round" @click.stop="handleCopyAnswer(event)"
-                  :title="$t('agent.copy')">
+                  :title="$t('agent.copy')" :aria-label="$t('agent.copy')">
                   <t-icon name="copy" />
                 </t-button>
                 <t-button size="small" variant="outline" shape="round" @click.stop="handleAddToKnowledge(event)"
-                  :title="$t('agent.addToKnowledgeBase')">
+                  :title="$t('agent.addToKnowledgeBase')" :aria-label="$t('agent.addToKnowledgeBase')">
                   <t-icon name="bookmark-add" />
                 </t-button>
                 <t-tooltip v-if="session.is_fallback" :content="$t('chat.fallbackHint')" placement="top">
-                  <t-button size="small" variant="outline" shape="round" class="fallback-icon-btn">
+                  <t-button size="small" variant="outline" shape="round" class="fallback-icon-btn"
+                    :aria-label="$t('chat.fallbackHint')">
                     <t-icon name="info-circle" />
                   </t-button>
                 </t-tooltip>
@@ -3282,7 +3283,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
         background: var(--td-bg-color-secondarycontainer);
         padding: 2px 5px;
         border-radius: 3px;
-        font-size: 11px;
+        font-size: 12px;
         color: var(--td-brand-color);
         font-weight: 500;
       }
@@ -3374,7 +3375,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
     border-radius: 4px;
     background: var(--stream-brand-10);
     color: color-mix(in srgb, var(--td-brand-color) 80%, var(--td-text-color-secondary));
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     white-space: nowrap;
     flex-shrink: 0;
@@ -3678,7 +3679,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
     padding: 0 4px;
 
     .fallback-label {
-      font-size: 11px;
+      font-size: 12px;
       color: var(--td-text-color-secondary);
       font-weight: 500;
       line-height: 1.5;
@@ -3696,7 +3697,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
 
     .detail-output {
       font-family: var(--app-font-family-mono);
-      font-size: 11px;
+      font-size: 12px;
       color: var(--td-text-color-primary);
       padding: 12px;
       margin: 0;

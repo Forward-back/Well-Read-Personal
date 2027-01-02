@@ -44,12 +44,7 @@
           <div class="tool-event">
             <div
               class="action-card rag-trace-card"
-              role="button"
-              tabindex="0"
-              :aria-expanded="ragTimelineExpanded"
               @click="ragTimelineExpanded = !ragTimelineExpanded"
-              @keydown.enter="ragTimelineExpanded = !ragTimelineExpanded"
-              @keydown.space.prevent="ragTimelineExpanded = !ragTimelineExpanded"
             >
               <div class="action-header no-results">
                 <div class="action-title">
@@ -96,10 +91,18 @@
                   >
                     <t-icon name="file-copy" size="14px" />
                   </button>
-                  <t-icon
-                    class="rag-stage-chevron"
-                    :name="ragTimelineExpanded ? 'chevron-up' : 'chevron-down'"
-                  />
+                  <button
+                    type="button"
+                    class="rag-stage-toggle"
+                    :aria-expanded="ragTimelineExpanded"
+                    :aria-label="t('chat.ragProcessTitle')"
+                    @click.stop="ragTimelineExpanded = !ragTimelineExpanded"
+                  >
+                    <t-icon
+                      class="rag-stage-chevron"
+                      :name="ragTimelineExpanded ? 'chevron-up' : 'chevron-down'"
+                    />
+                  </button>
                 </div>
               </div>
               <div v-if="ragTimelineExpanded" class="rag-trace-body">
@@ -1314,7 +1317,7 @@ onBeforeUnmount(() => {
   position: relative;
   padding-left: 0;
   margin-top: 0;
-  margin-left: 10px;
+  margin-left: 0;
 }
 
 .tree-children-expanded {
@@ -1323,14 +1326,14 @@ onBeforeUnmount(() => {
 
 .tree-child {
   position: relative;
-  padding-left: 42px;
+  padding-left: 0;
   padding-bottom: 0;
   margin-bottom: 18px;
 
   &::before {
     content: '';
     position: absolute;
-    left: 9px;
+    left: -10px;
     top: 22px;
     bottom: -18px;
     width: 0;
@@ -1372,7 +1375,7 @@ onBeforeUnmount(() => {
   .action-header {
     display: flex;
     align-items: center;
-    min-height: 24px;
+    min-height: 32px;
     padding: 0;
     cursor: pointer;
     user-select: none;
@@ -1398,8 +1401,8 @@ onBeforeUnmount(() => {
 
   .action-title-icon {
     position: absolute;
-    left: -42px;
-    top: 3px;
+    left: -28px;
+    top: 7px;
     width: 18px;
     height: 18px;
     flex-shrink: 0;
@@ -1436,7 +1439,7 @@ onBeforeUnmount(() => {
     border: 0;
     background: transparent;
     cursor: pointer;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--td-warning-color);
     border-radius: 4px;
@@ -1497,11 +1500,38 @@ onBeforeUnmount(() => {
     opacity: 1;
   }
 
+  .rag-stage-toggle {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-left: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--td-text-color-placeholder);
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--td-brand-color);
+      outline-offset: 1px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in srgb, var(--td-text-color-primary) 6%, transparent);
+      }
+    }
+  }
+
   .rag-stage-chevron {
     flex-shrink: 0;
-    margin-left: 4px;
+    margin-left: 0;
     font-size: 14px;
-    color: var(--td-text-color-placeholder);
+    color: inherit;
   }
 
   .rag-trace-body {
@@ -1513,7 +1543,7 @@ onBeforeUnmount(() => {
     margin: 10px 0 4px;
     padding-top: 8px;
     border-top: 1px solid var(--td-component-stroke);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.5px;
     color: var(--td-text-color-placeholder);
@@ -1623,7 +1653,7 @@ onBeforeUnmount(() => {
 
     .rank {
       color: var(--td-text-color-placeholder);
-      font-size: 11px;
+      font-size: 12px;
       text-align: center;
     }
 
@@ -1633,7 +1663,7 @@ onBeforeUnmount(() => {
       gap: 5px;
       font-variant-numeric: tabular-nums;
       color: var(--td-text-color-secondary);
-      font-size: 11px;
+      font-size: 12px;
     }
 
     .score-bar {
@@ -1678,7 +1708,7 @@ onBeforeUnmount(() => {
       text-overflow: ellipsis;
       white-space: nowrap;
       color: var(--td-text-color-placeholder);
-      font-size: 11px;
+      font-size: 12px;
     }
   }
 
@@ -1722,7 +1752,7 @@ onBeforeUnmount(() => {
     padding: 0 6px;
     border-radius: 4px;
     background: var(--td-bg-color-secondarycontainer);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     line-height: 1.7;
     color: var(--td-text-color-secondary);
@@ -1747,7 +1777,7 @@ onBeforeUnmount(() => {
   .rag-trace-dur {
     text-align: right;
     color: var(--td-text-color-secondary);
-    font-size: 11px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }

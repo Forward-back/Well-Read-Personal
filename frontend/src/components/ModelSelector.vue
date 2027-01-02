@@ -9,7 +9,7 @@
       :loading="loading"
       :status="status"
       :clearable="clearable"
-      :popup-props="popupClassName ? { overlayClassName: popupClassName } : undefined"
+      :popup-props="popupProps"
       filterable
       style="width: 100%;"
     >
@@ -117,6 +117,13 @@ const placeholderText = computed(() => {
   return props.placeholder || t('model.selectModelPlaceholder')
 })
 
+// TDesign widens the dropdown to the widest option; pin it to the trigger so
+// both right edges line up.
+const popupProps = computed(() => ({
+  ...(props.popupClassName ? { overlayClassName: props.popupClassName } : {}),
+  overlayInnerStyle: (triggerEl: HTMLElement) => ({ width: `${triggerEl.offsetWidth}px` }),
+}))
+
 const modelDisplayName = (model: ModelConfig) => {
   const displayName = model.display_name?.trim()
   return displayName || model.name
@@ -203,12 +210,16 @@ onMounted(() => {
 <style lang="less" scoped>
 .model-selector {
   width: 100%;
+
+  :deep(.t-input__inner) {
+    caret-color: transparent;
+  }
 }
 
 .model-option {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   
   .model-icon {
     font-size: 14px;

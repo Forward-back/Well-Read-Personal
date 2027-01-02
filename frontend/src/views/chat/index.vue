@@ -8,82 +8,84 @@
                 <ChatHeader :session="currentSession" />
             </template>
         </PageTopbar>
-        <div class="chat_thread">
-            <div ref="scrollContainer" class="chat_scroll_box" @scroll="handleScroll">
-                <div class="msg_list" :class="{ 'is-embedded': embeddedMode }">
-                    <!-- 消息列表骨架屏 -->
-                    <div v-if="historyLoading && messagesList.length === 0" class="msg-skeleton-list">
-                        <div class="msg-skeleton msg-skeleton-user">
-                            <t-skeleton animation="gradient"
-                                :row-col="[{ width: '45%', height: '36px', type: 'rect' }]" />
+        <div class="chat_body">
+            <div class="chat_thread">
+                <div ref="scrollContainer" class="chat_scroll_box" @scroll="handleScroll">
+                    <div class="msg_list" :class="{ 'is-embedded': embeddedMode }">
+                        <!-- 消息列表骨架屏 -->
+                        <div v-if="historyLoading && messagesList.length === 0" class="msg-skeleton-list">
+                            <div class="msg-skeleton msg-skeleton-user">
+                                <t-skeleton animation="gradient"
+                                    :row-col="[{ width: '45%', height: '36px', type: 'rect' }]" />
+                            </div>
+                            <div class="msg-skeleton msg-skeleton-bot">
+                                <t-skeleton animation="gradient"
+                                    :row-col="[{ width: '80%', height: '16px' }, { width: '100%', height: '16px' }, { width: '60%', height: '16px' }]" />
+                            </div>
+                            <div class="msg-skeleton msg-skeleton-user">
+                                <t-skeleton animation="gradient"
+                                    :row-col="[{ width: '35%', height: '36px', type: 'rect' }]" />
+                            </div>
+                            <div class="msg-skeleton msg-skeleton-bot">
+                                <t-skeleton animation="gradient"
+                                    :row-col="[{ width: '70%', height: '16px' }, { width: '90%', height: '16px' }]" />
+                            </div>
                         </div>
-                        <div class="msg-skeleton msg-skeleton-bot">
-                            <t-skeleton animation="gradient"
-                                :row-col="[{ width: '80%', height: '16px' }, { width: '100%', height: '16px' }, { width: '60%', height: '16px' }]" />
-                        </div>
-                        <div class="msg-skeleton msg-skeleton-user">
-                            <t-skeleton animation="gradient"
-                                :row-col="[{ width: '35%', height: '36px', type: 'rect' }]" />
-                        </div>
-                        <div class="msg-skeleton msg-skeleton-bot">
-                            <t-skeleton animation="gradient"
-                                :row-col="[{ width: '70%', height: '16px' }, { width: '90%', height: '16px' }]" />
-                        </div>
-                    </div>
-                    <!--
-                  关键：必须用 session.id 作为 key，不能用 v-for 的索引。
-                  向上滚动加载历史时会插入一批消息（push/unshift）到列表，
-                  若用索引作 key 会让所有已渲染消息的 key 漂移，触发整个列表的销毁重建
-                  （botmsg / AgentStreamDisplay 全部重新挂载、markdown 重新渲染），
-                  这是历史加载时白屏 + layout shift 蔓延到 session 列表的根因。
-                  仅对极少数尚未拿到 id 的本地占位消息 fallback 到 role+created_at+index。
-                -->
-                    <div v-for="(session, index) in messagesList"
-                        :key="session.id || `${session.role}-${session.created_at}-${index}`" class="msg-item-wrapper"
-                        :class="{ 'is-steer-prefix': session.steerForked, 'is-empty-segment': session.role === 'assistant' && !shouldRenderAssistantMessage(session) }">
-                        <MessageTimestamp v-if="shouldShowConversationTimestamp(messagesList, index)"
-                            :value="session.created_at" />
+                        <!--
+                      关键：必须用 session.id 作为 key，不能用 v-for 的索引。
+                      向上滚动加载历史时会插入一批消息（push/unshift）到列表，
+                      若用索引作 key 会让所有已渲染消息的 key 漂移，触发整个列表的销毁重建
+                      （botmsg / AgentStreamDisplay 全部重新挂载、markdown 重新渲染），
+                      这是历史加载时白屏 + layout shift 蔓延到 session 列表的根因。
+                      仅对极少数尚未拿到 id 的本地占位消息 fallback 到 role+created_at+index。
+                    -->
+                        <div v-for="(session, index) in messagesList"
+                            :key="session.id || `${session.role}-${session.created_at}-${index}`" class="msg-item-wrapper"
+                            :class="{ 'is-steer-prefix': session.steerForked, 'is-empty-segment': session.role === 'assistant' && !shouldRenderAssistantMessage(session) }">
+                            <MessageTimestamp v-if="shouldShowConversationTimestamp(messagesList, index)"
+                                :value="session.created_at" />
 
-                        <div v-if="session.role == 'user'" class="message-row"
-                            :data-message-id="session.id || undefined"
-                            :class="{ 'is-minimap-target': session.id && session.id === minimapTargetId }">
-                            <usermsg :content="session.content" :mentioned_items="session.mentioned_items"
-                                :images="session.images" :attachments="session.attachments"
-                                :session-id="session_id"
-                                :rewritten-query="session.query_rewritten || ''"
-                                :rewrite-meta="session.query_rewrite_meta || null"
-                                :is-replying="isReplying"
-                                :rewrite-retried="Boolean(session._rewriteRetried)"
-                                :steer-failed="Boolean(session._steerFailed)"
-                                @use-original="handleUseOriginalQuery(session)"
-                                @correct-query="handleCorrectQuery(session.query_rewritten)"
-                                @jump-to-rewrite-source="handleJumpToRewriteSource"
-                                @retry-steer="handleRetrySteer(session.steer_id)"
-                                @remove-steer="handleRemoveSteer(session.steer_id)">
-                            </usermsg>
+                            <div v-if="session.role == 'user'" class="message-row"
+                                :data-message-id="session.id || undefined"
+                                :class="{ 'is-minimap-target': session.id && session.id === minimapTargetId }">
+                                <usermsg :content="session.content" :mentioned_items="session.mentioned_items"
+                                    :images="session.images" :attachments="session.attachments"
+                                    :session-id="session_id"
+                                    :rewritten-query="session.query_rewritten || ''"
+                                    :rewrite-meta="session.query_rewrite_meta || null"
+                                    :is-replying="isReplying"
+                                    :rewrite-retried="Boolean(session._rewriteRetried)"
+                                    :steer-failed="Boolean(session._steerFailed)"
+                                    @use-original="handleUseOriginalQuery(session)"
+                                    @correct-query="handleCorrectQuery(session.query_rewritten)"
+                                    @jump-to-rewrite-source="handleJumpToRewriteSource"
+                                    @retry-steer="handleRetrySteer(session.steer_id)"
+                                    @remove-steer="handleRemoveSteer(session.steer_id)">
+                                </usermsg>
+                            </div>
+                            <div v-if="session.role == 'assistant' && shouldRenderAssistantMessage(session)"
+                                class="message-row" :data-message-id="session.id || undefined"
+                                :class="{ 'is-minimap-target': session.id && session.id === minimapTargetId }">
+                                <botmsg :content="session.content" :session="session" :session-id="session_id"
+                                    :user-query="getUserQuery(index)" @scroll-bottom="scrollToBottom"
+                                    :isFirstEnter="isFirstEnter"
+                                    :follow-up-loading="Boolean(session.suggestionLoading && !session.suggestionSet?.questions?.length)"
+                                    @render-complete-change="(ready) => handleAnswerRenderComplete(session, ready)">
+                                </botmsg>
+                                <FollowUpSuggestions v-if="session.answerFullyRendered && !session.steerForked && !session.suggestionsDismissed"
+                                    :suggestion-set="session.suggestionSet"
+                                    :loading="session.suggestionLoading"
+                                    :allow-regenerate="session.suggestionSet?.allow_regenerate"
+                                    @select="(item) => handleFollowUpSelect(session, item)"
+                                    @regenerate="loadFollowUpSuggestions(session, true, true)"
+                                    @impression="(set) => recordSuggestionEvent(session, set, 'impression')"
+                                    @dismiss="(set) => dismissSuggestions(session, set)" />
+                            </div>
                         </div>
-                        <div v-if="session.role == 'assistant' && shouldRenderAssistantMessage(session)"
-                            class="message-row" :data-message-id="session.id || undefined"
-                            :class="{ 'is-minimap-target': session.id && session.id === minimapTargetId }">
-                            <botmsg :content="session.content" :session="session" :session-id="session_id"
-                                :user-query="getUserQuery(index)" @scroll-bottom="scrollToBottom"
-                                :isFirstEnter="isFirstEnter"
-                                :follow-up-loading="Boolean(session.suggestionLoading && !session.suggestionSet?.questions?.length)"
-                                @render-complete-change="(ready) => handleAnswerRenderComplete(session, ready)">
-                            </botmsg>
-                            <FollowUpSuggestions v-if="session.answerFullyRendered && !session.steerForked && !session.suggestionsDismissed"
-                                :suggestion-set="session.suggestionSet"
-                                :loading="session.suggestionLoading"
-                                :allow-regenerate="session.suggestionSet?.allow_regenerate"
-                                @select="(item) => handleFollowUpSelect(session, item)"
-                                @regenerate="loadFollowUpSuggestions(session, true, true)"
-                                @impression="(set) => recordSuggestionEvent(session, set, 'impression')"
-                                @dismiss="(set) => dismissSuggestions(session, set)" />
+                        <div v-if="showGlobalTypingIndicator" class="chat-global-wait" role="status"
+                            :aria-label="t('chat.thinkingAlt')">
+                            <span class="chat-global-wait__spinner" aria-hidden="true"></span>
                         </div>
-                    </div>
-                    <div v-if="showGlobalTypingIndicator" class="chat-global-wait" role="status"
-                        :aria-label="t('chat.thinkingAlt')">
-                        <span class="chat-global-wait__spinner" aria-hidden="true"></span>
                     </div>
                 </div>
             </div>
@@ -1552,6 +1554,15 @@ onBeforeRouteUpdate((to, from, next) => {
 .chat-page__topbar :deep(.page-topbar__lead) {
     flex: 1 1 auto;
     max-width: none;
+}
+
+.chat_body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
 }
 
 .chat_thread {

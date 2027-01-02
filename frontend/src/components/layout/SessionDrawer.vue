@@ -438,7 +438,7 @@ onUnmounted(() => {
   border: 0;
   border-radius: 4px;
   background: var(--w-page-accent-soft);
-  color: var(--w-page-accent);
+  color: var(--w-page-accent-text, var(--w-page-accent));
   font: inherit;
   font-size: 13px;
   font-weight: 600;

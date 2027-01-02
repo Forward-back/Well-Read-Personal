@@ -291,6 +291,7 @@ const isKnowledgeBaseDisabledByAgent = computed(() => {
   return agentKBSelectionMode.value === 'none';
 });
 const isMentionDisabled = computed(() => {
+  if (settingsStore.retrievalMode === 'direct') return true;
   if (settingsStore.isAgentStreamMode && isKnowledgeBaseDisabledByAgent.value) {
     return agentSkillsSelectionMode.value === 'none';
   }
@@ -1468,6 +1469,10 @@ const onCompositionEnd = (e: CompositionEvent) => {
 const triggerMention = () => {
   // 如果当前没有任何可提及资源，不允许打开选择器
   if (isMentionDisabled.value) {
+    if (settingsStore.retrievalMode === 'direct') {
+      MessagePlugin.warning(t('input.mentionDirectDisabled'));
+      return;
+    }
     const msgKey = isKnowledgeBaseDisabledByAgent.value ? 'input.kbDisabledByAgent' : 'input.kbLockedByAgent';
     MessagePlugin.warning(t(msgKey));
     return;
@@ -2532,16 +2537,20 @@ defineExpose({
           <!-- RAG / 直连切换 -->
           <div class="answer-mode-switch" role="group">
             <button type="button" class="answer-mode-btn" :class="{ active: retrievalMode === 'rag' }"
+              :aria-pressed="retrievalMode === 'rag'"
               @click.stop="setRetrievalMode('rag')">{{ $t('input.retrievalMode.rag') }}</button>
             <button type="button" class="answer-mode-btn" :class="{ active: retrievalMode === 'direct' }"
+              :aria-pressed="retrievalMode === 'direct'"
               @click.stop="setRetrievalMode('direct')">{{ $t('input.retrievalMode.direct') }}</button>
           </div>
 
           <!-- 学习卡 / 复习卡切换（仅 RAG 快速问答） -->
           <div v-if="!settingsStore.isAgentStreamMode && retrievalMode === 'rag'" class="answer-mode-switch" role="group">
             <button type="button" class="answer-mode-btn" :class="{ active: answerMode === 'study' }"
+              :aria-pressed="answerMode === 'study'"
               @click.stop="setAnswerMode('study')">{{ $t('input.answerMode.study') }}</button>
             <button type="button" class="answer-mode-btn" :class="{ active: answerMode === 'review' }"
+              :aria-pressed="answerMode === 'review'"
               @click.stop="setAnswerMode('review')">{{ $t('input.answerMode.review') }}</button>
           </div>
 
@@ -2556,10 +2565,17 @@ defineExpose({
                 <a href="#" @click.prevent="handleGoToWebSearchConfig">{{ $t('input.goToWebSearchSettings') }}</a>
               </div>
             </template>
-            <div class="control-btn websearch-btn" :class="{
-              'active': isWebSearchEnabled && isWebSearchConfigured,
-              'disabled': !isWebSearchConfigured
-            }" @click.stop="toggleWebSearch">
+            <button
+              type="button"
+              class="control-btn websearch-btn"
+              :aria-pressed="isWebSearchEnabled && isWebSearchConfigured"
+              :aria-label="isWebSearchEnabled && isWebSearchConfigured ? $t('input.webSearch.toggleOff') : $t('input.webSearch.toggleOn')"
+              :class="{
+                'active': isWebSearchEnabled && isWebSearchConfigured,
+                'disabled': !isWebSearchConfigured
+              }"
+              @click.stop="toggleWebSearch"
+            >
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg"
                 class="control-icon websearch-icon" :class="{ 'active': isWebSearchEnabled && isWebSearchConfigured }">
                 <circle cx="9" cy="9" r="7" stroke="currentColor" stroke-width="1.2" fill="none" />
@@ -2570,7 +2586,7 @@ defineExpose({
                 <line x1="2.94" y1="12.5" x2="15.06" y2="12.5" stroke="currentColor" stroke-width="1.2"
                   stroke-linecap="round" />
               </svg>
-            </div>
+            </button>
           </t-tooltip>
 
           <!-- 图片上传按钮（智能体未启用时不显示） -->
@@ -2579,9 +2595,13 @@ defineExpose({
             <template #content>
               <span>{{ $t('chat.imageUploadTooltip') }}</span>
             </template>
-            <div class="control-btn image-upload-btn" :class="{
-              'active': uploadedImages.length > 0
-            }" @click.stop="triggerImageUpload()">
+            <button
+              type="button"
+              class="control-btn image-upload-btn"
+              :aria-label="$t('chat.imageUploadTooltip')"
+              :class="{ 'active': uploadedImages.length > 0 }"
+              @click.stop="triggerImageUpload()"
+            >
               <svg width="18" height="18" viewBox="0 0 1024 1024" fill="currentColor" class="control-icon">
                 <path
                   d="M896 128H128c-35.3 0-64 28.7-64 64v640c0 35.3 28.7 64 64 64h768c35.3 0 64-28.7 64-64V192c0-35.3-28.7-64-64-64zM128 832V192h768l0.1 640H128z" />
@@ -2589,7 +2609,7 @@ defineExpose({
                 <path d="M128 768l224-288 160 160 192-256L896 640v128H128z" />
               </svg>
               <span v-if="uploadedImages.length > 0" class="image-count">{{ uploadedImages.length }}</span>
-            </div>
+            </button>
           </t-tooltip>
 
           <!-- 附件上传按钮 -->
@@ -2599,8 +2619,13 @@ defineExpose({
                 count: uploadedAttachments.length
               }) : $t('chat.attachmentUploadTooltip') }}</span>
             </template>
-            <div class="control-btn attachment-upload-btn" :class="{ 'active': uploadedAttachments.length > 0 }"
-              @click.stop="attachmentUploadRef?.triggerFileSelect()">
+            <button
+              type="button"
+              class="control-btn attachment-upload-btn"
+              :aria-label="uploadedAttachments.length > 0 ? $t('chat.attachmentWithCount', { count: uploadedAttachments.length }) : $t('chat.attachmentUploadTooltip')"
+              :class="{ 'active': uploadedAttachments.length > 0 }"
+              @click.stop="attachmentUploadRef?.triggerFileSelect()"
+            >
               <!-- 回形针图标 -->
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                 stroke-linecap="round" stroke-linejoin="round" class="control-icon">
@@ -2609,7 +2634,7 @@ defineExpose({
               </svg>
               <span v-if="uploadedAttachments.length > 0" class="attachment-count">{{ uploadedAttachments.length
               }}</span>
-            </div>
+            </button>
           </t-tooltip>
 
           <!-- @ 知识库/文件选择按钮 -->
@@ -2625,10 +2650,19 @@ defineExpose({
                   allSelectedItems.length
               }) : $t('input.knowledgeBase') }}</span>
             </template>
-            <div ref="atButtonRef" class="control-btn kb-btn" data-guide="chat-kb-mention" :class="{
-              'active': allSelectedItems.length > 0,
-              'disabled': isMentionDisabled
-            }" @click.stop @mousedown.prevent="triggerMention">
+            <button
+              type="button"
+              ref="atButtonRef"
+              class="control-btn kb-btn"
+              data-guide="chat-kb-mention"
+              :aria-label="settingsStore.retrievalMode === 'direct' ? $t('input.mentionDirectDisabled') : isMentionDisabled && isKnowledgeBaseDisabledByAgent ? $t('input.kbDisabledByAgent') : (allSelectedItems.length > 0 ? $t('input.knowledgeBaseWithCount', { count: allSelectedItems.length }) : $t('input.knowledgeBase'))"
+              :class="{
+                'active': allSelectedItems.length > 0,
+                'disabled': isMentionDisabled
+              }"
+              @click.stop
+              @mousedown.prevent="triggerMention"
+            >
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"
                 class="control-icon at-icon">
                 <circle cx="10" cy="10" r="3.5" stroke="currentColor" stroke-width="1.8" />
@@ -2637,14 +2671,21 @@ defineExpose({
                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
               <span v-if="allSelectedItems.length > 0" class="kb-count">{{ allSelectedItems.length }}</span>
-            </div>
+            </button>
           </t-tooltip>
 
           <!-- 模型显示 -->
           <t-tooltip :content="isModelLockedByAgent ? $t('input.modelLockedByAgent') : ''"
             :disabled="!isModelLockedByAgent">
             <div class="model-display" :class="{ 'agent-controlled': isModelLockedByAgent }">
-              <div ref="modelButtonRef" class="model-selector-trigger" @click.stop="toggleModelSelector">
+              <button
+                type="button"
+                ref="modelButtonRef"
+                class="model-selector-trigger"
+                aria-haspopup="listbox"
+                :aria-expanded="showModelSelector"
+                @click.stop="toggleModelSelector"
+              >
                 <span class="model-selector-name">
                   {{ selectedModelDisplayName }}
                 </span>
@@ -2658,7 +2699,7 @@ defineExpose({
                   :class="{ 'rotate': showModelSelector }">
                   <path d="M2.5 4.5L6 8L9.5 4.5H2.5Z" />
                 </svg>
-              </div>
+              </button>
             </div>
           </t-tooltip>
         </div>
@@ -3061,22 +3102,32 @@ const getImgSrc = (url: string) => {
   gap: 4px;
   padding: 6px 10px;
   border-radius: 4px;
+  background: transparent;
   color: var(--td-text-color-secondary, #666);
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
   user-select: none;
   flex-shrink: 0;
 
-  &:hover {
-    background: var(--td-bg-color-secondarycontainer-hover, #e6e6e6);
+  &:focus-visible {
+    outline: 2px solid var(--w-page-accent, var(--td-brand-color));
+    outline-offset: 1px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: var(--td-bg-color-secondarycontainer-hover, #e6e6e6);
+    }
   }
 
   &.disabled {
     opacity: 0.5;
     cursor: not-allowed;
 
-    &:hover {
-      background: var(--td-bg-color-secondarycontainer, #f5f5f5);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: var(--td-bg-color-secondarycontainer, #f5f5f5);
+      }
     }
   }
 }
@@ -3102,13 +3153,20 @@ const getImgSrc = (url: string) => {
   cursor: pointer;
 }
 
-.answer-mode-btn:hover {
-  color: var(--td-text-color-primary);
+.answer-mode-btn:focus-visible {
+  outline: 2px solid var(--w-page-accent, var(--td-brand-color));
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .answer-mode-btn:hover {
+    color: var(--td-text-color-primary);
+  }
 }
 
 .answer-mode-btn.active {
   background: var(--td-brand-color-light);
-  color: var(--td-brand-color);
+  color: var(--w-page-accent-text, var(--td-brand-color));
   font-weight: 500;
 }
 
@@ -3160,23 +3218,25 @@ const getImgSrc = (url: string) => {
 
   &.active {
     background: var(--td-bg-color-secondarycontainer);
-    color: var(--td-brand-color);
+    color: var(--w-page-accent-text, var(--td-brand-color));
     box-shadow: inset 0 0 0 1px var(--td-component-stroke);
-
-    &:hover {
-      background: var(--td-bg-color-secondarycontainer-hover);
-    }
   }
 
   &.agent-controlled {
     cursor: not-allowed;
     opacity: 0.85;
+  }
 
-    &:hover {
+  @media (hover: hover) and (pointer: fine) {
+    &.active:hover {
+      background: var(--td-bg-color-secondarycontainer-hover);
+    }
+
+    &.agent-controlled:hover {
       background: var(--td-bg-color-secondarycontainer, #f5f5f5);
     }
 
-    &.active:hover {
+    &.agent-controlled.active:hover {
       background: var(--td-bg-color-secondarycontainer);
     }
   }
@@ -3189,8 +3249,8 @@ const getImgSrc = (url: string) => {
   min-width: 18px;
   height: 18px;
   padding: 0 3px;
-  background: var(--td-brand-color);
-  color: var(--td-text-color-anti, #fff);
+  background: color-mix(in srgb, var(--td-brand-color) 55%, black);
+  color: var(--w-page-accent-ink, #fff);
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
@@ -3225,25 +3285,27 @@ const getImgSrc = (url: string) => {
   position: relative;
   color: var(--td-text-color-secondary, #666);
 
-  &:hover {
-    background: var(--td-bg-color-secondarycontainer-hover, #f0f0f0);
-    color: var(--td-text-color-primary, #333);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: var(--td-bg-color-secondarycontainer-hover, #f0f0f0);
+      color: var(--td-text-color-primary, #333);
+    }
   }
 
   &.active {
-    background: rgba(16, 185, 129, 0.1);
-    color: #07C05F;
+    background: var(--td-brand-color-light);
+    color: var(--w-page-accent-text, var(--td-brand-color));
   }
 
   .image-count {
     position: absolute;
-    top: -2px;
-    right: -2px;
-    background: #07C05F;
-    color: #fff;
-    font-size: 10px;
-    width: 14px;
-    height: 14px;
+    top: -4px;
+    right: -4px;
+    width: 18px;
+    height: 18px;
+    background: color-mix(in srgb, var(--td-brand-color) 55%, black);
+    color: var(--w-page-accent-ink, #fff);
+    font-size: 12px;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -3264,25 +3326,27 @@ const getImgSrc = (url: string) => {
   position: relative;
   color: var(--td-text-color-secondary, #666);
 
-  &:hover {
-    background: var(--td-bg-color-secondarycontainer-hover, #f0f0f0);
-    color: var(--td-text-color-primary, #333);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: var(--td-bg-color-secondarycontainer-hover, #f0f0f0);
+      color: var(--td-text-color-primary, #333);
+    }
   }
 
   &.active {
-    background: rgba(16, 185, 129, 0.1);
-    color: #07C05F;
+    background: var(--td-brand-color-light);
+    color: var(--w-page-accent-text, var(--td-brand-color));
   }
 
   .attachment-count {
     position: absolute;
-    top: -2px;
-    right: -2px;
-    background: #07C05F;
-    color: #fff;
-    font-size: 10px;
-    width: 14px;
-    height: 14px;
+    top: -4px;
+    right: -4px;
+    width: 18px;
+    height: 18px;
+    background: color-mix(in srgb, var(--td-brand-color) 55%, black);
+    color: var(--w-page-accent-ink, #fff);
+    font-size: 12px;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -3345,14 +3409,10 @@ const getImgSrc = (url: string) => {
   position: relative;
 
   &.active {
-    background: rgba(16, 185, 129, 0.1);
+    background: var(--td-brand-color-light);
 
     .websearch-icon {
-      color: var(--td-brand-color);
-    }
-
-    &:hover {
-      background: rgba(16, 185, 129, 0.15);
+      color: var(--w-page-accent-text, var(--td-brand-color));
     }
   }
 
@@ -3360,26 +3420,32 @@ const getImgSrc = (url: string) => {
     .websearch-icon {
       color: var(--td-text-color-secondary, #666);
     }
+  }
 
-    &:hover {
+  &.agent-controlled {
+    cursor: not-allowed;
+    opacity: 0.85;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &.active:hover {
+      background: color-mix(in srgb, var(--td-brand-color) 20%, transparent);
+    }
+
+    &:not(.active):hover {
       background: var(--td-bg-color-secondarycontainer-hover, #f0f0f0);
 
       .websearch-icon {
         color: var(--td-text-color-primary, #333);
       }
     }
-  }
 
-  &.agent-controlled {
-    cursor: not-allowed;
-    opacity: 0.85;
-
-    &:hover {
+    &.agent-controlled:hover {
       background: var(--td-bg-color-secondarycontainer, #f5f5f5);
     }
 
-    &.active:hover {
-      background: rgba(16, 185, 129, 0.1);
+    &.agent-controlled.active:hover {
+      background: var(--td-brand-color-light);
     }
   }
 }
@@ -3433,29 +3499,33 @@ const getImgSrc = (url: string) => {
 }
 
 .stop-btn, .send-btn {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   box-sizing: border-box;
   font-size: 16px;
   line-height: 1;
 
   &:focus-visible {
-    outline: 2px solid var(--td-brand-color);
+    outline: 2px solid var(--w-page-accent, var(--td-brand-color));
     outline-offset: 2px;
   }
 }
 
 .stop-btn, .send-btn {
-  background-color: var(--td-brand-color);
-  color: #fff;
+  background-color: var(--w-page-accent-active, var(--td-brand-color-active, var(--td-brand-color)));
+  color: var(--w-page-accent-ink, #fff);
 
-  &:hover:not(.disabled) {
-    background-color: var(--td-brand-color-active);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(.disabled) {
+      background-color: color-mix(in srgb, var(--td-brand-color) 70%, black);
+    }
   }
 
   &.disabled {
-    background-color: var(--td-success-color-light);
+    background-color: var(--td-bg-color-secondarycontainer, #f3f3f3);
+    color: var(--td-text-color-placeholder, #6b717a);
+    cursor: not-allowed;
   }
 
   img {
@@ -3485,22 +3555,34 @@ const getImgSrc = (url: string) => {
   gap: 6px;
   padding: 2px 8px;
   min-width: 100px;
-  height: 22px;
+  height: 28px;
   border-radius: 4px;
   border: .5px solid var(--td-component-border, #e7e7e7);
+  background: transparent;
+  font: inherit;
+  text-align: left;
   transition: background 0.12s, border-color 0.12s;
   cursor: pointer;
 
-  &:hover {
-    background: var(--td-bg-color-secondarycontainer-hover, #e6e6e6);
+  &:focus-visible {
+    outline: 2px solid var(--w-page-accent, var(--td-brand-color));
+    outline-offset: 1px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: var(--td-bg-color-secondarycontainer-hover, #e6e6e6);
+    }
   }
 
   &.disabled {
     opacity: 0.5;
     cursor: not-allowed;
 
-    &:hover {
-      background: var(--td-bg-color-secondarycontainer, #f5f5f5);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: var(--td-bg-color-secondarycontainer, #f5f5f5);
+      }
     }
   }
 }
@@ -3842,6 +3924,20 @@ const getImgSrc = (url: string) => {
   &:hover {
     color: var(--td-brand-color-active);
     text-decoration: underline;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .control-btn,
+  .answer-mode-btn,
+  .model-selector-trigger,
+  .model-dropdown-arrow,
+  .image-upload-btn,
+  .attachment-upload-btn,
+  .websearch-btn,
+  .send-btn,
+  .stop-btn,
+  .kb-btn {
+    transition: none;
   }
 }
 </style>

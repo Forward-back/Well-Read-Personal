@@ -321,7 +321,7 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
 }
 
   :is(.review-v3, .cluster-page, .t-dialog) .rv-btn:disabled {
@@ -585,4 +585,27 @@
   :is(.review-v3, .cluster-page) .rv-attribution a {
   color: var(--rvn-muted, #857c70);
   text-decoration: none;
+}
+
+
+/* Press feedback for shared review buttons. */
+:is(.review-v3, .cluster-page, .t-dialog) .rv-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Motion is feedback here, not decoration: keep state changes but drop movement. */
+@media (prefers-reduced-motion: reduce) {
+  :is(.review-v3, .cluster-page, .t-dialog) .rv-btn {
+    transition: none;
+  }
+  :is(.review-v3, .cluster-page, .t-dialog) .rv-btn:active:not(:disabled) {
+    transform: none;
+  }
+  .review-v3 .review-mode__bar i,
+  .cluster-page .review-mode__bar i {
+    transition: none;
+  }
+  .review-v3 .card-table tbody tr.is-focus-target td {
+    animation: none;
+  }
 }

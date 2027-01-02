@@ -27,6 +27,7 @@ import ReviewMode from './ReviewMode.vue'
 import ReviewTodayView from './ReviewTodayView.vue'
 import ReviewIcon from './ReviewIcon.vue'
 import PageTopbar from '@/components/layout/PageTopbar.vue'
+import MagicBlurFade from '@/components/magicui/MagicBlurFade.vue'
 import type { ReviewFlatGroup } from './types'
 import './vulnerability.css'
 import './review-ui.css'
@@ -548,6 +549,9 @@ onMounted(() => {
         v-if="!generateVisible && !reviewVisible && !cardsDetail"
         :title="t('menu.review')"
       >
+        <template #title>
+          <MagicBlurFade :text="t('menu.review')" :duration="0.25" :offset="6" />
+        </template>
         <template #nav>
           <nav class="review-v3__nav">
             <button

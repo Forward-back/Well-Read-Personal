@@ -190,9 +190,6 @@ func (s *sessionService) buildSearchTargets(
 	// Build a map from KB ID to TenantID for all KBs we need to process
 	kbTenantMap := make(map[string]uint64)
 
-	// Track which KBs are fully searched
-	fullKBSet := make(map[string]bool)
-
 	// First pass: batch-fetch KBs, then resolve tenant per ID (tenant scope already set by caller)
 	permissions := kbReadPermissions(ctx)
 	kbIDsToFetch := append([]string(nil), knowledgeBaseIDs...)
@@ -228,14 +225,37 @@ func (s *sessionService) buildSearchTargets(
 		return kbTenantMap[kbID]
 	}
 
+	kbToKnowledgeIDs := make(map[string][]string)
+
+	// Process individual knowledge IDs first: an explicit file scope narrows its
+	// KB even when that KB is also selected as a whole (file mention wins).
+	if len(knowledgeIDs) > 0 {
+		knowledgeList, err := s.knowledgeService.GetKnowledgeBatchWithSharedAccess(ctx, tenantID, knowledgeIDs)
+		if err != nil {
+			logger.Warnf(ctx, "Failed to get knowledge batch for search targets: %v", err)
+		} else {
+			for _, k := range knowledgeList {
+				if k == nil || k.KnowledgeBaseID == "" {
+					continue
+				}
+				if kbTenantMap[k.KnowledgeBaseID] == 0 {
+					kbTenantMap[k.KnowledgeBaseID] = k.TenantID
+				}
+				kbToKnowledgeIDs[k.KnowledgeBaseID] = append(kbToKnowledgeIDs[k.KnowledgeBaseID], k.ID)
+			}
+		}
+	}
+
 	if len(knowledgeBaseIDs) > 0 {
 		for _, kbID := range knowledgeBaseIDs {
-			fullKBSet[kbID] = true
 			kbTenant := resolveKBTenant(kbID)
 			if kbTenant == 0 {
 				continue
 			}
 			if len(tagIDsByKB[kbID]) > 0 {
+				continue
+			}
+			if len(kbToKnowledgeIDs[kbID]) > 0 {
 				continue
 			}
 			targets = append(targets, &types.SearchTarget{
@@ -246,50 +266,22 @@ func (s *sessionService) buildSearchTargets(
 		}
 	}
 
-	kbToKnowledgeIDs := make(map[string][]string)
-
-	// Process individual knowledge IDs (include shared KB files the user has access to)
-	if len(knowledgeIDs) > 0 {
-		knowledgeList, err := s.knowledgeService.GetKnowledgeBatchWithSharedAccess(ctx, tenantID, knowledgeIDs)
-		if err != nil {
-			logger.Warnf(ctx, "Failed to get knowledge batch for search targets: %v", err)
-			return targets, nil // Return what we have, don't fail
+	// Create SearchTargetTypeKnowledge targets for each KB with specific files
+	for kbID, kidList := range kbToKnowledgeIDs {
+		if len(tagIDsByKB[kbID]) > 0 {
+			continue
 		}
-
-		// Group knowledge IDs by their KB, excluding those already covered by full KB search
-		// Also track KB tenant IDs from knowledge items
-		for _, k := range knowledgeList {
-			if k == nil || k.KnowledgeBaseID == "" {
-				continue
-			}
-			// Track KB -> TenantID mapping from knowledge items
-			if kbTenantMap[k.KnowledgeBaseID] == 0 {
-				kbTenantMap[k.KnowledgeBaseID] = k.TenantID
-			}
-			// Skip if this KB is already fully searched without a tag scope.
-			if fullKBSet[k.KnowledgeBaseID] && len(tagIDsByKB[k.KnowledgeBaseID]) == 0 {
-				continue
-			}
-			kbToKnowledgeIDs[k.KnowledgeBaseID] = append(kbToKnowledgeIDs[k.KnowledgeBaseID], k.ID)
+		kbTenant := kbTenantMap[kbID]
+		if kbTenant == 0 {
+			kbTenant = tenantID // fallback
 		}
-
-		// Create SearchTargetTypeKnowledge targets for each KB with specific files
-		for kbID, kidList := range kbToKnowledgeIDs {
-			if len(tagIDsByKB[kbID]) > 0 {
-				continue
-			}
-			kbTenant := kbTenantMap[kbID]
-			if kbTenant == 0 {
-				kbTenant = tenantID // fallback
-			}
-			targets = append(targets, &types.SearchTarget{
-				Type:                    types.SearchTargetTypeKnowledge,
-				KnowledgeBaseID:         kbID,
-				TenantID:                kbTenant,
-				KnowledgeIDs:            kidList,
-				DisableRecallThresholds: true,
-			})
-		}
+		targets = append(targets, &types.SearchTarget{
+			Type:                    types.SearchTargetTypeKnowledge,
+			KnowledgeBaseID:         kbID,
+			TenantID:                kbTenant,
+			KnowledgeIDs:            kidList,
+			DisableRecallThresholds: true,
+		})
 	}
 
 	for kbID, tagIDs := range tagIDsByKB {

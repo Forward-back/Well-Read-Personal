@@ -392,7 +392,7 @@ const closePreImg = () => {
     }
 
     .attachment_card_meta {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--td-text-color-secondary, #999);
         white-space: nowrap;
         box-sizing: border-box;
@@ -418,7 +418,7 @@ const closePreImg = () => {
     align-items: center;
     padding: 1px 6px;
     border-radius: 3px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     line-height: 18px;
     background: var(--td-bg-color-secondarycontainer);

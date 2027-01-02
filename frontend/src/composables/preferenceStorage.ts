@@ -33,6 +33,8 @@ const PREFERENCE_SUFFIXES = [
   'agent_surface',
   'agent_raised',
   'agent_border',
+  'shell_layout',
+  'shell_rail_collapsed',
 ] as const
 
 export function readUserId(): string {

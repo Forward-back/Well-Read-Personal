@@ -10,18 +10,12 @@ import {
 } from 'vue'
 import {
   activeQuestionId,
-  collectOutlineMessages,
+  collectPromptOutline,
   isChatOverflowing,
-  mapQuestionTicks,
   offsetFromScrollContent,
-  questionMinimapTrackHeight,
   shouldShowQuestionMinimap,
-  viewportBand,
-  visibleMessageIds,
   type ChatMessageLike,
-  type QuestionTick,
-  type OutlineMessage,
-  type ViewportBand,
+  type PromptOutlineItem,
 } from '@/utils/chatQuestionMinimap'
 
 export function useChatQuestionMinimap(options: {
@@ -29,27 +23,21 @@ export function useChatQuestionMinimap(options: {
   messages: ChatMessageLike[] | Ref<ChatMessageLike[]>
 }): {
   visible: ComputedRef<boolean>
-  questions: ComputedRef<OutlineMessage[]>
-  ticks: Ref<QuestionTick[]>
-  viewport: Ref<ViewportBand>
-  activeId: Ref<string | null>
-  visibleIds: Ref<Set<string>>
+  prompts: ComputedRef<PromptOutlineItem[]>
   anchoredIds: Ref<Set<string>>
+  activeId: Ref<string | null>
   scrollbarGutterPx: Ref<number>
-  trackHeight: Ref<number>
+  viewportHeight: Ref<number>
 } {
-  const questions = computed(() => collectOutlineMessages(toValue(options.messages)))
+  const prompts = computed(() => collectPromptOutline(toValue(options.messages)))
   const overflowing = ref(false)
-  const ticks = ref<QuestionTick[]>([])
-  const viewport = ref<ViewportBand>({ topPx: 0, heightPx: 0 })
   const activeId = ref<string | null>(null)
-  const visibleIds = ref<Set<string>>(new Set())
   const anchoredIds = ref<Set<string>>(new Set())
   const scrollbarGutterPx = ref(0)
-  const trackHeight = ref(0)
+  const viewportHeight = ref(0)
 
   const visible = computed(() => (
-    shouldShowQuestionMinimap(overflowing.value, questions.value.length)
+    shouldShowQuestionMinimap(overflowing.value, prompts.value.length)
   ))
 
   let resizeObserver: ResizeObserver | null = null
@@ -59,13 +47,10 @@ export function useChatQuestionMinimap(options: {
 
   const reset = () => {
     overflowing.value = false
-    ticks.value = []
-    viewport.value = { topPx: 0, heightPx: 0 }
     activeId.value = null
-    visibleIds.value = new Set()
     anchoredIds.value = new Set()
     scrollbarGutterPx.value = 0
-    trackHeight.value = 0
+    viewportHeight.value = 0
   }
 
   const disconnectObserver = () => {
@@ -91,28 +76,21 @@ export function useChatQuestionMinimap(options: {
     }
     const containerTop = el.getBoundingClientRect().top
     scrollbarGutterPx.value = Math.max(0, el.offsetWidth - el.clientWidth)
-    const measured = questions.value.flatMap((question) => {
-      const anchor = anchorByMessageId.get(question.id)
+    viewportHeight.value = el.clientHeight
+    const measured = prompts.value.flatMap((prompt) => {
+      const anchor = anchorByMessageId.get(prompt.id)
       if (!anchor) return []
       const rect = anchor.getBoundingClientRect()
       if (rect.height <= 0) return []
 
       return [{
-        id: question.id,
-        offsetTop: offsetFromScrollContent(
-          rect.top,
-          containerTop,
-          el.scrollTop,
-        ),
+        id: prompt.id,
+        offsetTop: offsetFromScrollContent(rect.top, containerTop, el.scrollTop),
         offsetBottom: offsetFromScrollContent(rect.bottom, containerTop, el.scrollTop),
       }]
     })
 
-    trackHeight.value = questionMinimapTrackHeight(measured.length, el.clientHeight)
-    ticks.value = mapQuestionTicks(measured, trackHeight.value)
-    viewport.value = viewportBand(el.scrollTop, el.clientHeight, el.scrollHeight, trackHeight.value)
     activeId.value = activeQuestionId(measured, el.scrollTop)
-    visibleIds.value = visibleMessageIds(measured, el.scrollTop, el.clientHeight)
     anchoredIds.value = new Set(measured.map((item) => item.id))
   }
 
@@ -166,7 +144,7 @@ export function useChatQuestionMinimap(options: {
     else reset()
   }, { flush: 'post' })
 
-  watch(questions, () => {
+  watch(prompts, () => {
     observeCurrentContainer()
     scheduleMeasure()
   }, { flush: 'post' })
@@ -183,13 +161,10 @@ export function useChatQuestionMinimap(options: {
 
   return {
     visible,
-    questions,
-    ticks,
-    viewport,
-    activeId,
-    visibleIds,
+    prompts,
     anchoredIds,
+    activeId,
     scrollbarGutterPx,
-    trackHeight,
+    viewportHeight,
   }
 }
